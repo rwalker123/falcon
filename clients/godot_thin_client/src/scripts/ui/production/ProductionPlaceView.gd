@@ -576,9 +576,10 @@ func _order_spec(index: int, order: Dictionary, key: String, band: Dictionary, b
 		elif bool(order.get(HudCraftingVocab.ORDER_AUTO_KEY, false)):
 			spec["count_tip"] = HudProductionVocab.AUTO_COUNT_TOOLTIP
 		else:
-			var buttons := _order_stepper(index, count, made)
+			var buttons := _order_stepper(index, count, made, key)
 			spec["minus"] = buttons["minus"]
 			spec["plus"] = buttons["plus"]
+			spec["step"] = buttons["step"]
 		if not first:
 			spec["up"] = _up_button(HudCraftingVocab.ORDER_RAISE_TOOLTIP, HudCraftingVocab.ORDER_RAISE_META, index,
 				func() -> void: _raise_item(index))
@@ -634,28 +635,31 @@ func _mark(words: String, tip: String) -> Label:
 
 ## `−` and `+` for one order, addressing it by its published index. `−` is dead at `made + 1`: a count at or
 ## below `made` would finish the order, and stopping one is the ✕'s job.
-func _order_stepper(index: int, count: int, made: int) -> Dictionary:
-	var on_count := func(asked: int) -> void: order_count_changed.emit(index, asked)
-	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "", count, -1, made + 1, on_count)
+func _order_stepper(index: int, count: int, made: int, order_key: String) -> Dictionary:
+	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "")
 	minus.disabled = count - 1 <= made
 	minus.tooltip_text = HudCraftingVocab.ORDER_COUNT_FLOOR_TOOLTIP if minus.disabled else HudCraftingVocab.ORDER_COUNT_TOOLTIP
 	minus.set_meta(HudCraftingVocab.ORDER_DECREMENT_META, index)
-	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP,
-		count, 1, made + 1, on_count)
+	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudCraftingVocab.ORDER_COUNT_TOOLTIP)
 	plus.set_meta(HudCraftingVocab.ORDER_INCREMENT_META, index)
-	return {"minus": minus, "plus": plus}
+	return {"minus": minus, "plus": plus, "step": _count_step("order:%s" % order_key, count, made,
+		func(asked: int) -> void: order_count_changed.emit(index, asked))}
 
 ## `−` and `+` for a kit order, in WHOLE kits. `−` is dead when it would ask for no more than are made.
 func _kit_stepper(kit_order: int, kits: int, kits_made: int) -> Dictionary:
-	var on_count := func(asked: int) -> void: kit_count_changed.emit(kit_order, asked)
-	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "", kits, -1, kits_made + 1, on_count)
+	var minus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_DECREMENT, "")
 	minus.disabled = kits - 1 <= kits_made
 	minus.tooltip_text = HudProductionVocab.KIT_COUNT_FLOOR_TOOLTIP if minus.disabled else HudProductionVocab.KIT_COUNT_TOOLTIP
 	minus.set_meta(HudProductionVocab.KIT_COUNT_MINUS_META, kit_order)
-	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudProductionVocab.KIT_COUNT_TOOLTIP,
-		kits, 1, kits_made + 1, on_count)
+	var plus := ProductionOrderRow.step_button(HudCraftingVocab.ORDER_COUNT_INCREMENT, HudProductionVocab.KIT_COUNT_TOOLTIP)
 	plus.set_meta(HudProductionVocab.KIT_COUNT_PLUS_META, kit_order)
-	return {"minus": minus, "plus": plus}
+	return {"minus": minus, "plus": plus, "step": _count_step("kitorder:%d" % kit_order, kits, kits_made,
+		func(asked: int) -> void: kit_count_changed.emit(kit_order, asked))}
+
+## What an order row's `−` and `+` count, over the `made` of it.
+static func _count_step(key: String, count: int, made: int, send: Callable) -> Dictionary:
+	return {"key": key, "count": count, "least": made + 1, "stepped": send,
+		"format": func(shown: float) -> String: return HudProductionVocab.ROW_COUNT_FORMAT % [made, int(shown)]}
 
 ## One loose order: `[row, block]`. `first` is the first unit of High, the one place ↑ has nowhere to go.
 func _item_block(index: int, order: Dictionary, key: String, bench: Dictionary, band: Dictionary,
@@ -883,6 +887,7 @@ func _kit_block(kit_order: int, orders: Array, keys: Array, bench: Dictionary, b
 		"icon": ProductionMakeListView.kit_icon(kit_id, need), "name": kit_name,
 		"bar": clampf(work_done / float(total), 0.0, 1.0) if total > 0 else 0.0, "bar_ink": HudStyle.SIGNAL,
 		"count": HudProductionVocab.ROW_COUNT_FORMAT % [kits_made, kits], "minus": buttons["minus"], "plus": buttons["plus"],
+		"step": buttons["step"],
 		"dot_tip": ProductionOrderRow.joined(status),
 	}
 	unit["name"] = kit_name

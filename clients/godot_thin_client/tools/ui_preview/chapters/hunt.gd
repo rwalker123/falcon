@@ -8,12 +8,13 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 349
+const EXPECTED_CHECKPOINTS := 345
 
 ## The retired countdown sentence's opening: a charted sheet draws no such label, only the chart does.
 const REACHES_FLOOR_NEEDLE := "Reaches the floor"
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const CrewFx := preload("res://tools/ui_preview/fixtures_crew.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
@@ -21,6 +22,9 @@ const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+const LandVocab := preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
 ## rung off its own flags through this, and re-stamps after any mutation of them.
@@ -28,6 +32,11 @@ const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
+
+## The big view a herd's job is read off; one node for the run.
+var job: BigView:
+	get:
+		return h._hud._jobs.view
 
 ## The last work-party ask the far-herd state's recording sender saw — so the claim that the section
 ## was priced at the composed crew reads the QUESTION, not the answer.
@@ -107,9 +116,10 @@ const FLOOR_CHART_ALLEE_STOCK_FRACTION := 0.08
 ## **THEY LOST THEIR SECOND CLAUSE WITH THE TRADE AXIS** (arc #527). Each face read `… · 0.37 trade`
 ## beside its food half; a herd's non-food product is materials now, and the wire quotes none per rung,
 ## so a prepared herd's payoff is a food figure alone again.
-const BOAR_TAME_PAYOFF_FACE := "1.48 food"
+const WITH_THESE_HANDS := " a turn with these hands"
+const BOAR_TAME_PAYOFF_FACE := "1.48 food a turn with these hands"
 
-const BOAR_CORRAL_PAYOFF_FACE := "2.95 food"
+const BOAR_CORRAL_PAYOFF_FACE := "2.95 food a turn with these hands"
 
 # ---- THE FAR HERD'S WORK PARTY (`herd_hunt_far_party`) ------------------------------------------
 ## The crew the far-herd sheet is composed at — the figure the ask must carry. Two hunters, Ray's
@@ -120,6 +130,9 @@ const FAR_PARTY_HUNTERS := 2
 ## `band_move_tiles_per_turn` of 1 that is 6 turns each way.
 const FAR_PARTY_WALK_TILES := 6
 const FAR_PARTY_WALK_TURNS := 6
+## How far the far boar stands from `_far_boar_band`, which is what the job states (the walk is the reach
+## short of it).
+const FAR_PARTY_DISTANCE := 8
 ## A MEAN over the horizon, and deliberately not a whole number, so the section's rounding is
 ## exercised: `0.8` of the two reads as one hunter. A long round trip on a slow-filling boar hunt keeps
 ## a hunter on the road a good share of the time.
@@ -167,36 +180,6 @@ const LESSON_NOT_YET_LEARNED := false
 ## The real map, instanced data-only for the one block that reads a MARKER's name back — the
 ## `production_overlay` idiom. See `_assert_one_band_naming_rule`.
 const MAP_VIEW_SCRIPT := preload("res://src/scripts/MapView.gd")
-
-const COMPOSE_SPINE_KEY_HUNT := "local hunt"
-
-## The FAR herd's sheet — a herd past the band's apron. It is recorded so its grammar can be held to
-## the local hunt's: the far sheet is the same sheet plus a party section, never a second control order.
-const COMPOSE_SPINE_KEY_FAR_HUNT := "far hunt"
-
-## THE PARITY ASSERTION: the two LOCAL compose sheets must read in the same control order, start to
-## finish. Both keys must have been recorded — comparing two missing spines would pass while proving
-## nothing, which is the failure mode a frame-only check already has.
-func _assert_compose_order_parity(forage_key: String, hunt_key: String) -> void:
-	var have_both = h._compose_spines.has(forage_key) and h._compose_spines.has(hunt_key)
-	h._assert_hud("both compose spines were captured before the parity check (%s, %s)"
-		% [forage_key, hunt_key], have_both)
-	if not have_both:
-		return
-	# **THE SOURCE-CONDITIONAL ROWS COME OUT FIRST** (`docs/plan_standing_upkeep.md` §2.2). The keeping
-	# row renders iff the source has a rung that can be lost — a Tended Patch does, a wild herd does
-	# not — so leaving it in would turn a fact about the two FIXTURES into a claim about the two webs'
-	# grammar, which is the one thing this assertion exists to be.
-	var forage_spine: Array = _spine_grammar(h._compose_spines[forage_key])
-	var hunt_spine: Array = _spine_grammar(h._compose_spines[hunt_key])
-	h._assert_hud(("the forage and local-hunt sheets read in the SAME control order — forage %s, hunt %s"
-		% [str(forage_spine), str(hunt_spine)]), forage_spine == hunt_spine)
-
-## A captured spine with its source-conditional rows dropped — what is left is the sheet's GRAMMAR,
-## which is what the two webs must share.
-func _spine_grammar(spine: Array) -> Array:
-	return spine.filter(func(tag: Variant) -> bool:
-		return not Spine.COMPOSE_SPINE_SOURCE_CONDITIONAL.has(String(tag)))
 
 ## Two player bands (multi-band split is deferred, but the assign controls' band-picker must
 ## handle N). Different idle_workers so switching the dropdown visibly re-caps the worker
@@ -297,43 +280,39 @@ func _leave_the_kill(h: Node) -> void:
 	var finishing := _far_wolf_herd("past_recovery", LEAVE_KILL_FINISH_TURNS)
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(finishing)
-	h._compose_herd(finishing, LEAVE_KILL_HUNTERS, SourceForecast.FLOOR_MIN)
+	h._job_herd(finishing, LEAVE_KILL_HUNTERS, SourceForecast.FLOOR_MIN)
 	await h._settle()
 	await h._save("herd_hunt_leave_kill_unticked")
-	h._assert_compose_sheet_fits("herd_hunt_leave_kill_unticked")
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	var box := Q.find_meta_node(sheet, HudComposeVocab.LEAVE_KILL_BOX_META) as CheckBox
+	var carry_home := JobReadout.button(job, JobVocab.CARRY_HOME)
+	var leave_it := JobReadout.button(job, JobVocab.LEAVE_IT)
 	h._assert_hud("a far Everything hunt offers Leave the kill, unticked",
-		box != null and not box.button_pressed
-			and box.tooltip_text == HudComposeVocab.LEAVE_KILL_TOOLTIP)
+		carry_home != null and leave_it != null and not leave_it.disabled
+			and leave_it.tooltip_text == HudComposeVocab.LEAVE_KILL_TOOLTIP
+			and not bool(h._hud._compose.hunt_leave_kill()))
 	h._assert_hud("...under a numbers section drawn even at a take of about 0 (title \"%s\")"
-			% Readout.yields_header(sheet),
-		Q.has_label_containing(sheet, HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper()))
-	h._assert_hud("...and no floor hint on a hunt sheet",
-		not Q.has_label_containing(sheet, "Take everything —"))
+			% JobReadout.take_title(job),
+		JobReadout.take_title(job) == JobVocab.ONCE_RUNNING)
+	h._assert_hud("...and no floor hint on a hunt", not JobReadout.has_text(job, "Take everything —"))
 	h._assert_hud("...nor a regrowth line at Everything",
-		not Q.has_label_containing(sheet, "breeds back"))
-	if box == null:
+		not JobReadout.has_text(job, "breeds back"))
+	if leave_it == null:
 		return
-	box.button_pressed = true
-	# The card shrinks on its second fit, the party section having left it.
-	await h._settle()
+	JobReadout.press(job, JobVocab.LEAVE_IT)
 	await h._settle()
 	await h._save("herd_hunt_leave_kill_ticked")
-	h._assert_compose_sheet_fits("herd_hunt_leave_kill_ticked")
-	sheet = h._hud._drawercompose._compose_sheet
 	var want := HudComposeVocab.LEAVE_KILL_FINISHED_FORMAT % (
 		HudComposeVocab.LEAVE_KILL_TURNS_FORMAT % LEAVE_KILL_FINISH_TURNS)
 	h._assert_hud("ticked, one line states the finish (want \"%s\")" % want,
-		Q.has_label_containing(sheet, want))
-	h._assert_hud("...with no rate numbers, no work party section and no rot bullet",
-		Q.find_meta_node(sheet, HudWidgets.YIELDS_ROW_META) == null
-			and Q.find_meta_node(sheet, HudWidgets.WORK_PARTY_SECTION_META) == null
-			and Readout.work_party_rot(sheet)[0] == "")
+		JobReadout.party_lines(job).has(want))
+	h._assert_hud("...with no rate numbers, no work party line and no rot bullet (%s | %s)"
+			% [JobReadout.take_words(job), str(JobReadout.party_lines(job))],
+		not JobReadout.take_words(job).contains("+")
+			and JobReadout.party_lines(job) == [want]
+			and not JobReadout.has_text(job, "rots"))
 	var sent: Array = []
 	var record := func(payload: Dictionary) -> void: sent.append(payload)
 	h._hud.assign_labor_requested.connect(record)
-	Q.compose_commit_button(sheet).pressed.emit()
+	JobReadout.press(job, JobVocab.START)
 	h._hud.assign_labor_requested.disconnect(record)
 	var line := "" if sent.is_empty() else String(MAIN_SCRIPT.format_assign_labor(sent[0]).get("line", ""))
 	h._assert_hud("...and the order carries leave_kill (got \"%s\")" % line,
@@ -344,28 +323,25 @@ func _leave_the_kill(h: Node) -> void:
 	repelled["id"] = "game_wolf_04"
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(repelled)
-	h._compose_herd(repelled, LEAVE_KILL_HUNTERS, SourceForecast.FLOOR_MIN)
+	h._job_herd(repelled, LEAVE_KILL_HUNTERS, SourceForecast.FLOOR_MIN)
 	h._hud._compose.set_hunt_leave_kill(true)
-	h._compose_herd(repelled)
+	h._job_herd(repelled)
 	await h._settle()
 	await h._save("herd_hunt_leave_kill_repelled")
-	h._assert_compose_sheet_fits("herd_hunt_leave_kill_repelled")
 	h._assert_hud("a crew that cannot finish says so",
-		Q.has_label_containing(h._hud._drawercompose._compose_sheet,
-			HudComposeVocab.LEAVE_KILL_REPELLED))
+		JobReadout.has_text(job, HudComposeVocab.LEAVE_KILL_REPELLED))
 	h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_FOOD_PEAK)
-	h._compose_herd(repelled)
+	h._job_herd(repelled)
 	await h._settle()
 	h._assert_hud("a floor other than Everything offers no box",
-		Q.find_meta_node(h._hud._drawercompose._compose_sheet,
-			HudComposeVocab.LEAVE_KILL_BOX_META) == null)
+		JobReadout.button(job, JobVocab.LEAVE_IT) == null)
 
-## The retired eat-first needles found ANYWHERE on `sheet` — every label on it, not just the party
+## The retired eat-first needles found ANYWHERE on the job — every line on it, not just the party
 ## section, because a retired line surviving elsewhere is exactly the failure. `[]` is the pass.
-func _retired_eating_text(sheet: Node) -> Array[String]:
+func _retired_eating_text() -> Array[String]:
 	var found: Array[String] = []
 	for needle in RETIRED_EATING_NEEDLES:
-		if Q.has_label_containing(sheet, needle):
+		if JobReadout.has_text(job, needle):
 			found.append(needle)
 	return found
 
@@ -432,21 +408,6 @@ func _engagement_fowl_herd(engage_rate: float) -> Dictionary:
 		"engage_rate": engage_rate,
 		"tile_info": HerdFx.compact_herd_tile_fixture(),
 	}
-
-## One account's take — the `now` magnitude, whether or not the row also states a holding rate. The
-## face reads `<now> → <after> <ACCOUNT>` when it arrows and `<now> <ACCOUNT>` when it does not, so
-## the token to read is three back past an arrow and one back without one. Asked so an assertion
-## about WHAT A TAKE PAYS is independent of whether this particular crew also reaches the floor —
-## which is a different claim, and one `forage_accounts`' `_yield_now_after` already carries.
-## Callers test the account's PRESENCE separately (the unit word), since an account with no row leaves
-## no number to parse and the fall-through would read whatever token precedes it.
-func _yield_take(yields_text: String, account: String) -> float:
-	var upto := yields_text.split(account)[0].strip_edges().split(" ", false)
-	if upto.is_empty():
-		return 0.0
-	if upto.size() >= 3 and upto[upto.size() - 2] == "→":
-		return float(upto[upto.size() - 3])
-	return float(upto[upto.size() - 1])
 
 ## ---- THE SPEC-ORACLE DEER'S OWN TERMS ----------------------------------------------------------
 ## The four wire numbers the both-products assertion recomposes this herd's take from, named here and
@@ -560,12 +521,9 @@ func _pelt_only_wolf_herd() -> Dictionary:
 		"tile_info": HerdFx.plain_herd_tile_info(),
 	}
 
-## A floor preset's TOOLTIP — where its per-turn cap is stated now that the face carries the intent
-## alone. Reached by the rung's own meta (`HudWidgets.POLICY_RUNG_META`) and never by button text:
-## the face is a two-Label stack beside an empty-`text` Button, so a text search finds nothing here.
-func _floor_preset_tooltip(root: Node, preset: String) -> String:
-	var btn := Q.find_policy_rung(root, preset)
-	return btn.tooltip_text if btn != null else ""
+## A floor setting's HOVER on the job's chart — where its per-turn cap is stated.
+func _floor_preset_tooltip(preset: String) -> String:
+	return JobReadout.preset_hover(job, preset)
 
 ## ---- THE INEDIBLE QUARRY'S OWN ARITHMETIC -----------------------------------------------------
 ## Stated rather than restated, because two frames and a work-board row read the same pack and a
@@ -704,31 +662,6 @@ func _aurochs_big_game_fixture() -> Dictionary:
 ##
 ## Three assertions, in order: the squeeze actually clamped (without it the other two are vacuous), the
 ## scroll came ON, and the card still contains the panel it draws.
-func _assert_compose_sheet_scrolls_when_clamped(state: String) -> void:
-	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
-	if sheet == null or not sheet.visible or sheet._panel == null:
-		h._assert_hud("%s has an open compose sheet to squeeze" % state, false)
-		return
-	var roomy: float = sheet._card.size.y
-	var room: float = sheet._panel.get_combined_minimum_size().y
-	var restore: float = sheet._card.bottom_margin
-	sheet._card.bottom_margin = maxf(
-		sheet.size.y - sheet._card.global_position.y - room, restore)
-	sheet.refit()
-	await h._settle(false)
-	var clamped: float = sheet._card.size.y
-	var demanded: float = sheet._panel.get_combined_minimum_size().y
-	var scrolling := sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
-	h._assert_hud("%s squeezed to %.0f: the card really is clamped short of its roomy height (%.0f, was %.0f)"
-		% [state, room, clamped, roomy], clamped < roomy)
-	h._assert_hud("%s squeezed to %.0f: a sheet that no longer fits turns its internal scroll ON"
-		% [state, room], scrolling)
-	h._assert_hud("%s squeezed to %.0f: …and the card still holds the panel it draws (%.0f demanded, %.0f card)"
-		% [state, room, demanded, clamped], clamped >= demanded - Spine.COMPOSE_FIT_SLACK)
-	sheet._card.bottom_margin = restore
-	sheet.refit()
-	await h._settle(false)
-
 func run(harness) -> void:
 	h = harness
 
@@ -746,48 +679,43 @@ func run(harness) -> void:
 	# means no Max, never "nobody".
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.investment_pair_boar_herd())
-	h._compose_herd(HerdFx.investment_pair_boar_herd(), ForageFx.ZERO_CREW)
+	h._job_herd(HerdFx.investment_pair_boar_herd(), ForageFx.ZERO_CREW)
 	await h._settle()
 	await h._save("herd_hunt_unstaffed")
-	var hunt_new_btn = Q.find_button_by_text(h._hud._drawercompose._compose_sheet,
-		HudComposeVocab.ASSIGN_LOCAL_HUNT_BUTTON)
+	var hunt_new_btn := JobReadout.button(job, JobVocab.START)
 	h._assert_hud("a herd this band does not hunt, with no Max, offers its verb live",
 		hunt_new_btn != null and not hunt_new_btn.disabled)
-	h._assert_hud("…and its Max stepper reads \"%s\"" % HudWorkVocab.MAX_STEPPER_NO_MAX,
-		Readout.max_stepper_text(h._hud._drawercompose._compose_sheet) == HudWorkVocab.MAX_STEPPER_NO_MAX)
-	# …and capped: the same sheet with the player's Max at two. The crew the sim will staff is held to it,
-	# the Max stepper reads the number, and its `−` is live again (it was greyed at `No max`).
-	var uncapped_crew := Readout.stepper_value(h._hud._drawercompose._compose_sheet)
-	h._compose_herd(HerdFx.investment_pair_boar_herd(), HUNT_MAX_FRAME_CAP)
+	h._assert_hud("…and its Max stepper reads \"%s\"" % JobVocab.ANY_MAX,
+		JobReadout.max_face(job) == JobVocab.ANY_MAX)
+	# …and capped: the same job with the player's Max at two. The crew the sim will staff is held to it,
+	# the Max stepper reads the number, and its `−` is live again (it was greyed with no Max).
+	var uncapped_crew := JobReadout.hands(job)
+	h._job_herd(HerdFx.investment_pair_boar_herd(), HUNT_MAX_FRAME_CAP)
 	await h._settle()
 	await h._save("herd_hunt_max_set")
-	var capped_sheet_hunt: Control = h._hud._drawercompose._compose_sheet
-	h._assert_hud("a Max of %d reads `%d` on the stepper, not `No max`" % [HUNT_MAX_FRAME_CAP, HUNT_MAX_FRAME_CAP],
-		Readout.max_stepper_text(capped_sheet_hunt) == str(HUNT_MAX_FRAME_CAP)
-			and Readout.max_stepper_value(capped_sheet_hunt) == HUNT_MAX_FRAME_CAP)
+	h._assert_hud("a Max of %d reads `%d` on the stepper, not `%s`"
+			% [HUNT_MAX_FRAME_CAP, HUNT_MAX_FRAME_CAP, JobVocab.ANY_MAX],
+		JobReadout.max_face(job) == str(HUNT_MAX_FRAME_CAP))
 	h._assert_hud("…and holds the staffed crew to it (%d of %d uncapped)"
-			% [Readout.stepper_value(capped_sheet_hunt), uncapped_crew],
-		Readout.stepper_value(capped_sheet_hunt) <= HUNT_MAX_FRAME_CAP
-			and uncapped_crew > HUNT_MAX_FRAME_CAP)
-	h._assert_hud("…with the `Lower the max` button live and `Raise the max` named for it",
-		Q.find_max_button(capped_sheet_hunt, HudWorkVocab.MAX_STEPPER_LOWER_ARIA) != null
-			and not Q.find_max_button(capped_sheet_hunt, HudWorkVocab.MAX_STEPPER_LOWER_ARIA).disabled
-			and Q.find_max_button(capped_sheet_hunt, HudWorkVocab.MAX_STEPPER_RAISE_ARIA) != null)
+			% [JobReadout.hands(job), uncapped_crew],
+		JobReadout.hands(job) <= HUNT_MAX_FRAME_CAP and uncapped_crew > HUNT_MAX_FRAME_CAP)
+	var max_stepper := JobReadout.max_stepper(job)
+	h._assert_hud("…with its `−` live and its `+` drawn",
+		max_stepper != null and not max_stepper.lower_button.disabled
+			and max_stepper.raise_button.visible)
 
 	# State hunt-unassign (B) - a herd this band DOES hunt (4 standing hunters on `game_deer_07`): the
-	# sheet states the crew the sim staffed, keeps its improvement control, and ends the row with
-	# `Stop working here` (#871) - which is `stop_labor`, not a count of zero.
+	# job states the crew the sim staffed, keeps its ladder, and its verb is `Stop` (#871) - which is
+	# `stop_labor`, not a count of zero.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.taming_herd_fixture())
-	h._compose_herd(HerdFx.taming_herd_fixture())
+	h._job_herd(HerdFx.taming_herd_fixture())
 	await h._settle()
 	h._assert_hud("at its standing crew the same herd IS offered its next rung",
-		ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME) != null)
+		JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) != null)
 	await h._save("herd_hunt_unassign")
-	var hunt_unassign_btn = Q.find_button_by_text(h._hud._drawercompose._compose_sheet,
-		HudComposeVocab.STOP_WORKING_BUTTON)
-	h._assert_hud("a herd this band hunts offers `%s`, live" % HudComposeVocab.STOP_WORKING_BUTTON,
+	var hunt_unassign_btn := JobReadout.button(job, JobVocab.STOP)
+	h._assert_hud("a herd this band hunts offers `%s`, live" % JobVocab.STOP,
 		hunt_unassign_btn != null and not hunt_unassign_btn.disabled)
 
 	# Back to a plain Sustain compose for the band-picker / distance states below.
@@ -807,7 +735,7 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = h._hud._band_labor._player_bands[0]
 	h._hud._compose.reset_hunt_source()   # force a fresh seed so the default selection = resolved band
 	h._show_herd(HerdFx.herd_fixture())
-	h._compose_herd(HerdFx.herd_fixture(), 8)
+	h._job_herd(HerdFx.herd_fixture(), 8)
 	await h._settle()
 	await h._save("herd_band_picker")
 
@@ -818,7 +746,7 @@ func run(harness) -> void:
 	# stepper" chain this pair has always demonstrated, now stated by the seed rather than by a clamp.
 	var second_band: Dictionary = _two_player_bands()[1]
 	h._hud._compose.set_hunt_band(int(second_band["entity"]))
-	h._compose_herd(HerdFx.herd_fixture())
+	h._job_herd(HerdFx.herd_fixture())
 	await h._settle()
 	await h._save("herd_band_picker_b")
 	# Reset so later states render their usual single-band dropdown.
@@ -844,59 +772,45 @@ func run(harness) -> void:
 		far_query.deliver.call_deferred([ForecastFx.answer(h._hud, request_id, ask)])
 		return true)
 	h._show_herd(far_boar)
-	h._compose_herd(far_boar, FAR_PARTY_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(far_boar, FAR_PARTY_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_far_party")
-	h._assert_compose_sheet_fits("herd_hunt_far_party")
-	var far_sheet: Control = h._hud._drawercompose._compose_sheet
-	# **THE ORDINARY HUNT'S SPINE, NOT A SEPARATE GRAMMAR** — the retired expedition sheet recorded
-	# a spine of its own; the far herd's sheet must read exactly the local hunt's, band → floor →
-	# crew → kit → improvement.
-	h._record_compose_spine(COMPOSE_SPINE_KEY_FAR_HUNT)
-	# ⛔ **THE COMMIT IS THE LOCAL HUNT'S VERB**, and the expedition sheet's faces are gone. The commit
-	# is found by identity (`COMPOSE_COMMIT_META`), so the claim is about the button the press sends.
-	var far_commit := Q.compose_commit_button(far_sheet)
-	h._assert_hud("a herd past the apron commits as an ordinary hunt (got \"%s\")"
-			% ("" if far_commit == null else far_commit.text),
-		far_commit != null and far_commit.text == HudComposeVocab.ASSIGN_LOCAL_HUNT_BUTTON
-			and not far_commit.disabled)
-	h._assert_hud("…and the sheet carries none of the retired expedition sheet's words",
-		not Q.has_label_containing(far_sheet, RETIRED_EXPEDITION_HINT_NEEDLE)
-			and not Q.has_label_containing(far_sheet, RETIRED_TRIP_VERDICT_NEEDLE))
-	# **THE SECTION, BY EQUALITY, LINE BY LINE, through the shipped formats and the fixture's own
-	# numbers.** A presence test passes on a section that says anything; the four facts each have one
-	# right spelling here.
-	var far_lines := Readout.work_party_lines(far_sheet)
+	# ⛔ **THE COMMIT IS THE LOCAL HUNT'S VERB**, and the expedition sheet's faces are gone.
+	var far_commit := JobReadout.button(job, JobVocab.START)
+	h._assert_hud("a herd past the apron commits as an ordinary hunt",
+		far_commit != null and not far_commit.disabled)
+	h._assert_hud("…and the job carries none of the retired expedition sheet's words",
+		not JobReadout.has_text(job, RETIRED_EXPEDITION_HINT_NEEDLE)
+			and not JobReadout.has_text(job, RETIRED_TRIP_VERDICT_NEEDLE))
+	# **THE SECTION, BY EQUALITY**, against the job's words and the fixture's own numbers: how far the herd
+	# stands from the band, and the first load.
+	var far_lines := JobReadout.party_lines(job)
 	var want_far := [
-		HudComposeVocab.WORK_PARTY_AWAY_FORMAT
-			% (HudComposeVocab.WORK_PARTY_TILES_FORMAT % FAR_PARTY_WALK_TILES)
+		JobVocab.FAR % (JobVocab.AWAY % str(FAR_PARTY_DISTANCE))
 			+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT
 			% (HudComposeVocab.WORK_PARTY_TURNS_FORMAT % FAR_PARTY_FIRST_LOAD),
 	]
 	h._assert_hud("the party section is ONE line: the distance and the first load — want %s, got %s"
 			% [str(want_far), str(far_lines)],
 		far_lines == want_far)
-	# ⛔ **ONE FOOD NUMBER: THE HEADLINE IS THE RATE ARRIVING HOME** — the `netRateHome` the committed
-	# row will print the turn after commit, so the sheet promises what the row shows. It is the
-	# section's `rate_home`, which is why the section no longer states it a second time.
-	var far_food := Readout.yields_account_number(far_sheet, SourceForecast.YIELD_ACCOUNT_FOOD)
-	h._assert_hud("…and the PER TURN food headline IS the rate arriving home (want %s, got %s)"
+	# ⛔ **ONE FOOD NUMBER: THE TAKE IS THE RATE ARRIVING HOME** — the `netRateHome` the committed
+	# row will print the turn after commit, so the job promises what the row shows.
+	var far_food := JobReadout.take_amount(job, SourceForecast.YIELD_ACCOUNT_FOOD)
+	h._assert_hud("…and the food taken IS the rate arriving home (want %s, got %s)"
 			% [SourceForecast.format_magnitude(FAR_PARTY_RATE_HOME), far_food],
 		far_food == SourceForecast.format_magnitude(FAR_PARTY_RATE_HOME))
 	# **ITS HIDE IS THE HOME-ARRIVING RATE** (#706) — the packs carry it with the meat.
-	var far_hide := Readout.yields_account_number(far_sheet, FAR_PARTY_HIDE_ID)
+	var far_hide := JobReadout.take_amount(job, FAR_PARTY_HIDE_ID)
 	h._assert_hud("…and its hide reads the reply's HOME rate (want %s, got %s)"
 			% [SourceForecast.format_magnitude(FAR_PARTY_HIDE_RATE_HOME), far_hide],
 		far_hide == SourceForecast.format_magnitude(FAR_PARTY_HIDE_RATE_HOME))
 	h._assert_hud("…stated once, with no `now → after` walk beside it",
-		not Readout.yields_show_a_transition(far_sheet))
-	# ⛔ **AND THE CAPTION OVER IT IS NEUTRAL: `ONCE RUNNING · PER TURN`.** `next turn` would be false:
-	# next turn a new posting is still walking out and delivers nothing. Nor does it name home — the
-	# figure counts the share the party eats too, and the section's lines say where the food goes. No
-	# likely-take suffix: the figure is the caravan forecast's mean, not a point of the curve's band.
-	h._assert_hud("…under the caravan's `once running · per turn` caption, not next turn (got \"%s\")"
-			% Readout.yields_header(far_sheet),
-		Readout.yields_header(far_sheet) == HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper())
+		not _states_a_settling(job))
+	# ⛔ **AND THE TITLE OVER IT IS `Once running`.** `Next turn` would be false: next turn a new posting is
+	# still walking out and delivers nothing.
+	h._assert_hud("…under `%s`, not next turn (got \"%s\")"
+			% [JobVocab.ONCE_RUNNING, JobReadout.take_title(job)],
+		JobReadout.take_title(job) == JobVocab.ONCE_RUNNING)
 	# **AND IT ASKED ABOUT THIS CREW.** The section is priced at the stepper's crew, so the ask the
 	# seam recorded must carry it — a section asked at the default crew would render a real answer
 	# about a different party.
@@ -909,27 +823,27 @@ func run(harness) -> void:
 		not str(far_lines).to_lower().contains("trip")
 			and not str(far_lines).to_lower().contains("turns away")
 			and not str(far_lines).contains("Send"))
-	h._assert_hud("…and a walk nothing rots on draws no rot bullet",
-		Readout.work_party_rot(far_sheet)[0] == "")
-	# ⛔ **NO FOOD ACCOUNT OF THE PARTY'S OWN, ANYWHERE ON THE SHEET** — the retired eat-first rule's
-	# lines, searched over every label, not just the section.
-	h._assert_hud("…and no retired eating line survives anywhere on the sheet — found %s"
-			% str(_retired_eating_text(far_sheet)),
-		_retired_eating_text(far_sheet).is_empty())
+	h._assert_hud("…and a walk nothing rots on draws no rot line",
+		not JobReadout.has_text(job, "rots"))
+	# ⛔ **NO FOOD ACCOUNT OF THE PARTY'S OWN, ANYWHERE ON THE JOB** — the retired eat-first rule's
+	# lines, searched over every line, not just the section.
+	h._assert_hud("…and no retired eating line survives anywhere on the job — found %s"
+			% str(_retired_eating_text()),
+		_retired_eating_text().is_empty())
 	# **THE BRANCHES OF THE COPY THE FRAME CANNOT REACH**, driven through the one producer: a reply
 	# with no walk, a one-tile walk with a first load at one turn, and no first load at all.
-	var road_lines := DrawerComposeController.work_party_section_lines({
+	var road_lines := JobReads.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 0, "walk_turns": 0,
 		"hunters_on_the_road": 0.2, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
 	h._assert_hud("a reply with no walk states no line — got %s" % str(road_lines),
 		road_lines.is_empty())
-	var one_lines := DrawerComposeController.work_party_section_lines({
+	var one_lines := JobReads.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": 1, "walk_turns": 1,
 		"hunters_on_the_road": 2.4, "rate_home": FAR_PARTY_RATE_HOME, "first_load_turn": 1})
 	h._assert_hud("…a one-tile walk and a one-turn first load read as English — got %s" % str(one_lines),
 		one_lines == [HudComposeVocab.WORK_PARTY_AWAY_FORMAT % HudComposeVocab.WORK_PARTY_TILES_ONE
 			+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT % HudComposeVocab.WORK_PARTY_TURNS_ONE])
-	var never_lines := DrawerComposeController.work_party_section_lines({
+	var never_lines := JobReads.work_party_section_lines({
 		"posts_a_party": true, "walk_tiles": FAR_PARTY_WALK_TILES, "walk_turns": FAR_PARTY_WALK_TURNS,
 		"hunters_on_the_road": 2.4, "rate_home": 0.0, "first_load_turn": 0})
 	h._assert_hud("…and with no first load the line is the distance alone — got %s" % str(never_lines),
@@ -939,7 +853,7 @@ func run(harness) -> void:
 	# measured past the apron. `herd_hunt_band_far` below is a far band with an unauthored reply
 	# (`posts_a_party: false`) and carries that claim; this one is its liveness companion.
 	h._assert_hud("…the section mounts only because the reply posts a party",
-		Q.find_meta_node(far_sheet, HudWidgets.WORK_PARTY_SECTION_META) != null)
+		job.section(JobVocab.S_PARTY) != null)
 
 	# State 3h' — **RAY'S CASE, RE-STAGED: A SMALL, SLOW CARAVAN** (`SMALL_PARTY_*`). Three hunters on a
 	# thin boar take. Under the eat-first rule this read as a party eating its whole catch; the band now
@@ -947,53 +861,47 @@ func run(harness) -> void:
 	_last_work_party_ask = {}
 	var small_boar := _far_boar_small_herd()
 	h._show_herd(small_boar)
-	h._compose_herd(small_boar, SMALL_PARTY_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(small_boar, SMALL_PARTY_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_far_party_small")
-	h._assert_compose_sheet_fits("herd_hunt_far_party_small")
-	var small_sheet: Control = h._hud._drawercompose._compose_sheet
-	var small_lines := Readout.work_party_lines(small_sheet)
+	var small_lines := JobReadout.party_lines(job)
 	var want_small := [
-		HudComposeVocab.WORK_PARTY_AWAY_FORMAT
-			% (HudComposeVocab.WORK_PARTY_TILES_FORMAT % SMALL_PARTY_WALK_TILES)
+		JobVocab.FAR % (JobVocab.AWAY % str(FAR_PARTY_DISTANCE))
 			+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT
 			% (HudComposeVocab.WORK_PARTY_TURNS_FORMAT % SMALL_PARTY_FIRST_LOAD),
 	]
 	h._assert_hud("a small, slow caravan states its distance and first load — want %s, got %s"
 			% [str(want_small), str(small_lines)],
 		small_lines == want_small)
-	# ⛔ **THE WHOLE RENDERED SHEET, NOT THE SECTION.** This is the frame the eat-first rule told Ray his
+	# ⛔ **THE WHOLE JOB, NOT THE SECTION.** This is the frame the eat-first rule told Ray his
 	# party was starving on; a retired line surviving anywhere on it is exactly the failure.
-	h._assert_hud("…and no ate, deficit or eats-everything text anywhere on the sheet — found %s"
-			% str(_retired_eating_text(small_sheet)),
-		_retired_eating_text(small_sheet).is_empty())
+	h._assert_hud("…and no ate, deficit or eats-everything text anywhere on the job — found %s"
+			% str(_retired_eating_text()),
+		_retired_eating_text().is_empty())
 	h._assert_hud("…priced at Ray's crew (%d)" % SMALL_PARTY_HUNTERS,
 		int(_last_work_party_ask.get("workers", -1)) == SMALL_PARTY_HUNTERS)
-	# The headline is the whole catch arriving home — the figure the committed row prints — under the
-	# neutral caption.
-	h._assert_hud("…under the whole catch home as its headline (want %s, got %s) and the neutral caption"
+	# The figure is the whole catch arriving home — the figure the committed row prints.
+	h._assert_hud("…under the whole catch home as its take (want %s, got %s) and `%s`"
 			% [SourceForecast.format_magnitude(SMALL_PARTY_RATE_HOME),
-				Readout.yields_account_number(small_sheet, SourceForecast.YIELD_ACCOUNT_FOOD)],
-		Readout.yields_account_number(small_sheet, SourceForecast.YIELD_ACCOUNT_FOOD)
+				JobReadout.take_amount(job, SourceForecast.YIELD_ACCOUNT_FOOD), JobVocab.ONCE_RUNNING],
+		JobReadout.take_amount(job, SourceForecast.YIELD_ACCOUNT_FOOD)
 				== SourceForecast.format_magnitude(SMALL_PARTY_RATE_HOME)
-			and Readout.yields_header(small_sheet)
-				== HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper())
+			and JobReadout.take_title(job) == JobVocab.ONCE_RUNNING)
 
-	# State 3h'' - **THE WALK ROTS EVERY PACK** (#706). The sheet says so as an amber bullet right
-	# under the PER TURN numbers, before the player commits a posting that feeds nobody.
+	# State 3h'' - **THE WALK ROTS EVERY PACK** (#706). The job says so on a danger line, before the
+	# player commits a posting that feeds nobody.
 	var spoil_boar := _far_boar_spoiling_herd()
 	h._show_herd(spoil_boar)
-	h._compose_herd(spoil_boar, FAR_PARTY_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(spoil_boar, FAR_PARTY_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_far_party_spoils")
-	var spoil_sheet: Control = h._hud._drawercompose._compose_sheet
-	var spoil_rot := Readout.work_party_rot(spoil_sheet)
-	h._assert_hud("a walk that rots every pack states it as an amber bullet under the numbers - got %s"
-			% str(spoil_rot),
-		spoil_rot[0] == "All of it rots on the way home" and spoil_rot[1] == SourceForecast.VERDICT_SLOW)
-	h._assert_hud("...and the WORK PARTY section stays one line - got %s"
-			% str(Readout.work_party_lines(spoil_sheet)),
-		Readout.work_party_lines(spoil_sheet).size() == 1)
+	var spoil_rot := JobReadout.note_containing(job, "rots")
+	h._assert_hud("a walk that rots every pack states it on a danger line - got \"%s\"" % spoil_rot,
+		spoil_rot == "All of it rots on the way home"
+			and JobReadout.note_ink(job, spoil_rot) == LookStyle.DANGER)
+	h._assert_hud("...and the party section stays one line - got %s"
+			% str(JobReadout.party_lines(job)),
+		JobReadout.party_lines(job).size() == 1)
 	await _leave_the_kill(h)
 	ForecastFx.install(h._hud)
 	h._hud._compose.reset_hunt_source()
@@ -1009,43 +917,39 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(HerdFx.hunt_distance_herd())
-	h._compose_herd(HerdFx.hunt_distance_herd())
+	h._job_herd(HerdFx.hunt_distance_herd())
 	await h._settle()
 	await h._save("herd_hunt_band_near")
-	# **INSIDE THE APRON THE CAPTION IS THE LOCAL ONE** — the identity half of the caption claim.
-	var near_caption := Readout.yields_header(h._hud._drawercompose._compose_sheet)
-	h._assert_hud("inside the apron the yields caption still reads `next turn` (got \"%s\")" % near_caption,
-		near_caption.begins_with(SourceForecast.YIELD_ROW_HEADER.to_upper())
-			and near_caption != HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper())
+	# **INSIDE THE APRON THE TITLE IS THE LOCAL ONE** — the identity half of the title claim.
+	var near_title := JobReadout.take_title(job)
+	h._assert_hud("inside the apron the take still reads as the next turns (got \"%s\")" % near_title,
+		near_title.begins_with("Next"))
 	# **A SOURCE INSIDE THE APRON GROWS NO SECTION** — the identity half of the work party's pair.
 	h._assert_hud("a herd inside the picked band's apron shows no work-party section",
-		Q.find_meta_node(h._hud._drawercompose._compose_sheet,
-			HudWidgets.WORK_PARTY_SECTION_META) == null)
+		job.section(JobVocab.S_PARTY) == null)
 
 	# State 3j — same two bands, FAR band selected via the picker (entity 812, ~27 tiles away): the SAME
 	# herd is measured past THIS band's apron, so the sheet asks the caravan forecast — and the
 	# fixture herd authors no reply, i.e. the sim's `posts_a_party: false`, so no section mounts.
 	h._hud._compose.set_hunt_band(int(BandFx.hunt_distance_bands()[1]["entity"]))   # FAR band
-	h._compose_herd(HerdFx.hunt_distance_herd())
+	h._job_herd(HerdFx.hunt_distance_herd())
 	await h._settle()
 	await h._save("herd_hunt_band_far")
-	var band_far_sheet: Control = h._hud._drawercompose._compose_sheet
 	# ⛔ **INSIDE THE APRON — AND WHERE THE SIM POSTS NO PARTY — THE HEADLINE IS UNTOUCHED.** The
 	# substitution is the identity on an empty view and on a reply posting no party; driven on the
 	# producer, because a sheet whose headline was rewritten to the same number renders the same frame.
-	var identity_model := {DrawerComposeController.YIELD_MODEL_ROWS: [
+	var identity_model := {JobReads.YIELD_MODEL_ROWS: [
 		{SourceForecast.YIELD_ROW_ACCOUNT: SourceForecast.YIELD_ACCOUNT_FOOD,
 			SourceForecast.YIELD_ROW_VALUE: 0.5, SourceForecast.YIELD_ROW_AFTER: 0.2}]}
 	h._assert_hud("inside the apron the sheet's food headline is left exactly as the source states it",
-		h._hud._drawercompose._with_home_rate(identity_model, {}) == identity_model
-			and h._hud._drawercompose._with_home_rate(identity_model, {
+		h._hud._drawercompose.reads.with_home_rate(identity_model, {}) == identity_model
+			and h._hud._drawercompose.reads.with_home_rate(identity_model, {
 				"state": ForecastQuery.STATE_READY, "answer": {"posts_a_party": false,
 					"rate_home": FAR_PARTY_RATE_HOME}}) == identity_model)
 	h._assert_hud("where the sim answers no party, a far source mounts no section either",
-		Q.find_meta_node(band_far_sheet, HudWidgets.WORK_PARTY_SECTION_META) == null)
+		job.section(JobVocab.S_PARTY) == null)
 	h._assert_hud("…and it is still the ordinary hunt's commit, whatever the distance",
-		Q.compose_commit_button(band_far_sheet) != null
-			and Q.compose_commit_button(band_far_sheet).text == HudComposeVocab.ASSIGN_LOCAL_HUNT_BUTTON)
+		JobReadout.button(job, JobVocab.START) != null)
 	# Reset so later states render their usual single-band dropdown + default band.
 	h._hud._band_labor._player_bands = []
 	h._hud._band_labor._player_band = BandFx.band_fixture()
@@ -1070,30 +974,16 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(local_herd)
-	h._compose_herd(local_herd, LOCAL_HUNT_HUNTERS)
+	h._job_herd(local_herd, LOCAL_HUNT_HUNTERS)
 	await h._settle()
 	await h._save("herd_hunt_local_sustain")
-	h._assert_compose_sheet_fits("herd_hunt_local_sustain")
-	await _assert_compose_sheet_scrolls_when_clamped("herd_hunt_local_sustain")
-	# THE HUNT HALF, and the parity check itself: both sheets must ask WHICH STANCE before HOW MANY
-	# PEOPLE, and in the same order throughout. The hunt sheet staffed first until the consistency pass;
-	# a frame cannot hold that claim, which is why it is asserted rather than eyeballed.
-	h._record_compose_spine(COMPOSE_SPINE_KEY_HUNT)
-	_assert_compose_order_parity(Spine.COMPOSE_SPINE_KEY_FORAGE, COMPOSE_SPINE_KEY_HUNT)
-	# ⛔ **AND THE FAR HERD'S SHEET READS IN THE LOCAL HUNT'S ORDER** — the retired expedition sheet
-	# had a grammar of its own; the work party adds a section and changes nothing else.
-	var far_spine: Array = _spine_grammar(h._compose_spines.get(COMPOSE_SPINE_KEY_FAR_HUNT, []))
-	var local_spine: Array = _spine_grammar(h._compose_spines.get(COMPOSE_SPINE_KEY_HUNT, []))
-	h._assert_hud("the far herd's sheet reads in the local hunt's control order — far %s, local %s"
-			% [str(far_spine), str(local_spine)],
-		not far_spine.is_empty() and far_spine == local_spine)
 	h._assert_hud("the local-hunt frames render the dialed-in crew (capped), not the re-seeded 1",
-		Readout.stepper_value(h._hud._drawercompose._compose_sheet) == LOCAL_HUNT_CAPPED_CREW)
+		JobReadout.hands(job) == LOCAL_HUNT_CAPPED_CREW)
 
 	# Flip the policy picker to Deplete — the same click path the player takes; the preview line
 	# re-computes live off the new ceiling.
 	h._hud._compose.set_hunt_floor(ForageFx.DEEP_DRAW_FLOOR)
-	h._compose_herd(local_herd)
+	h._job_herd(local_herd)
 	await h._settle()
 	await h._save("herd_hunt_local_overdraw")
 
@@ -1101,7 +991,7 @@ func run(harness) -> void:
 	# Its text must describe the whole-stock windfall + the permanent end state, and must NOT claim the
 	# rung yields nothing: the sim pays every rung its species' yield vector, Eradicate included.
 	h._hud._compose.set_hunt_floor(SourceForecast.FLOOR_MIN)
-	h._compose_herd(local_herd)
+	h._job_herd(local_herd)
 	await h._settle()
 	await h._save("herd_hunt_local_eradicate")
 
@@ -1115,14 +1005,14 @@ func run(harness) -> void:
 	h._hud._compose.set_hunt_band(-1)
 	var aurochs := _aurochs_big_game_fixture()
 	h._show_herd(aurochs)
-	h._compose_herd(aurochs, 1, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(aurochs, 1, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_whole_animal_cap")
 
 	# Flip to Deplete — two bodies drop on the peak turn, so the cap climbs to 4: it tracks the selected
 	# policy's ceiling, exactly as the smoothed-rate cap did.
 	h._hud._compose.set_hunt_floor(ForageFx.DEEP_DRAW_FLOOR)
-	h._compose_herd(aurochs)
+	h._job_herd(aurochs)
 	await h._settle()
 	await h._save("herd_hunt_whole_animal_cap_deplete")
 
@@ -1172,28 +1062,26 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(fowl_reaching)
-	h._compose_herd(fowl_reaching, FOWL_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(fowl_reaching, FOWL_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_engagement_bound")
-	var reaching_sheet: Control = h._hud._drawercompose._compose_sheet
+	var reach_words := JobReadout.take_words(job)
 	h._assert_hud("the take is what one hunter can REACH (%s food/turn), not what it could carry (%s)"
 		% [reach_face, carry_face],
-		Readout.yields_text(reaching_sheet).contains(reach_face)
-			and not Readout.yields_text(reaching_sheet).contains(carry_face))
+		reach_words.contains(reach_face) and not reach_words.contains(carry_face))
 	# THE STAFFED CREW IS THE SIM'S, NOT THE STEPPER'S (#871). With the reach bound live the herd can use
 	# far more hunters than this band HAS, so the crew the sheet states with no Max is the band's whole
 	# pool - and the cap-note sentences the retired stepper printed are nowhere on it.
-	h._compose_herd(fowl_reaching, 0, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(fowl_reaching, 0, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_labor_bound")
-	var capped_sheet: Control = h._hud._drawercompose._compose_sheet
-	h._assert_hud("with no Max the sheet states the crew the band can send (%d of %d)"
-			% [Readout.stepper_value(capped_sheet), fowl_assignable],
-		Readout.stepper_value(capped_sheet) == fowl_assignable
-			and not Q.has_label_containing(capped_sheet, "is all this band can send"))
-	h._compose_herd(fowl_reaching, FOWL_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._assert_hud("with no Max the job states the crew the band can send (%d of %d)"
+			% [JobReadout.hands(job), fowl_assignable],
+		JobReadout.hands(job) == fowl_assignable
+			and not JobReadout.has_text(job, "is all this band can send"))
+	h._job_herd(fowl_reaching, FOWL_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
-	reaching_sheet = h._hud._drawercompose._compose_sheet
+	var reaching_hands := JobReadout.hands(job)
 	# **THE THIRD SURFACE THE SAME BOUND HAS TO REACH — the CREW TARGETS and the verdict beneath them.**
 	# The take and the cap became engagement-aware while the chart's targets went on dividing the room
 	# by the CARRY alone, so this sheet offered `2 clear it now` for a herd two hunters would take ~47
@@ -1245,20 +1133,18 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(fowl_unreached)
-	h._compose_herd(fowl_unreached, FOWL_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(fowl_unreached, FOWL_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_engagement_unbounded")
-	var unreached_sheet: Control = h._hud._drawercompose._compose_sheet
+	var unreached_words := JobReadout.take_words(job)
 	h._assert_hud("no engagement stage → the take is carry-bound (%s food/turn) as it always was"
 		% carry_face,
-		Readout.yields_text(unreached_sheet).contains(carry_face)
-			and not Readout.yields_text(unreached_sheet).contains(reach_face))
-	h._assert_hud("a charted hunt sheet states no countdown verdict beside its yields",
-		Readout.yields_text(unreached_sheet) != ""
-			and not Q.has_label_containing(unreached_sheet, REACHES_FLOOR_NEEDLE))
-	h._assert_hud("…and the crew is the carry-bound one (%d), not the reach-bound crew's"
-			% Readout.stepper_value(unreached_sheet),
-		Readout.stepper_value(unreached_sheet) >= Readout.stepper_value(reaching_sheet))
+		unreached_words.contains(carry_face) and not unreached_words.contains(reach_face))
+	h._assert_hud("a charted hunt's job states no countdown verdict beside its yields",
+		unreached_words != "" and not JobReadout.has_text(job, REACHES_FLOOR_NEEDLE))
+	h._assert_hud("…and the crew is the carry-bound one (%d), not the reach-bound crew's (%d)"
+			% [JobReadout.hands(job), reaching_hands],
+		JobReadout.hands(job) >= reaching_hands)
 	# **THE CREW TARGETS DROP THE ARM TOO, and this half is the regression that matters
 	# most**: a pen and the whole PLANT web publish exactly this value, so a target or a projection that
 	# read `NO_ENGAGEMENT_STAGE` as "reaches nothing" would move every forage sheet in the game. The
@@ -1281,7 +1167,7 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(oracle_clean)
-	h._compose_herd(oracle_clean, 2, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(oracle_clean, 2, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_delivered_clean")
 
@@ -1292,8 +1178,8 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(oracle_automax)
-	h._compose_herd(oracle_automax, 0, SourceForecast.FLOOR_FOOD_PEAK)
-	h._compose_herd(oracle_automax)
+	h._job_herd(oracle_automax, 0, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(oracle_automax)
 	await h._settle()
 	await h._save("herd_hunt_automax")
 
@@ -1304,11 +1190,10 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(window_herd)
-	h._compose_herd(window_herd, 0, SourceForecast.FLOOR_FOOD_PEAK)
-	h._compose_herd(window_herd)
+	h._job_herd(window_herd, 0, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(window_herd)
 	await h._settle()
 	await h._save("herd_hunt_big_game_window")
-	h._assert_compose_sheet_fits("herd_hunt_big_game_window")
 
 	# 3w — THE INEDIBLE QUARRY (issue #337, arc #527). A wolf pays PELTS AND NO MEAT: `provisions == 0`
 	# on every rung. It read four ascending TRADE numbers until that account was retired, then nothing
@@ -1321,11 +1206,10 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(wolf)
-	# Crew + rung go through `_compose_herd`, which dials them in AFTER the source-change re-seed.
-	h._compose_herd(wolf, PELT_FRAME_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	# Crew + rung go through `_job_herd`, which dials them in AFTER the source-change re-seed.
+	h._job_herd(wolf, PELT_FRAME_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_pelts_only")
-	h._assert_compose_sheet_fits("herd_hunt_pelts_only")
 	# **THE REGRESSION THAT MATTERS MOST once the readout credits every account a take pays.** The
 	# rule is render-only-where-the-vector-PAYS, not "render every account": a wolf's provisions rate
 	# is a structural 0, so the crossing into food answers a structural zero and `yield_rows` emits NO
@@ -1333,10 +1217,9 @@ func run(harness) -> void:
 	# WITH `herd_hunt_both_products`**, whose deer states a live FOOD row off the same producer: on its
 	# own this negative is satisfied by a readout that has stopped printing any account at all, which
 	# is exactly the failure mode a retired account invites.
-	var wolf_yields := Readout.yields_text(h._hud._drawercompose._compose_sheet)
-	h._assert_hud("an inedible quarry states NO food row — its pelts are not meat",
-		not wolf_yields.contains(SourceForecast.YIELD_ACCOUNT_UNITS[
-			SourceForecast.YIELD_ACCOUNT_FOOD].to_upper()))
+	var wolf_yields := JobReadout.take_words(job)
+	h._assert_hud("an inedible quarry states NO food figure — its pelts are not meat (%s)" % wolf_yields,
+		not wolf_yields.contains(" " + SourceForecast.YIELD_ACCOUNT_FOOD))
 	# **AND THE POSITIVE HALF: it quotes the hide it pays**, at the CREW arm of the `min` rather than
 	# at the ceiling — see `WOLF_MATERIAL_TAKE` for why that distinction is what makes the claim bite.
 	# The unit is the material's own id, uppercased by the readout exactly as `FOOD` is, because the
@@ -1344,17 +1227,14 @@ func run(harness) -> void:
 	var wolf_take := _wolf_material_take(h._hud._compose.hunt_max())
 	h._assert_hud("the wolf's crew is one the sheet will actually compose", wolf_take > 0.0)
 	h._assert_hud("…and it QUOTES the hide, which is the whole of what the hunt pays",
-		wolf_yields.contains(SourceForecast.format_magnitude(wolf_take))
-			and wolf_yields.contains(WOLF_MATERIAL_ID.to_upper()))
+		JobReadout.take_amount(job, WOLF_MATERIAL_ID) == SourceForecast.format_magnitude(wolf_take))
 	# **THE FLOOR PRESETS QUOTE IT TOO, and at the PRESET's own floor rather than the composed one.**
 	# A preset's cap is the room above ITS floor through the same per-biomass rate, so `strip` (floor
 	# 0, the whole standing stock) must quote strictly more hide than the food peak's half-capacity
 	# room — which is the claim that the material ceiling composes at a floor at all rather than being
 	# a constant the picker repeats four times.
-	var peak_cap := _floor_preset_tooltip(h._hud._drawercompose._compose_sheet,
-		SourceForecast.FLOOR_PRESET_PEAK)
-	var strip_cap := _floor_preset_tooltip(h._hud._drawercompose._compose_sheet,
-		SourceForecast.FLOOR_PRESET_STRIP)
+	var peak_cap := _floor_preset_tooltip(SourceForecast.FLOOR_PRESET_PEAK)
+	var strip_cap := _floor_preset_tooltip(SourceForecast.FLOOR_PRESET_STRIP)
 	h._assert_hud("the wolf's floor presets quote hide rather than nothing",
 		peak_cap.contains(WOLF_MATERIAL_ID) and strip_cap.contains(WOLF_MATERIAL_ID))
 	h._assert_hud("…and a deeper floor quotes MORE of it — the ceiling composes at the floor",
@@ -1369,10 +1249,10 @@ func run(harness) -> void:
 	# chain asserted is the real one (`improvement_forecast` → `payoff_material` → `_payoff_terms`),
 	# and it is asserted as a PAIR with the ascending claim: a payoff appearing on both rungs at one
 	# number would satisfy "quotes something" and still misread the ladder.
-	var tame_face: String = h._hud._drawercompose._improvement_payoff_terms(
+	var tame_face: String = h._hud._drawercompose.reads.improvement_payoff_terms(
 		wolf, SourceForecast.LABOR_KIND_HUNT, HudComposeVocab.BARE_FORECAST_PREFIX,
 		SourceForecast.IMPROVEMENT_TAME, h._hud._band_labor._player_band)
-	var corral_face: String = h._hud._drawercompose._improvement_payoff_terms(
+	var corral_face: String = h._hud._drawercompose.reads.improvement_payoff_terms(
 		wolf, SourceForecast.LABOR_KIND_HUNT, HudComposeVocab.BARE_FORECAST_PREFIX,
 		SourceForecast.IMPROVEMENT_CORRAL, h._hud._band_labor._player_band)
 	h._assert_hud("the wolf's Tame rung quotes the hides it would pay (got \"%s\")" % tame_face,
@@ -1391,7 +1271,7 @@ func run(harness) -> void:
 	# rate and `perWorkerYield` are honestly `0`. That is precisely why the field exists — the old
 	# `perWorkerYield / provisionsPerBiomass` recovery is `0/0` on this animal.
 	h._assert_hud("a wolf's chart draws — a floor is biomass, and biomass is what this species has",
-		Q.find_meta_node(h._hud._drawercompose._compose_sheet, HudWidgets.FLOOR_CHART_META) != null)
+		JobReadout.chart(job) != null)
 	h._assert_hud("…and its crew targets are priced off the biomass throughput, not the absent food one",
 		Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR)
 			> Readout.CREW_TARGET_ABSENT)
@@ -1405,10 +1285,10 @@ func run(harness) -> void:
 	# handler rather than in the arithmetic.
 	var wolf_hold = Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_HOLD)
 	h._assert_hud("the wolf states a hold-it-after crew to click at all", wolf_hold > 0)
-	h._compose_herd(wolf, wolf_hold, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(wolf, wolf_hold, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
-	h._assert_hud("…and the crew the sheet staffs reaches that count instead of clamping it to a smaller cap",
-		Readout.stepper_value(h._hud._drawercompose._compose_sheet) == wolf_hold)
+	h._assert_hud("…and the crew the job staffs reaches that count instead of clamping it to a smaller cap",
+		JobReadout.hands(job) == wolf_hold)
 
 	# State floor_chart_herd_allee — **THE HERD BELOW ITS ALLEE POINT, and the frame the whole sampled
 	# curve exists for.** Under `collapse_fraction` a herd's regrowth samples are NEGATIVE: it declines
@@ -1423,7 +1303,7 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(allee_herd)
-	h._compose_herd(allee_herd, ForageFx.FLOOR_CHART_CREW, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(allee_herd, ForageFx.FLOOR_CHART_CREW, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("floor_chart_herd_allee")
 	# The PNG shows the decline; this is the half it cannot testify to — that the samples themselves
@@ -1495,7 +1375,7 @@ func run(harness) -> void:
 		SourceForecast.FLOOR_FOOD_PEAK, strip_crew, LESSON_NOT_YET_LEARNED))
 	var destination_flag := flag_probe._floor_flag_text(SourceForecast.FLOOR_FOOD_PEAK, 1075.0)
 	h._assert_hud("a climbing floor states the threshold it is climbing to, and names the rung (got '%s')"
-		% destination_flag, destination_flag == "leave 50% · ≈11 Red Deer ↑ ≈15 at Corralled")
+		% destination_flag, destination_flag == "leave 50% · ≈11 Red Deer ↑ ≈15 at Penned")
 	# **THE LIVENESS HALF: the figure MOVES WITH THE WIRE.** Same herd, same live capacity, same rung,
 	# one published destination changed — so an implementation that recomposed the live number, or
 	# hard-wired a gain of its own, renders the same string twice and fails here while passing above.
@@ -1506,7 +1386,7 @@ func run(harness) -> void:
 		SourceForecast.FLOOR_FOOD_PEAK, strip_crew, LESSON_NOT_YET_LEARNED))
 	var richer_flag := flag_probe._floor_flag_text(SourceForecast.FLOOR_FOOD_PEAK, 1075.0)
 	h._assert_hud("…and it is the WIRE's number: a richer destination renders a higher threshold (got '%s')"
-		% richer_flag, richer_flag == "leave 50% · ≈11 Red Deer ↑ ≈20 at Corralled")
+		% richer_flag, richer_flag == "leave 50% · ≈11 Red Deer ↑ ≈20 at Penned")
 	# **A CAPACITY OF ZERO IS A READING, NOT AN ABSENCE** — the case the sentinel exists to keep apart.
 	# A pen struck on rock really would hold nothing, and swallowing that as *nothing queued* would
 	# quietly hide the one destination a player most needs talking out of.
@@ -1517,7 +1397,7 @@ func run(harness) -> void:
 		SourceForecast.FLOOR_FOOD_PEAK, strip_crew, LESSON_NOT_YET_LEARNED))
 	h._assert_hud("a destination that would hold NOTHING still states itself — zero is not absent",
 		flag_probe._floor_flag_text(SourceForecast.FLOOR_FOOD_PEAK, 1075.0)
-			== "leave 50% · ≈11 Red Deer ↑ 0 at Corralled")
+			== "leave 50% · ≈11 Red Deer ↑ 0 at Penned")
 	# **AND A HERD HEADING NOWHERE STATES NO CLAUSE AT ALL — no dash, no zero, no empty `at`.** The
 	# PRECONDITION is asserted first and it is the whole point of the pair: without it this passes on a
 	# row that carried a perfectly good destination the flag simply declined to render, which is the
@@ -1578,7 +1458,7 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(oracle_pair)
-	h._compose_herd(oracle_pair, PELT_FRAME_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(oracle_pair, PELT_FRAME_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_both_products")
 	# **THE READOUT'S HALF OF THE PAIR — the quantised animal count, valued in the account it pays.**
@@ -1588,11 +1468,9 @@ func run(harness) -> void:
 	# quantised on. **This is the LIVE half of the wolf frame's negative** — with the trade account
 	# retired, "the readout prints nothing" and "the readout is correctly silent" are the same picture,
 	# and only a frame that still prints tells them apart.
-	var pair_yields := Readout.yields_text(h._hud._drawercompose._compose_sheet)
-	var food_unit: String = SourceForecast.YIELD_ACCOUNT_UNITS[
-		SourceForecast.YIELD_ACCOUNT_FOOD].to_upper()
-	h._assert_hud("a local hunt's PER TURN row names the account this take pays",
-		pair_yields.contains(food_unit))
+	var pair_figure := JobReadout.take_amount(job, SourceForecast.YIELD_ACCOUNT_FOOD)
+	h._assert_hud("a local hunt's take names the account this take pays (%s)" % JobReadout.take_words(job),
+		pair_figure != "")
 	# THE MAGNITUDE, recomposed from the sim's own step: `quantise_animal_take` for the count (the
 	# harness's `HerdFx.hunt_take_oracle`, in food). The client composes it through the per-biomass
 	# vector instead, so the two arrive at one answer by different routes rather than by construction.
@@ -1606,8 +1484,7 @@ func run(harness) -> void:
 		* ORACLE_DEER_PER_WORKER / ORACLE_DEER_FOOD_PER_ANIMAL) * ORACLE_DEER_FOOD_PER_ANIMAL)
 	h._assert_hud("…and it is the crew's quantised take (%s)"
 		% SourceForecast.format_magnitude(pair_food),
-		is_equal_approx(_yield_take(pair_yields, food_unit),
-			float(SourceForecast.format_magnitude(pair_food))))
+		is_equal_approx(float(pair_figure), float(SourceForecast.format_magnitude(pair_food))))
 
 	# 3z — THE INVESTMENT-RUNG TWIN of 3y (issue #397). A prepared herd pays what a hunted one does, so
 	# the payoff obeys the same render-only-when-non-zero rule and both faces must name their FOOD.
@@ -1625,15 +1502,16 @@ func run(harness) -> void:
 	# TAME RUNNING: its own payoff rides the checked box's own face, exactly as the offered box's does
 	# below — which is what makes the pair of assertions here a comparison of two STATES of one control
 	# rather than of two different widgets.
-	h._compose_herd(payoff_boar, PELT_FRAME_HUNTERS, ForageFx.COMPOSE_FLOOR_UNSET, "tame")
+	h._job_herd(payoff_boar, PELT_FRAME_HUNTERS, ForageFx.COMPOSE_FLOOR_UNSET, "tame")
 	await h._settle()
 	await h._save("herd_investment_both_products")
-	h._assert_hud("Tame's payoff names BOTH products, food leading",
-		Readout.improvement_deal_text(h._hud._drawercompose._compose_sheet)
-			.ends_with(BOAR_TAME_PAYOFF_FACE))
-	h._assert_hud("…and states them ONCE, the box above carrying no terms of its own",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME).contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
+	var tame_once := _once_lines(job)
+	h._assert_hud("Tame's payoff names BOTH products, food leading (%s)" % str(tame_once),
+		tame_once.size() == 1 and tame_once[0].ends_with(BOAR_TAME_PAYOFF_FACE))
+	var tame_row := JobReadout.improve_row(job, JobModel.rung_name(
+		SourceForecast.IMPROVEMENT_TAME, payoff_boar, HudComposeVocab.BARE_FORECAST_PREFIX))
+	h._assert_hud("…and states them ONCE, the rung's row carrying no terms of its own (%s)" % tame_row,
+		tame_row != "" and not tame_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
 	# CORRAL OFFERED: the boar is fully tamed here, so Tame is DONE and Corral is the rung on offer —
 	# its payoff quoted on the checkbox's own face, which is where a not-yet-started rung states terms.
 	var penned_boar := HerdFx.investment_pair_boar_herd()
@@ -1643,18 +1521,16 @@ func run(harness) -> void:
 	RungFx.stamp_herd(penned_boar)
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(penned_boar)
-	h._compose_herd(penned_boar, PELT_FRAME_HUNTERS)
+	h._job_herd(penned_boar, PELT_FRAME_HUNTERS)
 	await h._settle()
 	await h._save("herd_investment_corral_offer")
-	var corral_offer = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet, "corral")
-	h._assert_hud("Corral's OFFERED payoff names BOTH products too, food leading",
-		corral_offer != null
-		and String(corral_offer.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-			== ForageFx.IMPROVEMENT_STATE_OFFERED
-		and Readout.improvement_deal_text(h._hud._drawercompose._compose_sheet)
-			.ends_with(BOAR_CORRAL_PAYOFF_FACE))
-	h._assert_hud("…as the block's ONLY row, an offered rung stating its payoff and nothing else",
-		Readout.improvement_deal_rows(h._hud._drawercompose._compose_sheet) == 1)
+	var corral_offer := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
+	var corral_once := _once_lines(job)
+	h._assert_hud("Corral's OFFERED payoff names BOTH products too, food leading (%s)" % str(corral_once),
+		corral_offer != null and corral_offer.text == JobVocab.IMPROVE_GO
+			and corral_once.size() == 1 and corral_once[0].ends_with(BOAR_CORRAL_PAYOFF_FACE))
+	h._assert_hud("…as the ONLY payoff line, an offered rung stating its payoff and nothing else",
+		corral_once.size() == 1)
 
 	# Reset so later states render their usual single-band dropdown + default band/policy.
 	h._hud._band_labor._player_bands = []
@@ -1712,6 +1588,7 @@ func run(harness) -> void:
 	await _armed_crew_note_states()
 
 	await _tame_deal_reads_the_curve()
+	h._hud._jobs.close()
 
 
 
@@ -1785,26 +1662,28 @@ func _tame_deal_reads_the_curve() -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(boar)
-	h._compose_herd(boar, PELT_FRAME_HUNTERS, ForageFx.COMPOSE_FLOOR_UNSET, "tame")
+	h._job_herd(boar, PELT_FRAME_HUNTERS, ForageFx.COMPOSE_FLOOR_UNSET, "tame")
 	await h._settle()
-	h._compose_herd(boar, PELT_FRAME_HUNTERS, ForageFx.COMPOSE_FLOOR_UNSET, "tame")
+	h._job_herd(boar, PELT_FRAME_HUNTERS, ForageFx.COMPOSE_FLOOR_UNSET, "tame")
 	await h._settle()
 	await h._save("herd_tame_curve_deal")
 	var live: Dictionary = h._hud._selection.herd()
 	var animals := TAME_CURVE_ANIMALS_PER_HUNTER * float(h._hud._compose.hunt_max())
 	var food := animals * SourceForecast.body_quantum(live, "") \
 		* float(live.get(SourceForecast.FORECAST_PROVISIONS_PER_BIOMASS_KEY, 0.0))
-	var deal := Readout.improvement_deal_value(h._hud._drawercompose._compose_sheet)
+	var once := _once_lines(job)
+	var deal := "" if once.is_empty() else once[0].get_slice(": ", 1)
 	h._assert_hud("once tamed — precondition: the curve's food differs from the crew-blind quote (%s)"
 			% SourceForecast.format_magnitude(food),
 		food > 0.0 and SourceForecast.PICKER_FOOD_PRODUCT_FORMAT
-			% SourceForecast.format_magnitude(food) != BOAR_TAME_PAYOFF_FACE)
+			% SourceForecast.format_magnitude(food) + WITH_THESE_HANDS != BOAR_TAME_PAYOFF_FACE)
 	h._assert_hud("…and ONCE TAMED is the curve row at crew %d (\"%s\")"
 			% [h._hud._compose.hunt_max(), deal],
-		deal == SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(food))
+		deal == SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(food)
+			+ WITH_THESE_HANDS)
 	ForecastFx.install(h._hud)
 	query.reset()
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 
 
@@ -1870,17 +1749,11 @@ func _combat_gate_states() -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(mammoth)
-	h._compose_herd(mammoth, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(mammoth, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_gate_effort")
-	var speared_sheet: Control = h._hud._drawercompose._compose_sheet
-	# **`HUNT_GATE_ABSENT`, NOT `HUNT_GATE_WINNABLE`.** The two are different findings — "the sheet
-	# says the fight is winnable" and "the sheet says nothing about the fight" — and the whole point of
-	# the removal is that a winnable fight now renders NO line, so the winnable state no longer exists
-	# on screen. Asserting the absence is what stops the effort face creeping back.
 	h._assert_hud("a party above the gate is told nothing about the fight — no line at all",
-		Readout.hunt_gate_blocked(speared_sheet) == Readout.HUNT_GATE_ABSENT
-			and Readout.hunt_gate_line(speared_sheet) == "")
+		JobReadout.gate_line(job) == "")
 	# ⛔ **RETIRED WITH THE SENTENCE IT CONTROLLED**: *"THE UNIFORM CONTROL for the split line below,
 	# and without it that state's claim passes on a sheet that states a split for every band."* The
 	# split line is gone from both compose hosts, so there is no longer a per-band division for a
@@ -1896,12 +1769,12 @@ func _combat_gate_states() -> void:
 	h._hud._band_labor._player_band = bare
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(mammoth)
-	h._compose_herd(mammoth, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(mammoth, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_gate_blocked")
-	var bare_sheet: Control = h._hud._drawercompose._compose_sheet
+	var bare_line := JobReadout.gate_line(job)
 	h._assert_hud("bare hands against a mammoth is refused IN WORDS, before the party is sent",
-		Readout.hunt_gate_blocked(bare_sheet) == Readout.HUNT_GATE_BLOCKED)
+		bare_line != "")
 	# ⛔ **RE-AIMED FROM THE ARITHMETIC TO THE REMEDY.** This asserted the line named `attack 1` and
 	# `defense 12` — *"so the lesson is the weapon and not the headcount"*. The lesson is unchanged and
 	# is now stated outright instead of left to be inferred from two bare numbers, which is what the
@@ -1909,15 +1782,17 @@ func _combat_gate_states() -> void:
 	#
 	# **THE SELECTED KIT HERE ARMS THE PARTY** (the hunt default names a weapon); the band simply holds
 	# none, which is the shortfall line's business one row up. So the remedy is GET the weapon.
-	h._assert_hud("…and the refusal says how to FIX it: \"%s\"" % Readout.hunt_gate_line(bare_sheet),
-		Readout.hunt_gate_line(bare_sheet) == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
-			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_MAMMOTH_NAME])
-	h._assert_hud("…and the refusal's warning mark is the warn ART, not the glyph text",
-		Readout.hunt_gate_wears_warn_art(bare_sheet))
+	h._assert_hud("…and the refusal says how to FIX it: \"%s\"" % bare_line,
+		bare_line == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
+			"", GATE_MAMMOTH_NAME])
+	h._assert_hud("…and the refusal is inked as a warning",
+		JobReadout.kit_short_ink(job) == LookStyle.DANGER)
+	h._assert_hud("…and said once, under Kit", JobReadout.lines(job).filter(func(line: String) -> bool:
+		return line.contains(bare_line)).size() == 1)
 	# …and the retired arithmetic is gone, asserted as an absence so it cannot creep back beside it.
 	h._assert_hud("…with neither bare number nor the casualties sentence left on it",
-		not Readout.hunt_gate_line(bare_sheet).contains(RETIRED_GATE_DEFENSE_NEEDLE)
-			and not Readout.hunt_gate_line(bare_sheet).contains(RETIRED_GATE_CASUALTIES_NEEDLE))
+		not bare_line.contains(RETIRED_GATE_DEFENSE_NEEDLE)
+			and not bare_line.contains(RETIRED_GATE_CASUALTIES_NEEDLE))
 	# ⛔ **THIS CLAIM INVERTED AT §4.9 item 12b, and its old form is the sentence someone would use to
 	# reinstate the exemption.** It read *"a PEN is not stalked and not fought — the refusal does not
 	# render on one"*, mounted on `has_engagement_stage` and justified by a pen publishing
@@ -1933,16 +1808,15 @@ func _combat_gate_states() -> void:
 	var pen := _combat_gate_pen()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(pen)
-	h._compose_herd(pen, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(pen, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_gate_blocked_pen")
-	var pen_sheet: Control = h._hud._drawercompose._compose_sheet
+	var pen_line := JobReadout.gate_line(job)
 	h._assert_hud("a fence does not kill the mammoth: bare hands at a PEN are refused IN WORDS too",
-		Readout.hunt_gate_blocked(pen_sheet) == Readout.HUNT_GATE_BLOCKED)
-	h._assert_hud("…and that refusal reads the same at the pen as on the range: \"%s\""
-			% Readout.hunt_gate_line(pen_sheet),
-		Readout.hunt_gate_line(pen_sheet) == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
-			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_PEN_NAME])
+		pen_line != "")
+	h._assert_hud("…and that refusal reads the same at the pen as on the range: \"%s\"" % pen_line,
+		pen_line == SourceForecast.HUNT_GATE_BLOCKED_ARMED_FORMAT % [
+			"", GATE_PEN_NAME])
 	# ⛔ **THE OTHER REMEDY, ON THE SAME HERD AND THE SAME BAND — the pair is the claim.** A producer
 	# that always says *they need weapons* passes the two claims above; one that always says *pick a
 	# kit* passes this one. Only the two together say the sentence is chosen on whether the SELECTED
@@ -1954,18 +1828,18 @@ func _combat_gate_states() -> void:
 	# `they need weapons` for the `none` kit and the pair proved nothing.
 	# **CAPTURED AS TEXT, not held as a NODE.** The re-compose below rebuilds the sheet, so a
 	# `pen_sheet` reference read afterwards answers for the state that replaced it.
-	var armed_line := Readout.hunt_gate_line(pen_sheet)
+	var armed_line := pen_line
 	var kit_before: String = h._hud._compose.hunt_kit_id()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(pen)
-	h._compose_herd(pen, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(pen, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	h._compose_herd(pen, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(pen, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
-	var none_line := Readout.hunt_gate_line(h._hud._drawercompose._compose_sheet)
+	var none_line := JobReadout.gate_line(job)
 	h._assert_hud("…while a kit that names NO weapon is told to pick one: \"%s\"" % none_line,
 		none_line == SourceForecast.HUNT_GATE_BLOCKED_UNARMED_FORMAT % [
-			SourceForecast.HUNT_FORECAST_WARN_GLYPH, GATE_PEN_NAME])
+			"", GATE_PEN_NAME])
 	h._assert_hud("…and the two remedies are genuinely different sentences",
 		none_line != armed_line and armed_line != "")
 	h._hud._compose.set_hunt_kit_id(kit_before)
@@ -1974,11 +1848,10 @@ func _combat_gate_states() -> void:
 	var gentle := _combat_gate_pen_gentle()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(gentle)
-	h._compose_herd(gentle, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(gentle, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	h._assert_hud("…while a penned animal the same bare hands CAN kill states no refusal at all",
-		Readout.hunt_gate_blocked(h._hud._drawercompose._compose_sheet)
-			== Readout.HUNT_GATE_ABSENT)
+		JobReadout.gate_line(job) == "")
 
 	# State gate-d — **THE SAME MAMMOTH, TEN SPEARS AMONG SEVENTEEN HUNTERS** (issue #520). The gate
 	# clears, because it is asked at ONE tier and that tier is the best-equipped crew's — which is the
@@ -2041,15 +1914,14 @@ func _combat_gate_split_state() -> void:
 	h._hud._band_labor._player_band = split
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(mammoth)
-	h._compose_herd(mammoth, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(mammoth, LOCAL_HUNT_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_gate_split")
-	var sheet: Control = h._hud._drawercompose._compose_sheet
 	# **THE GATE AND THE SPLIT ARE COMPLEMENTS, so both halves are asserted.** A refusal here would
 	# mean the sheet had decided nobody can take it, which is the OTHER sentence; the split line only
 	# ever stands where the fight is winnable by somebody.
 	h._assert_hud("a split party clears the gate — the refusal does not render",
-		Readout.hunt_gate_blocked(sheet) == Readout.HUNT_GATE_ABSENT)
+		JobReadout.gate_line(job) == "")
 	# ⛔ **AND THE SECOND SENTENCE IS GONE**: *"…and the sheet says WHICH of them can take it"*, over
 	# `Readout.hunt_crew_split_line`. It stood directly under the kit line asserted next, which is how
 	# Ray saw the pair and why he cut this one: *"we have the stalking kit message, it seems the second
@@ -2060,7 +1932,7 @@ func _combat_gate_split_state() -> void:
 	# says how far the gear reaches into the party at all — and only the second survives. What that
 	# costs is recorded in `labor-ui.md` → "RETIRED — the hunt crew-split sentence".
 	h._assert_hud("…and the Kit line says plainly who is going without: \"%s\""
-		% Readout.kit_hint_line(sheet), Readout.kit_hint_line(sheet) == GATE_SPLIT_KIT_HINT)
+		% JobReadout.kit_short(job), JobReadout.kit_short(job) == GATE_SPLIT_KIT_HINT)
 	# **THE SAME BAND AND THE SAME QUARRY, A SMALLER PARTY — AND NOW THERE IS NOTHING TO SAY.** The
 	# gear covers a prefix of whoever is sent, so three hunters drawn from four spears are all armed.
 	# PNG-less: the claim is an absence, and the frame above is the picture.
@@ -2072,12 +1944,11 @@ func _combat_gate_split_state() -> void:
 	# reason still has a line to be about.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(mammoth)
-	h._compose_herd(mammoth, GATE_SPLIT_COVERED_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(mammoth, GATE_SPLIT_COVERED_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	# **AND THE KIT LINE GOES QUIET — the same party, nothing short.**
 	h._assert_hud("…and the Kit line falls silent, everyone being covered: \"%s\""
-		% Readout.kit_hint_line(h._hud._drawercompose._compose_sheet),
-		Readout.kit_hint_line(h._hud._drawercompose._compose_sheet) == GATE_SPLIT_COVERED_KIT_HINT)
+		% JobReadout.kit_short(job), JobReadout.kit_short(job) == GATE_SPLIT_COVERED_KIT_HINT)
 
 
 # =====================================================================================
@@ -2134,8 +2005,9 @@ func _yield_range_states() -> void:
 	h._show_herd(herd)
 	await h._settle()
 	await h._save("herd_hunt_yield_range")
-	h._assert_hud("a stochastic take states its band beside the expectation — \"%s\"" % band_clause,
-		Q.has_label_containing(h._hud, band_clause))
+	var spread_hover: String = await Readout.herd_crew_hover(h, herd)
+	h._assert_hud("a stochastic take states its band beside the expectation — \"%s\" (%s)"
+		% [band_clause, spread_hover.replace("\n", " | ")], spread_hover.contains(band_clause))
 
 	# State range-b — **THE DEGENERATE CASE, PINNED.** A forage patch and every resolved row report it,
 	# and without this half the state above passes just as well on a readout that draws a range
@@ -2148,8 +2020,10 @@ func _yield_range_states() -> void:
 	h._show_herd(herd)
 	await h._settle()
 	await h._save("herd_hunt_yield_point")
-	h._assert_hud("…and where the distribution is a POINT no band is drawn at all",
-		not Q.has_label_containing(h._hud, SourceForecast.YIELD_RANGE_CLAUSE_FORMAT % ""))
+	var point_hover: String = await Readout.herd_crew_hover(h, herd)
+	h._assert_hud("…and where the distribution is a POINT no band is drawn at all (%s)"
+		% point_hover.replace("\n", " | "),
+		point_hover != "" and not point_hover.contains(SourceForecast.YIELD_RANGE_CLAUSE_FORMAT % ""))
 
 	# Reset for whatever renders next.
 	h._hud._band_labor._player_bands = []
@@ -2206,28 +2080,26 @@ func _compose_band_states() -> void:
 	h._hud._compose.set_hunt_band(-1)
 	var panel_band_herd := HerdFx.herd_fixture()
 	h._show_herd(panel_band_herd)
-	h._compose_herd(panel_band_herd, PANEL_BAND_DIALED_CREW)
+	h._job_herd(panel_band_herd, PANEL_BAND_DIALED_CREW)
 	await h._settle()
 	await h._save("compose_panel_band_hunt")
 	_assert_composes_for_panel_band("compose_panel_band_hunt", panel_colony,
-		h._hud._compose.hunt_band())
+		h._hud._compose.hunt_band(), JobReadout.band_name(job), JobReadout.hands(job))
 
-	# ---- …AND SO DOES THE FORAGE SHEET ----------------------------------------------------------
-	# The report says the forage sheet behaved identically, and it is a SECOND call site of the same
-	# resolver — one sheet passing says nothing about the other. Same roster, same stale panel copy,
+	# ---- …AND SO DOES THE PATCH JOB ----------------------------------------------------------
+	# The report says gathering behaved identically, and it is a SECOND call site of the same
+	# resolver — one job passing says nothing about the other. Same roster, same stale panel copy,
 	# and the (66,10) reference patch both bands stand within work range of, so nothing but the band
 	# resolution can move the answer.
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(-1)
 	var panel_band_tile := BaseFx.food_tile_fixture()
 	h._show_tile(panel_band_tile)
-	h._compose_forage(panel_band_tile)
-	h._hud._compose.set_forage_max(PANEL_BAND_DIALED_CREW)
-	h._compose_forage(panel_band_tile)
+	h._job_patch(panel_band_tile, PANEL_BAND_DIALED_CREW)
 	await h._settle()
 	await h._save("compose_panel_band_forage")
 	_assert_composes_for_panel_band("compose_panel_band_forage", panel_colony,
-		h._hud._compose.forage_band())
+		h._hud._compose.forage_band(), JobReadout.band_name(job), JobReadout.hands(job))
 
 	# ---- …AND IT OPENS ON THE BAND ALREADY WORKING THE SOURCE, AND RE-SEEDS ON A SWITCH -----------
 	# The block's rationale, its fixture and its four claims are documented beside `_actor_band_roster`
@@ -2242,24 +2114,24 @@ func _compose_band_states() -> void:
 	h._hud._compose.set_forage_band(ComposeState.NO_BAND_ENTITY)
 	var actor_tile := BaseFx.food_tile_fixture()
 	h._show_tile(actor_tile)
-	h._compose_forage(actor_tile)
+	h._job_patch(actor_tile)
 	await h._settle()
 	await h._save("compose_working_band_forage")
-	_assert_actor_band("compose_working_band_forage", ACTOR_FIRST_WORKER_INDEX,
+	_assert_actor_band_job("compose_working_band_forage", ACTOR_FIRST_WORKER_INDEX,
 		ACTOR_FIRST_WORKER_CREW, ACTOR_FORAGE_RUNG)
 
-	# Drive the picker to the OTHER working band, whose standing crew differs — the composed count,
+	# Choose, under `Who`, the OTHER working band, whose standing crew differs — the composed count,
 	# the verb and the improvement control must all re-read from it. With the bare band write the
-	# stepper stays on the band being left.
-	await _pick_actor_band(ACTOR_SECOND_WORKER_INDEX - 1)
+	# crew stays on the band being left.
+	await _pick_actor_band_job(ACTOR_SECOND_WORKER_INDEX - 1)
 	await h._settle()
 	await h._save("compose_band_switch_forage")
-	_assert_actor_band("compose_band_switch_forage", ACTOR_SECOND_WORKER_INDEX,
+	_assert_actor_band_job("compose_band_switch_forage", ACTOR_SECOND_WORKER_INDEX,
 		ACTOR_SECOND_WORKER_CREW, ACTOR_FORAGE_RUNG)
 
-	await _pick_actor_band(ACTOR_FIRST_WORKER_INDEX - 1)
+	await _pick_actor_band_job(ACTOR_FIRST_WORKER_INDEX - 1)
 	await h._settle()
-	_assert_actor_band("compose_band_switch_forage (back)", ACTOR_FIRST_WORKER_INDEX,
+	_assert_actor_band_job("compose_band_switch_forage (back)", ACTOR_FIRST_WORKER_INDEX,
 		ACTOR_FIRST_WORKER_CREW, ACTOR_FORAGE_RUNG)
 
 	# ---- THE HUNT TWINS — a SECOND compose builder, so the plant half says nothing about it -------
@@ -2267,21 +2139,21 @@ func _compose_band_states() -> void:
 	h._hud._compose.set_hunt_band(ComposeState.NO_BAND_ENTITY)
 	var actor_herd := HerdFx.herd_fixture()
 	h._show_herd(actor_herd)
-	h._compose_herd(actor_herd)
+	h._job_herd(actor_herd)
 	await h._settle()
 	await h._save("compose_working_band_hunt")
-	_assert_actor_band("compose_working_band_hunt", ACTOR_FIRST_WORKER_INDEX,
+	_assert_actor_band_job("compose_working_band_hunt", ACTOR_FIRST_WORKER_INDEX,
 		ACTOR_FIRST_WORKER_CREW, ACTOR_HUNT_RUNG)
 
-	await _pick_actor_band(ACTOR_SECOND_WORKER_INDEX - 1)
+	await _pick_actor_band_job(ACTOR_SECOND_WORKER_INDEX - 1)
 	await h._settle()
 	await h._save("compose_band_switch_hunt")
-	_assert_actor_band("compose_band_switch_hunt", ACTOR_SECOND_WORKER_INDEX,
+	_assert_actor_band_job("compose_band_switch_hunt", ACTOR_SECOND_WORKER_INDEX,
 		ACTOR_SECOND_WORKER_CREW, ACTOR_HUNT_RUNG)
 
-	await _pick_actor_band(ACTOR_FIRST_WORKER_INDEX - 1)
+	await _pick_actor_band_job(ACTOR_FIRST_WORKER_INDEX - 1)
 	await h._settle()
-	_assert_actor_band("compose_band_switch_hunt (back)", ACTOR_FIRST_WORKER_INDEX,
+	_assert_actor_band_job("compose_band_switch_hunt (back)", ACTOR_FIRST_WORKER_INDEX,
 		ACTOR_FIRST_WORKER_CREW, ACTOR_HUNT_RUNG)
 
 	# ---- …AND ONE FRAME OF THE ⚠, SO THE TWO HUD SURFACES CAN BE READ TOGETHER --------------------
@@ -2300,7 +2172,7 @@ func _compose_band_states() -> void:
 	h._hud._compose.set_forage_band(ComposeState.NO_BAND_ENTITY)
 	h._hud.clear_selection()
 
-## **THE PICTURE THE DRIVEN BLOCK CANNOT TAKE** — the herd drawer's standing summary and the compose
+## **THE PICTURE THE DRIVEN BLOCK CANNOT TAKE** — the panel's warn word and the compose
 ## sheet floating beside it, on ONE source, both flying the ⚠ the sim answered. Appended LAST in this
 ## chapter so no earlier frame moves, and it hands the roster back the way the block above it does.
 ##
@@ -2313,21 +2185,22 @@ func _overdraw_agreement_state() -> void:
 	band["labor_assignments"] = [_overdraw_row(true)]
 	var herd := ForageFx.floorify(_delivered_oracle_herd())
 	herd["id"] = OVERDRAW_HERD_ID
+	# The panel stands on the herd's hex.
+	herd["tile_info"] = {"x": int(herd.get("x", 0)), "y": int(herd.get("y", 0)), "visibility_state": "active"}
 	h._hud._band_labor._player_band = band
 	h._hud._band_labor._player_bands = [band]
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(ComposeState.NO_BAND_ENTITY)
 	h._show_herd(herd)
-	h._compose_herd(herd, OVERDRAW_ROW_CREW, SourceForecast.FLOOR_MIN)
+	h._job_herd(herd, OVERDRAW_ROW_CREW, SourceForecast.FLOOR_MIN)
 	await h._settle()
 	await h._save("herd_overdraw_agrees")
-	# The two surfaces, read back off the RENDER rather than off the model — the drawer's standing
-	# summary is the tile card's tooltip producer, and the sheet's is the compose model.
-	h._assert_hud("the drawer's standing summary flies the ⚠ on this source",
-		Q.has_warn_art(h._hud.herd_assign_controls))
-	h._assert_hud("…and so does the sheet beside it, on the same source",
-		Readout.yields_text(h._hud._drawercompose._compose_sheet)
-			.to_upper().contains(HudComposeVocab.LOCAL_HUNT_OVERDRAW_NOTE.to_upper()))
+	# The two surfaces: the panel's column and the herd's job.
+	h._assert_hud("the panel's column says `%s` on this source (%s)" % [HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH,
+		Readout.panel_column_words(h, "hands")],
+		Readout.panel_column_words(h, "hands").contains(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH))
+	h._assert_hud("…and so does the herd's job, on the same source",
+		JobReadout.notes(job).has(HudSelectionVocab.WARN_WORD_TAKING_TOO_MUCH))
 
 
 # ---- ONE BAND, ONE NAME (issue #615) -------------------------------------------------------------
@@ -2392,17 +2265,6 @@ func _naming_party() -> Dictionary:
 	party["home_band_entity"] = NAMING_HOME_ENTITY
 	return party
 
-## Every label the `Band:` picker offers, in its own order — read off the built `OptionButton` rather
-## than recomposed, because the face is the thing under test.
-func _band_picker_items(sheet: Control) -> Array:
-	var picker := _band_picker_control(sheet)
-	if picker == null:
-		return []
-	var items: Array = []
-	for i in picker.item_count:
-		items.append(picker.get_item_text(i))
-	return items
-
 ## What the MAP calls each cohort, keyed by entity — the real `_rebuild_unit_markers`, run against the
 ## same raw array the HUD was handed. The map is instanced data-only (the `production_overlay` idiom): no
 ## canvas is needed to read a marker's stamped name back.
@@ -2445,9 +2307,9 @@ func _assert_one_band_naming_rule() -> void:
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(ComposeState.NO_BAND_ENTITY)
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	h._job_patch(tile)
 	await h._settle()
-	var picker_items := _band_picker_items(h._hud._drawercompose._compose_sheet)
+	var picker_items := JobReadout.who_names(job)
 	h._assert_hud("the Band: picker names both resident bands, and by NAME (got %s)"
 			% str(picker_items),
 		picker_items == [NAMING_HOME_BAND_NAME, NAMING_LATER_BAND_NAME])
@@ -2709,7 +2571,7 @@ func _boar_brought_down(workers: int) -> float:
 ## answers in the unit a take is actually taken in; the species' own per-biomass rate is what values
 ## it, and it is one published number rather than a second derivation.
 func _boar_delivered(band: Dictionary, herd: Dictionary, workers: int) -> float:
-	var take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE,
 		_crew_curve(herd))
 	if not bool(take.get("available", false)):
@@ -2801,7 +2663,7 @@ func _engagement_quantisation_assertions() -> void:
 	#     WHOLE, so `0.6 fpa` is delivered — the whole of what is killed, with no per-body carry clamp.
 	var cadence := _cadence_herd()
 	var cadence_fpa := CADENCE_BODY_MASS * CADENCE_PROVISIONS_PER_BIOMASS
-	var cadence_take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var cadence_take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, cadence, SourceForecast.FLOOR_FOOD_PEAK, CADENCE_HUNTERS,
 		SourceForecast.IMPROVEMENT_NONE, _crew_curve(cadence))
 	# The vacuity guard: the fixture must really sit at the coincidence, or the two numbers below are
@@ -2843,8 +2705,8 @@ func _engagement_quantisation_assertions() -> void:
 			% [SEATS_CARRY_BODIES, seats_carry_bodies],
 		is_equal_approx(seats_carry_bodies, SEATS_CARRY_BODIES))
 	h._assert_hud("precondition: the near herd is a CAMP kill and the far one a POSTED kill",
-		not h._hud._drawercompose._hunt_is_posted(band, seats_herd)
-			and h._hud._drawercompose._hunt_is_posted(band, seats_far))
+		not h._hud._drawercompose.hunt.hunt_is_posted(band, seats_herd)
+			and h._hud._drawercompose.hunt.hunt_is_posted(band, seats_far))
 	var seats_posted := _seats_killed(band, seats_far)
 	var seats_posted_sled := _seats_killed(band, seats_far_sled)
 	var seats_camp := _seats_killed(band, seats_herd)
@@ -2861,7 +2723,7 @@ func _engagement_quantisation_assertions() -> void:
 
 ## The animals one crew of `SEATS_HUNTERS` kills off `herd` this turn, through the real producer.
 func _seats_killed(band: Dictionary, herd: Dictionary) -> float:
-	var take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, SEATS_HUNTERS,
 		SourceForecast.IMPROVEMENT_NONE, _crew_curve(herd))
 	return float(take["delivered_biomass"]) / CADENCE_BODY_MASS
@@ -2907,7 +2769,7 @@ const FORAGE_LINEARITY_FULL_CREW := 2
 ## the material's own id, so one reader answers for all three accounts.
 func _model_accounts(model: Dictionary) -> Dictionary:
 	var out := {}
-	for row_variant in model.get(h._hud._drawercompose.YIELD_MODEL_ROWS, []):
+	for row_variant in model.get(h._hud._drawercompose.reads.YIELD_MODEL_ROWS, []):
 		if not (row_variant is Dictionary):
 			continue
 		var row: Dictionary = row_variant
@@ -2929,13 +2791,13 @@ func _material_amounts(rows: Array) -> Dictionary:
 ## Every account this crew brings home off the herd, through the REAL producer — so the claim is about
 ## the sheet's own wiring rather than about a helper called in isolation.
 func _boar_accounts(band: Dictionary, herd: Dictionary, workers: int) -> Dictionary:
-	return _model_accounts(h._hud._drawercompose._hunt_yield_model(
+	return _model_accounts(h._hud._drawercompose.hunt.hunt_yield_model(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE, false,
 		_crew_curve(herd)))
 
 ## …and its plant twin.
 func _forage_accounts(band: Dictionary, tile: Dictionary, workers: int) -> Dictionary:
-	return _model_accounts(h._hud._drawercompose._forage_yield_model(
+	return _model_accounts(h._hud._drawercompose.forage.forage_yield_model(
 		band, tile, SourceForecast.FLOOR_FOOD_PEAK, workers))
 
 ## **THE ONE FRAME OF THE REPORTED SHEET** — the engagement-bound Wild Boar at the crew the report
@@ -2954,10 +2816,9 @@ func _material_take_state() -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(herd)
-	h._compose_herd(herd, BOAR_MATERIAL_FULL_CREW, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(herd, BOAR_MATERIAL_FULL_CREW, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_hunt_material_take")
-	h._assert_compose_sheet_fits("herd_hunt_material_take")
 
 func _material_take_tracks_delivery_assertions() -> void:
 	var band := _delivered_oracle_band()   # output_multiplier 1.0, so no morale factor muddies it
@@ -2969,7 +2830,7 @@ func _material_take_tracks_delivery_assertions() -> void:
 	# `food_per_animal` would put the lean crew's carry below one body and break the equality for a
 	# reason that has nothing to do with materials. So the no-op is asserted rather than assumed.
 	h._hud._compose.reset_hunt_source()
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(herd, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(herd, band)
 	h._assert_hud("the kit prices this fixture as-is, so the crews below are the fixture's own",
 		is_equal_approx(float(priced["per_worker_yield"]), BOAR_PER_WORKER_YIELD)
 			and is_equal_approx(float(priced["stay_fraction"]), BOAR_STAY_FRACTION))
@@ -3161,7 +3022,7 @@ func _wolf_material_take_assertions() -> void:
 ## What the crew actually LANDS off the boar, in biomass — the quantity every account beside it is a
 ## fixed conversion of, read from the same producer the accounts are read from rather than recomposed.
 func _boar_delivered_biomass(band: Dictionary, herd: Dictionary, workers: int) -> float:
-	var take: Dictionary = h._hud._drawercompose._hunt_delivered(
+	var take: Dictionary = h._hud._drawercompose.hunt.hunt_delivered(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE,
 		_crew_curve(herd))
 	return float(take["delivered_biomass"]) if bool(take.get("available", false)) else -1.0
@@ -3169,7 +3030,7 @@ func _boar_delivered_biomass(band: Dictionary, herd: Dictionary, workers: int) -
 ## Every account this crew brings home off the pack, through the REAL producer — the wolf twin of
 ## `_boar_accounts`, so the two quarries' claims are made about the same seam.
 func _wolf_accounts(band: Dictionary, herd: Dictionary, workers: int) -> Dictionary:
-	return _model_accounts(h._hud._drawercompose._hunt_yield_model(
+	return _model_accounts(h._hud._drawercompose.hunt.hunt_yield_model(
 		band, herd, SourceForecast.FLOOR_FOOD_PEAK, workers, SourceForecast.IMPROVEMENT_NONE, false,
 		_crew_curve(herd)))
 
@@ -3207,7 +3068,7 @@ func _edible_take_is_unchanged_assertions() -> void:
 		# no engagement stage, so the third arm is unbounded and drops out — then
 		# `delivered = killed × one body`, every animal killed landing whole.
 		var killed := minf(ceiling / fpa, maxf(ceilf(collection / fpa
-			* (1.0 - h._hud._drawercompose.ANIMAL_COUNT_EPSILON)), 1.0))
+			* (1.0 - h._hud._drawercompose.hunt.ANIMAL_COUNT_EPSILON)), 1.0))
 		var want := killed * fpa
 		var got := float(_wolf_accounts(band, herd, crew).get(
 			SourceForecast.YIELD_ACCOUNT_FOOD, 0.0))
@@ -3291,19 +3152,19 @@ func _overdraw_is_the_wires_answer() -> void:
 		#     to a canvas and cannot be read back.
 		h._assert_hud("…and so does the map's on-tile yield label (%s)" % str(wire_answer),
 			BandOverlayRenderer.yield_label_overdraw(row) == bool(wire_answer))
-		# (3) THE COMPOSE SHEET — the surface that used to disagree, asked through the real producer.
-		var model: Dictionary = h._hud._drawercompose._hunt_yield_model(worked_band, herd,
+		# (3) THE TAKE'S MODEL — the surface that used to disagree, asked through the real producer.
+		var model: Dictionary = h._hud._drawercompose.hunt.hunt_yield_model(worked_band, herd,
 			SourceForecast.FLOOR_MIN, OVERDRAW_ROW_CREW, SourceForecast.IMPROVEMENT_NONE, false,
 			_crew_curve(herd, SourceForecast.FLOOR_MIN))
-		h._assert_hud("…and so does the compose sheet, which is where the two surfaces parted (%s)"
+		h._assert_hud("…and so does the take the herd's job states, which is where the surfaces parted (%s)"
 			% str(wire_answer),
-			bool(model[DrawerComposeController.YIELD_MODEL_OVERDRAW]) == bool(wire_answer))
+			bool(model[JobReads.YIELD_MODEL_OVERDRAW]) == bool(wire_answer))
 		# (4) THE AGREEMENT ITSELF — the pairing IS the claim, so it is asserted rather than left to
 		#     three separate readings that happen to coincide.
 		h._assert_hud("…and all three surfaces say the SAME thing about this one source",
 			bool(readout["warn"]) == BandOverlayRenderer.yield_label_overdraw(row)
 				and bool(readout["warn"])
-					== bool(model[DrawerComposeController.YIELD_MODEL_OVERDRAW]))
+					== bool(model[JobReads.YIELD_MODEL_OVERDRAW]))
 	h._hud._band_labor._player_band = prior_band
 	h._hud._band_labor._player_bands = prior_bands
 
@@ -3554,9 +3415,6 @@ const PANEL_BAND_COLONY_INDEX := 2
 ## including the stale one, so the rendered number is decided by the CAP and never by the dial.
 const PANEL_BAND_DIALED_CREW := 12
 
-## What `_band_picker_face` answers when the open sheet has no `Band:` row at all — a SENTINEL rather
-## than "", so a sheet that never built the picker fails the equality instead of quietly satisfying it.
-const PANEL_BAND_PICKER_ABSENT := "<no Band: picker>"
 
 ## TWO player bands where the SECOND is the one the player is looking at. Both stand within hunt reach
 ## and work range of the (66,10) reference herd and food tile, so neither sheet's answer can turn on
@@ -3583,30 +3441,6 @@ func _stale_panel_band() -> Dictionary:
 	stale["working_age"] = PANEL_BAND_STALE_IDLE
 	return stale
 
-## The `Band:` picker's rendered FACE. Found STRUCTURALLY — `_build_band_picker` is the only row that
-## pairs the `BAND_PICKER_LABEL` field key with an `OptionButton` — because the face is the very thing
-## under test, so reaching the control by the text it is claimed to show would assert nothing.
-func _band_picker_face(root: Node) -> String:
-	var picker := _band_picker_control(root)
-	return PANEL_BAND_PICKER_ABSENT if picker == null else picker.text
-
-## The `Band:` picker CONTROL itself, found by the same structural rule — the actor-band block below
-## drives it with real pointer input, which needs the node rather than its face.
-func _band_picker_control(root: Node) -> OptionButton:
-	if root == null:
-		return null
-	var key_seen := false
-	for child in root.get_children():
-		if child is Label and (child as Label).text == HudWorkVocab.BAND_PICKER_LABEL:
-			key_seen = true
-		elif key_seen and child is OptionButton:
-			return child as OptionButton
-	for child in root.get_children():
-		var found := _band_picker_control(child)
-		if found != null:
-			return found
-	return null
-
 ## The three claims an open compose sheet owes the band the player has in FOCUS, made on BOTH sheets
 ## because `_resolve_assign_band` is injected into each of them separately.
 ##
@@ -3614,18 +3448,16 @@ func _band_picker_control(root: Node) -> OptionButton:
 ## screenshot showed `Band 1` under a `Band 2` header), the composed entity is what the commit would
 ## NAME, and the stepper's cap is what actually stopped the player staffing the hunt. A sheet could get
 ## any one of them right while the resolver is wrong.
-func _assert_composes_for_panel_band(state: String, colony: Dictionary, composed_entity: int) -> void:
-	var sheet: Control = h._hud._drawercompose._compose_sheet
+func _assert_composes_for_panel_band(state: String, colony: Dictionary, composed_entity: int,
+		got_face: String, got_crew: int) -> void:
 	var want_face := HudFormat.band_name(colony)
-	var got_face := _band_picker_face(sheet)
 	h._assert_hud("%s: the Band: picker names the band the panel is on (%s, got %s)"
 			% [state, want_face, got_face],
 		got_face == want_face)
 	var want_entity := int(colony.get("entity", -1))
-	h._assert_hud("%s: the sheet composes for that band's entity (%d, got %d)"
+	h._assert_hud("%s: the job composes for that band's entity (%d, got %d)"
 			% [state, want_entity, composed_entity],
 		composed_entity == want_entity)
-	var got_crew := Readout.stepper_value(sheet)
 	h._assert_hud(("%s: the crew stepper caps at its LIVE idle workers (%d, got %d) — not the parent's"
 			+ " %d and not the panel's stale %d")
 			% [state, PANEL_BAND_COLONY_IDLE, got_crew, PANEL_BAND_PARENT_IDLE, PANEL_BAND_STALE_IDLE],
@@ -3697,11 +3529,6 @@ const ACTOR_HUNT_RUNG := "tame"
 ## Where in a popup row a press is aimed, as a fraction of the row's own height and of the popup's width.
 const ACTOR_POPUP_ROW_CENTRE := 0.5
 
-## How long the driven press waits for the picker's popup to ANNOUNCE itself (`about_to_popup`).
-## **A BOUND rather than an `await` on the signal**: a popup that never opens has to fail this
-## chapter's own assertion, naming the press that failed, instead of parking the coroutine until
-## `preview_watchdog` kills the run three minutes later with nothing to say about which press it was.
-const ACTOR_POPUP_WAIT_FRAMES := 30
 
 ## The popup reported no entry under the press at all — a failure, never a skip.
 const ACTOR_NO_ENTRY_PRESSED := -1
@@ -3743,121 +3570,54 @@ func _actor_assignments(crew: int) -> Array:
 			"workers_needed": crew, "overdraws": false},
 	]
 
-## The four claims an open compose sheet owes the band it is composing for. They fail apart, which is
-## why they are four: the picker's FACE is what the player reads, the STEPPER is the composition the
-## commit would send, the VERB is what one press would do, and the improvement CONTROL is the
-## affordance the played defect took away.
-func _assert_actor_band(state: String, index: int, crew: int, rung: String) -> void:
-	var sheet: Control = h._hud._drawercompose._compose_sheet
+## The four claims an open job owes the band it is composing for: the band it names, its crew, `Stop`
+## and the rung on offer. They fail apart, which is why they are four.
+func _assert_actor_band_job(state: String, index: int, crew: int, rung: String) -> void:
 	var want_face := HudFormat.band_name(_actor_band_roster()[index - 1])
-	var got_face := _band_picker_face(sheet)
-	h._assert_hud("%s: the Band: picker names the band working the source (%s, got %s)"
+	var got_face := JobReadout.band_name(job)
+	h._assert_hud("%s: the job names the band working the source (%s, got %s)"
 			% [state, want_face, got_face],
 		got_face == want_face)
-	var got_crew := Readout.stepper_value(sheet)
-	h._assert_hud("%s: the crew stepper opens on THAT band's standing crew (%d, got %d)"
-			% [state, crew, got_crew],
-		got_crew == crew)
-	var commit := Q.compose_commit_button(sheet)
-	var got_verb := "" if commit == null else commit.text
-	h._assert_hud("%s: a source this band works offers %s (got %s)"
-			% [state, HudComposeVocab.STOP_WORKING_BUTTON, got_verb],
-		got_verb == HudComposeVocab.STOP_WORKING_BUTTON)
-	h._assert_hud("%s: the improvement control is rendered (%s)" % [state, rung],
-		ForageFx.find_improvement_control(sheet, rung) != null)
+	# The figure is everyone on the site; the split beside it names the take crew.
+	var split := HudWorkVocab.site_crew_words(crew, CrewFx.staffed,
+		String(h._hud._jobs.facts()["crew_label"]))
+	var got_crew := JobReadout.hands(job)
+	h._assert_hud("%s: the crew opens on THAT band's standing crew (%d, split `%s`; figure %d)"
+			% [state, crew, split, got_crew],
+		# One kind of hands is the figure itself, and is not counted a second time under it.
+		JobReadout.section_text(job, JobVocab.S_CREW).contains(split) == (CrewFx.staffed > 0)
+			and got_crew == HudWorkVocab.site_crew(crew, CrewFx.staffed))
+	h._assert_hud("%s: a source this band works offers %s" % [state, JobVocab.STOP],
+		JobReadout.button(job, JobVocab.STOP) != null)
+	h._assert_hud("%s: the improvement rung is offered (%s)" % [state, rung],
+		JobReadout.improve_button(job, rung) != null)
 
-## Drive the open sheet's `Band:` picker to `entry` (0-based) with REAL POINTER INPUT — the face, then
-## the popup row — rather than emitting `item_selected` by hand. A faked signal calls the connected
-## lambda directly and so passes on a picker whose popup never opens and, worse, on the branch where
-## the engine DECLINES to report a pick at all (`labor-ui.md` → "A PICKER STATES ITS OWN SELECTION").
-##
-## **The popup is FREED under this function, and that is the control behaving correctly**: the pick runs
-## `on_pick`, which rebuilds the compose controls and takes the picker row with it. The teardown is
-## `is_instance_valid`-guarded, because an unguarded `disconnect` raises, which ABORTS the call — and an
-## aborted GDScript call answers with its return type's default, which for an entry index is a legal 0.
-##
-## **IT SETTLES FIRST, ASSERTS ITS AIM, WAITS FOR THE POPUP AND CHECKS THE SHEET SURVIVED — and every
-## one of those four is the same failure seen from a different side.** `compose_band_switch_forage`
-## failed and passed clean three times: the press landed on the full-viewport dismiss CATCHER rather
-## than on the picker, the sheet closed, and FIVE assertions failed downstream as a cascade from one
-## bad press — reading as five independent problems. `ComposeSheet.refit` re-arms itself and
-## `_place_card` has two boundary flips that move the card by hundreds of pixels, so the picker's rect
-## is not final until the sheet has stopped moving.
-func _pick_actor_band(entry: int) -> void:
-	# THE SETTLE — this was the only geometry-sensitive path in the early chapters without one.
+## Press the job's `Who` row for roster band `entry` (0-based) with REAL POINTER INPUT.
+func _pick_actor_band_job(entry: int) -> void:
+	job.show_section(JobVocab.S_WHO)
 	await h._settle()
-	var sheet: ComposeSheet = h._hud._drawercompose._compose_sheet
-	var picker := _band_picker_control(sheet)
-	h._assert_hud("the open sheet renders a Band: picker to drive", picker != null)
-	if picker == null:
+	# The page is cut again once its wrapped words have their width.
+	await h._settle()
+	var band_name := HudFormat.band_name(_actor_band_roster()[entry])
+	var button := JobReadout.who_button(job, band_name)
+	h._assert_hud("the job lists %s under Who" % band_name, button != null)
+	if button == null:
 		return
 	var viewport: Viewport = h.get_viewport()
-	var picker_centre := picker.get_global_rect().get_center()
-	# THE AIM — a press outside the card is a press on the catcher, and the frame it is aimed from is
-	# the frame the assertion can still name.
-	var card_rect := sheet._card.get_global_rect()
-	h._assert_hud("the Band: picker's face is INSIDE the compose card before it is pressed (%s in %s)"
-			% [picker_centre, card_rect],
-		card_rect.has_point(picker_centre))
-	var face := InputProbe.canvas_to_window(viewport, h.get_window(), picker_centre)
-	InputProbe.hover(viewport, face)
-	var popup := picker.get_popup()
-	# THE POPUP — armed BEFORE the press, so a popup that opens on the press itself cannot be missed
-	# between the connect and the wait. Polled against a BOUND rather than `await`ed on the signal: a
-	# popup that never opens must fail this function's own assertion, not hand the run to the watchdog
-	# 180 seconds later.
-	var popped := [false]
-	var on_popup := func() -> void:
-		popped[0] = true
-	popup.about_to_popup.connect(on_popup)
-	# An `OptionButton` fires at ACTION_MODE_BUTTON_PRESS, so the popup is up before the release
-	# exists — the two halves have to be driven apart.
-	InputProbe.press_left(viewport, face)
-	await h.get_tree().process_frame
-	InputProbe.release_left(viewport, face)
-	var waited := 0
-	while not popped[0] and waited < ACTOR_POPUP_WAIT_FRAMES:
-		await h.get_tree().process_frame
-		waited += 1
-	if is_instance_valid(popup):
-		popup.about_to_popup.disconnect(on_popup)
-	# THE SURVIVAL — one line, and it is what turns the whole cascade into a single self-explaining
-	# failure naming the press that caused it.
-	h._assert_hud("…and the press left the compose sheet OPEN rather than dismissing it",
-		h._hud.is_compose_sheet_open())
-	# **AND THE READ IS GUARDED FOR THE SAME REASON THE `disconnect` ABOVE IS.** A re-render frees the
-	# popup, and `popup.visible` on a freed object RAISES — which aborts this function rather than
-	# failing it, so the cascade that follows names some later probe instead of this press. Measured:
-	# staging one extra selection eight chapters upstream took `_pick_actor_band` out at
-	# `Invalid access to property 'visible' on a previously freed object` and reported five unrelated
-	# failures. Read liveness ONCE and let a dead popup fail the claim it belongs to.
-	var alive := is_instance_valid(popup)
-	var showing := alive and popup.visible
-	h._assert_hud("a press on the Band: picker's face opens its popup (announced=%s, alive=%s, visible=%s)"
-			% [popped[0], alive, showing], popped[0] and showing)
-	if not showing:
-		return
-	_actor_entry_pressed = ACTOR_NO_ENTRY_PRESSED
-	var witness := func(index: int) -> void:
-		_actor_entry_pressed = index
-	popup.index_pressed.connect(witness)
-	var row_height := float(popup.size.y) / float(maxi(popup.item_count, 1))
-	var point := InputProbe.canvas_to_window(viewport, h.get_window(), Vector2(
-		float(popup.position.x) + float(popup.size.x) * ACTOR_POPUP_ROW_CENTRE,
-		float(popup.position.y) + row_height * (float(entry) + ACTOR_POPUP_ROW_CENTRE)))
+	var centre := button.get_global_rect().get_center()
+	h._assert_hud("the Who row is INSIDE the big view before it is pressed (%s in %s)"
+			% [centre, job.get_global_rect()],
+		job.get_global_rect().has_point(centre))
+	var point := InputProbe.canvas_to_window(viewport, h.get_window(), centre)
 	InputProbe.hover(viewport, point)
 	await h.get_tree().process_frame
 	InputProbe.press_left(viewport, point)
 	await h.get_tree().process_frame
 	InputProbe.release_left(viewport, point)
 	await h.get_tree().process_frame
-	if is_instance_valid(popup):
-		popup.index_pressed.disconnect(witness)
-	# The point is DERIVED from the popup's own rect (an item's rect is not published), so the popup
-	# itself is asked which row the press hit rather than the derivation being trusted.
-	h._assert_hud("…and the press lands on the band's own entry (%d, got %d)"
-			% [entry, _actor_entry_pressed],
-		_actor_entry_pressed == entry)
+	h._assert_hud("…and the press leaves the herd's job open", h._hud._jobs.is_big_open())
+	h._assert_hud("…and chooses that band (%s, got %s)" % [band_name, JobReadout.band_name(job)],
+		JobReadout.band_name(job) == band_name)
 
 # =====================================================================================
 #  THE PRE-COMMIT TAKE IS THE SIM'S ANSWER (`ForecastQuery.KIND_HUNT_CREW_TAKE`)
@@ -3951,7 +3711,7 @@ func _open_crew_take_sheet(herd: Dictionary) -> void:
 	h._hud.forecast_query().reset()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(herd)
-	h._compose_herd(herd, CREW_TAKE_CLAIM_CREW, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(herd, CREW_TAKE_CLAIM_CREW, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 
 func _crew_take_readout_assertions() -> void:
@@ -3973,7 +3733,6 @@ func _crew_take_readout_assertions() -> void:
 
 	var herd := _quantisation_boar_herd()
 	await _open_crew_take_sheet(herd)
-	var sheet: Control = h._hud._drawercompose._compose_sheet
 	var fpa := BOAR_BODY_MASS * BOAR_PROVISIONS_PER_BIOMASS
 	var two_stage := _boar_brought_down(CREW_TAKE_CLAIM_CREW)
 	var with_fight := two_stage * CREW_TAKE_FIGHT_SURVIVAL
@@ -3986,19 +3745,18 @@ func _crew_take_readout_assertions() -> void:
 	# …and the sheet really composed the crew the figures above are for. A cap below it would leave every
 	# claim below describing a party the player is not staffing.
 	h._assert_hud("precondition: the sheet composes %d hunters" % CREW_TAKE_CLAIM_CREW,
-		Readout.stepper_value(sheet) == CREW_TAKE_CLAIM_CREW)
+		JobReadout.hands(job) == CREW_TAKE_CLAIM_CREW)
 
 	# (1) THE TAKE SENTENCE IS THE SIM'S FIGURE. The claim the whole channel exists for: the client may
 	#     not compose this number, so the readout must state the one that came back and no other.
 	# **IT IS THE BINDING-LIMIT SENTENCE BELOW THE ROWS, and that is now the sheet's ONLY statement of
 	#     the take** — the estimate line that used to lead the readout said the same rate a second
 	#     time, with the four accounts in between, and was retired for it.
-	var take_line := Readout.verdict_text(sheet)
+	var take_line := JobReadout.limit_line(job)
 	h._assert_hud("the take sentence states the SIM's %s animals/turn, not the fightless %s — got %s"
 			% [_animal_face(with_fight), _animal_face(two_stage), take_line],
-		take_line.contains(HudComposeVocab.HUNT_ANIMAL_RATE_FACE_FORMAT % _animal_face(with_fight))
-			and not take_line.contains(
-				HudComposeVocab.HUNT_ANIMAL_RATE_FACE_FORMAT % _animal_face(two_stage)))
+		take_line.contains(_job_take_needle(with_fight, String(herd["species"])))
+			and not take_line.contains(_job_take_needle(two_stage, String(herd["species"]))))
 
 	# (2) …AND SO DOES THE YIELD BENEATH IT, which is the other half of the reported defect: the four
 	#     accounts are fixed conversions of ONE carried biomass, so a take over by the fight's factor
@@ -4006,9 +3764,9 @@ func _crew_take_readout_assertions() -> void:
 	var food_face := SourceForecast.format_magnitude(with_fight * fpa)
 	var fightless_food := SourceForecast.format_magnitude(two_stage * fpa)
 	h._assert_hud("…and the FOOD row reads %s, not the fightless %s — got %s"
-			% [food_face, fightless_food, Readout.yields_text(sheet)],
-		Readout.yields_text(sheet).contains(food_face)
-			and not Readout.yields_text(sheet).contains(fightless_food))
+			% [food_face, fightless_food, JobReadout.take_words(job)],
+		JobReadout.take_amount(job, SourceForecast.YIELD_ACCOUNT_FOOD) == food_face
+			and food_face != fightless_food)
 
 	# (3) A DEGENERATE BAND PRINTS NO RANGE. This is every reading at the shipped tuning, and range
 	#     chrome that always renders manufactures doubt the model does not have.
@@ -4018,27 +3776,22 @@ func _crew_take_readout_assertions() -> void:
 	# (4) THE BINDING LIMIT NAMES THE CREW, at the crew's own unclamped figure — the remedy the retired
 	#     advisory got wrong, since it sized "12 herders would reach the floor" without the fight.
 	h._assert_hud("the binding limit names the hunters and their %s — got %s"
-			% [_animal_face(with_fight), Readout.verdict_text(sheet)],
-		Readout.verdict_text(sheet).contains(_crew_limit_head(
+			% [_animal_face(with_fight), JobReadout.limit_line(job)],
+		JobReadout.limit_line(job).contains(_crew_limit_head(
 			HudComposeVocab.HUNT_CREW_LABEL.to_lower(), with_fight, String(herd["species"]))))
 	# …AND NAMES NO REMEDY. It closed *"— add hands to take more"*: a clause naming no count, two lines
 	# under the stepper's own `max N useful here — more would be idle`, and wrong at any crew inside one
 	# of that cap. The needle is LITERAL, since the constant that used to carry it is gone.
 	h._assert_hud("…and offers no \"%s\" remedy under a stepper already stating the useful crew — got %s"
-			% [RETIRED_CREW_REMEDY_NEEDLE, Readout.verdict_text(sheet)],
-		not Readout.verdict_text(sheet).contains(RETIRED_CREW_REMEDY_NEEDLE))
+			% [RETIRED_CREW_REMEDY_NEEDLE, JobReadout.limit_line(job)],
+		not JobReadout.limit_line(job).contains(RETIRED_CREW_REMEDY_NEEDLE))
 
-	# (5) THE WIDEST READOUT THIS SHEET DRAWS STILL FITS. The Work zone's height and width budgets are
-	#     full, and the take sentence is the longest thing in the box — so the fit is asserted on the
-	#     state that carries the figure, its band AND its cadence in one sentence rather than trusted.
 	_crew_take_band_is_real = true
 	await _open_crew_take_sheet(herd)
-	sheet = h._hud._drawercompose._compose_sheet
-	h._assert_compose_sheet_fits("herd_crew_take_band")
 
 	# (6) …AND A REAL BAND IS PRINTED. The pair is the claim: a rule that never rendered the range
 	#     satisfies (3) alone and one that always rendered it satisfies this alone.
-	take_line = Readout.verdict_text(sheet)
+	take_line = JobReadout.limit_line(job)
 	h._assert_hud("a real band prints %s - %s beside the figure — got %s"
 			% [_animal_face(with_fight * CREW_TAKE_LOW_FRACTION),
 				_animal_face(with_fight * CREW_TAKE_HIGH_FRACTION), take_line],
@@ -4051,10 +3804,9 @@ func _crew_take_readout_assertions() -> void:
 	var starved := herd.duplicate(true)
 	starved["biomass"] = BOAR_CAPACITY * SourceForecast.FLOOR_FOOD_PEAK * CREW_TAKE_BELOW_FLOOR_STOCK
 	await _open_crew_take_sheet(ForageFx.floorify(starved))
-	sheet = h._hud._drawercompose._compose_sheet
 	h._assert_hud("below the floor the limit line states the breeding floor — got %s"
-			% Readout.verdict_text(sheet),
-		Readout.verdict_text(sheet).contains(HudComposeVocab.HUNT_LIMIT_BELOW_FLOOR))
+			% str(JobReadout.notes(job)),
+		JobReadout.notes(job).has(HudComposeVocab.HUNT_LIMIT_BELOW_FLOOR))
 
 	# Back to the seam every other chapter runs on: an empty seam with the canned answerer installed.
 	h._hud.forecast_query().reset()
@@ -4091,13 +3843,11 @@ func _far_crew_curve_reads_landed() -> void:
 		is_equal_approx(SourceForecast.crew_take_likely(rows, CREW_TAKE_CLAIM_CREW), landed)
 			and landed < at_source)
 	await _open_crew_take_sheet(herd)
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	var take_line := Readout.verdict_text(sheet)
-	h._assert_hud("the sheet's take sentence states the landed %s, not the source %s - got %s"
+	var take_line := JobReadout.limit_line(job)
+	h._assert_hud("the job's take sentence states the landed %s, not the source %s - got %s"
 			% [_animal_face(landed), _animal_face(at_source), take_line],
-		take_line.contains(HudComposeVocab.HUNT_ANIMAL_RATE_FACE_FORMAT % _animal_face(landed))
-			and not take_line.contains(
-				HudComposeVocab.HUNT_ANIMAL_RATE_FACE_FORMAT % _animal_face(at_source)))
+		take_line.contains(_job_take_needle(landed, String(herd["species"])))
+			and not take_line.contains(_job_take_needle(at_source, String(herd["species"]))))
 	await h._save("herd_crew_take_landed")
 	_crew_take_home_fraction = 1.0
 	h._hud.forecast_query().reset()
@@ -4108,6 +3858,28 @@ func _far_crew_curve_reads_landed() -> void:
 
 ## An animals-per-turn face as the readout spells it — the SHIPPED formatter, so the needle and the
 ## rendered number cannot round differently.
+## The take as the job's limit sentence words it (`hud_job_vocab.gd` `LIMIT_CREW`).
+func _job_take_needle(animals: float, quarry: String) -> String:
+	return "about %s %s a turn" % [_animal_face(animals), quarry]
+
+## The `Once <rung>: <payoff>` lines the ladder carries for the Build panel's stop.
+func _once_lines(view: BigView) -> Array[String]:
+	var out: Array[String] = []
+	var foot := ""
+	for section: Dictionary in view.model().get("sections", []):
+		if String(section.get(JobVocab.KIND, "")) == JobVocab.S_IMPROVE:
+			foot = String(section.get("foot", ""))
+	for line: String in foot.split("\n", false):
+		for label: String in HudComposeVocab.IMPROVEMENT_PAYOFF_ROW_LABELS.values():
+			if line.to_lower().begins_with(label.to_lower() + ":"):
+				out.append(line)
+	return out
+
+## Does the job state a figure the take walks to afterwards?
+func _states_a_settling(view: BigView) -> bool:
+	return JobReadout.has_text(view, "once it settles") \
+		or JobReadout.take_words(view).contains(SourceForecast.YIELD_AFTER_GLYPH)
+
 func _animal_face(animals: float) -> String:
 	return DetailFormat.animal_rate_face(animals)
 
@@ -4116,7 +3888,7 @@ func _animal_face(animals: float) -> String:
 ## against this so it survives a fixture whose take gains or loses a range or a cadence clause; the
 ## tail is the business of the band and cadence claims, which assert it themselves.
 func _crew_limit_head(crew_noun: String, animals: float, quarry: String) -> String:
-	return (HudComposeVocab.HUNT_LIMIT_CREW_FORMAT % [
+	return (JobVocab.LIMIT_CREW % [
 		crew_noun, _animal_face(animals), quarry, ""]).trim_suffix(".")
 
 ## **THE TWO WAYS THIS SENTENCE COULD SPELL AN ANIMALS-PER-TURN RATE, and the one it must.** Both are
@@ -4124,7 +3896,6 @@ func _crew_limit_head(crew_noun: String, animals: float, quarry: String) -> Stri
 ## be written in terms of that constant, which would pass whatever the constant happened to say. The
 ## reported line read `≈0.75 Wild Boar a turn` — prose, where every other rate on this sheet is a rate.
 const TAKE_RATE_UNIT_NEEDLE := "/turn"
-const TAKE_PROSE_UNIT_NEEDLE := " a turn"
 
 ## **THE REMEDY THIS SENTENCE NO LONGER OFFERS.** Reported from play: it sat two lines under the
 ## stepper's `max 7 workers useful here — more would be idle`, named no count, and told a crew of six
@@ -4337,10 +4108,9 @@ func _subone_take_assertions() -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(herd)
-	h._compose_herd(herd, SUBONE_HUNTERS, floor_value)
+	h._job_herd(herd, SUBONE_HUNTERS, floor_value)
 	await h._settle()
 	await h._save("herd_hunt_subone_take")
-	var sheet: Control = h._hud._drawercompose._compose_sheet
 
 	# **THE CURVE THE SHEET WAS SERVED, RE-READ RATHER THAN RE-DERIVED.** Every expectation below is a
 	# lookup in these rows: an assertion written against a second copy of the client's arithmetic can
@@ -4357,7 +4127,7 @@ func _subone_take_assertions() -> void:
 			% [SUBONE_HUNTERS, take, int(floorf(take))],
 		take > 0.0 and take < 1.0 and floorf(take) == 0.0)
 	# …and the two client-side arms are NOT what is binding, so the number on screen is the fight's.
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(herd, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(herd, band)
 	var carry := SourceForecast.per_worker_biomass(priced, "")
 	var room_animals := SourceForecast.escapement_room(herd, "", floor_value) / SUBONE_BODY_MASS
 	h._assert_hud(("precondition: neither the room (%.2f animals) nor the carry (%.2f bodies) binds"
@@ -4372,11 +4142,11 @@ func _subone_take_assertions() -> void:
 	# The forbidden face is the WHOLE reported line rather than the bare `≈0`, which is a prefix of
 	# `≈0.75` and would fail every correct render — the assertion passing for the wrong reason in the
 	# other direction.
-	var take_line := Readout.verdict_text(sheet)
-	var zero_line: String = HudComposeVocab.HUNT_DELIVERED_FORMAT % ["0", quarry]
+	var take_line := JobReadout.limit_line(job)
+	var zero_line: String = "about 0 %s" % quarry
 	h._assert_hud("the take sentence states %s a turn, never the reported \"%s\" — got %s"
 			% [_animal_face(take), zero_line, take_line],
-		take_line.contains(HudComposeVocab.HUNT_ANIMAL_RATE_FACE_FORMAT % _animal_face(take))
+		take_line.contains(_job_take_needle(take, quarry))
 			and not take_line.contains(zero_line))
 	# (2) …AND SAYS WHAT THE FRACTION MEANS. A decimal alone still reads as "not quite one", which is
 	#     the same conclusion the `≈0` produced; the cadence is the half that makes the wait legible.
@@ -4384,38 +4154,33 @@ func _subone_take_assertions() -> void:
 		DetailFormat.format_trimmed(1.0 / take, HudComposeVocab.HUNT_CADENCE_DECIMALS)
 	h._assert_hud("…and states the cadence a sub-one take is actually felt as (%s) — got %s"
 			% [cadence.strip_edges(), take_line], take_line.contains(cadence))
-	# (2a) …SPELLED AS A RATE. `≈0.75 Wild Aurochs a turn` was prose on a sheet whose every other
-	#      reading is a rate, and it is the form the retired estimate line already used.
-	h._assert_hud("…as \"%s%s\", never the reported \"%s%s\" — got %s"
-			% [quarry, TAKE_RATE_UNIT_NEEDLE, quarry, TAKE_PROSE_UNIT_NEEDLE, take_line],
-		take_line.contains(quarry + TAKE_RATE_UNIT_NEEDLE)
-			and not take_line.contains(quarry + TAKE_PROSE_UNIT_NEEDLE))
-	# (2b) **AND IT IS STATED ONCE.** The reported frame said the rate twice — an estimate line above
-	#      `NEXT TURN` and the sentence below the rows — with the four accounts sandwiched between.
-	#      Asked STRUCTURALLY, of the readout's first register: anything mounted above the caption
-	#      takes index 0 and pushes the rows to 1, so a replacement line worded differently fails here
-	#      too. The precondition is half the claim — on a sheet that drew no rows at all the index is
-	#      `-1` and an "is it 0" test alone would be answering about nothing.
-	h._assert_hud("precondition: the readout drew its rows — got \"%s\"" % Readout.yields_text(sheet),
-		Readout.yields_text(sheet) != "")
-	h._assert_hud("nothing stands above the NEXT TURN caption — the rows lead the readout (index %d)"
-			% Readout.yields_block_index(sheet), Readout.yields_block_index(sheet) == 0)
+	# (2a) …SPELLED AS A RATE, in the job's words for one (`hud_job_vocab.gd` `A_TURN`).
+	h._assert_hud("…as \"%s %s\", never \"%s%s\" — got %s"
+			% [quarry, JobVocab.A_TURN, quarry, TAKE_RATE_UNIT_NEEDLE, take_line],
+		take_line.contains("%s %s" % [quarry, JobVocab.A_TURN])
+			and not take_line.contains(quarry + TAKE_RATE_UNIT_NEEDLE))
+	# (2b) **AND IT IS STATED ONCE.** The reported frame said the rate twice.
+	var take_lines := 0
+	for line: String in JobReadout.lines(job):
+		if line.contains(cadence):
+			take_lines += 1
+	h._assert_hud("the take sentence stands on the job once (%d)" % take_lines, take_lines == 1)
 
 	# (3) THE FOOD ROW IS THE SAME TAKE, VALUED. The four accounts are fixed conversions of one carried
 	#     biomass, so a take rounded away takes every one of them to zero with it — which is the
 	#     reported `0.00 FOOD` beside a work board quoting a live rate.
 	var food_face := SourceForecast.format_magnitude(
 		take * SUBONE_BODY_MASS * SUBONE_PROVISIONS_PER_BIOMASS)
-	h._assert_hud("…and the FOOD row reads %s rather than the reported 0.00 — got %s"
-			% [food_face, Readout.yields_text(sheet)],
-		Readout.yields_text(sheet).contains(food_face)
-			and not Readout.yields_text(sheet).contains(SourceForecast.format_magnitude(0.0)))
+	h._assert_hud("…and the food taken reads %s rather than the reported 0.00 — got %s"
+			% [food_face, JobReadout.take_words(job)],
+		JobReadout.take_amount(job, SourceForecast.YIELD_ACCOUNT_FOOD) == food_face
+			and not JobReadout.take_words(job).contains(SourceForecast.format_magnitude(0.0)))
 
 	# (4) THE BINDING-LIMIT SENTENCE QUOTES THE SAME NUMBER. It named the crew at a take of zero, which
 	#     is a remedy attached to a claim that hands cannot help.
 	h._assert_hud("the binding limit names the hunters at %s, the curve's own figure — got %s"
-			% [_animal_face(take), Readout.verdict_text(sheet)],
-		Readout.verdict_text(sheet).contains(_crew_limit_head(
+			% [_animal_face(take), JobReadout.limit_line(job)],
+		JobReadout.limit_line(job).contains(_crew_limit_head(
 			HudComposeVocab.HUNT_CREW_LABEL.to_lower(), take, quarry)))
 
 	# (5) **THE PLATEAU READS HONESTLY.** Every crew from one to ten takes something, and each takes
@@ -4462,8 +4227,8 @@ func _subone_take_assertions() -> void:
 	#     `13 of 37 useful` about a herd whose fourteenth hunter was still buying take. The fightless
 	#     `take_workers` quotient is asserted to be a DIFFERENT number, or this claim is satisfied by a
 	#     staging in which the two models happen to agree.
-	var forecast: Dictionary = h._hud._drawercompose._hunt_forecast(herd, band, floor_value, rows)
-	var fightless: Dictionary = h._hud._drawercompose._hunt_forecast(herd, band, floor_value)
+	var forecast: Dictionary = h._hud._drawercompose.hunt.hunt_forecast(herd, band, floor_value, rows)
+	var fightless: Dictionary = h._hud._drawercompose.hunt.hunt_forecast(herd, band, floor_value)
 	var plateau := SourceForecast.crew_take_plateau(rows)
 	h._assert_hud("the worker cap is the curve's plateau (%d), not the fightless take crew (%d)"
 			% [plateau, SourceForecast.max_useful_workers(fightless)],
@@ -4530,10 +4295,9 @@ func _unreachable_target_state() -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(herd)
-	h._compose_herd(herd, SUBONE_HUNTERS, floor_value)
+	h._job_herd(herd, SUBONE_HUNTERS, floor_value)
 	await h._settle()
 	await h._save("herd_hunt_unreachable_target")
-	var sheet: Control = h._hud._drawercompose._compose_sheet
 
 	# (0) THE PRECONDITION — the CURVE genuinely fails, and fails permanently. `crew_take_reaching`
 	#     answering the sentinel is "no crew in the band's pool gets there"; `crew_take_curve_settled`
@@ -4552,7 +4316,7 @@ func _unreachable_target_state() -> void:
 			and SourceForecast.crew_take_curve_settled(rows))
 	# (1) …AND THE SENTINEL REACHES THE MODEL the verdict and the forecast crew are read from: no crew in the
 	#     pool reaches the room, so the chart prices the *clear it now* crew as the unpriceable sentinel.
-	h._assert_hud("…so the sheet's *clear it now* crew is the unpriceable sentinel (%d)"
+	h._assert_hud("…so the job's *clear it now* crew is the unpriceable sentinel (%d)"
 			% Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR),
 		Readout.crew_target_count(h._hud._drawercompose, Readout.TARGET_CLEAR)
 			== SourceForecast.NO_CREW_ANSWER)
@@ -4648,7 +4412,7 @@ var _drag_asked_floors: Array = []
 ## and no reply is composed, which is exactly *an ask is outstanding*.
 var _drag_withhold := false
 
-## The fixture, made ONCE and reused. `_show_herd` / `_compose_herd` floorify in place (the regrowth
+## The fixture, made ONCE and reused. `_show_herd` / `_job_herd` floorify in place (the regrowth
 ## curve, the phase cuts), and the stand-in reads the same terms the sheet does — so a fresh dict per
 ## call would answer for an un-floorified twin of the herd on screen.
 var _drag_herd_fixture: Dictionary = {}
@@ -4696,7 +4460,7 @@ func _drag_rows(max_workers: int, floor_value: float) -> Array:
 ## Read out of the VERDICT register: the take, its band and its cadence are the binding-limit
 ## sentence's since the estimate line above the yields was retired for saying the rate twice.
 func _drag_take_needle(animals: float) -> String:
-	return HudComposeVocab.HUNT_ANIMAL_RATE_FACE_FORMAT % _animal_face(animals)
+	return "about %s " % _animal_face(animals)
 
 func _crew_take_follows_the_drag_assertions() -> void:
 	var prior_band = h._hud._band_labor.player_band()
@@ -4729,9 +4493,8 @@ func _crew_take_follows_the_drag_assertions() -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
 	h._show_herd(herd)
-	h._compose_herd(herd, DRAG_HUNTERS, DRAG_COMMITTED_FLOOR)
+	h._job_herd(herd, DRAG_HUNTERS, DRAG_COMMITTED_FLOOR)
 	await h._settle()
-	var sheet: Control = h._hud._drawercompose._compose_sheet
 	var pool: int = h._hud._band_labor.source_crew_pool_hunt(band, String(herd["id"]))
 	var committed_take := SourceForecast.crew_take_likely(
 		_drag_rows(pool, DRAG_COMMITTED_FLOOR), DRAG_HUNTERS)
@@ -4748,12 +4511,12 @@ func _crew_take_follows_the_drag_assertions() -> void:
 		_animal_face(committed_take) != _animal_face(dragged_take))
 	# …and the sheet composed the crew those two figures are for.
 	h._assert_hud("precondition: the sheet composes %d hunters" % DRAG_HUNTERS,
-		Readout.stepper_value(sheet) == DRAG_HUNTERS)
+		JobReadout.hands(job) == DRAG_HUNTERS)
 	# …and NEITHER client-side arm binds at the dragged floor, so the only thing that can move the
 	#     number on screen is the curve. This is what makes the block blind-proof: with the room arm
 	#     binding, a sheet still quoting the committed floor's rows would print the right answer for
 	#     the wrong reason and every claim below would pass against the defect.
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(herd, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(herd, band)
 	var carry := SourceForecast.per_worker_biomass(priced, "")
 	var room_animals := SourceForecast.escapement_room(herd, "", DRAG_LIVE_FLOOR) / DRAG_BODY_MASS
 	h._assert_hud(("precondition: at %d%% neither the room (%.2f animals) nor the carry (%.2f bodies)"
@@ -4765,17 +4528,17 @@ func _crew_take_follows_the_drag_assertions() -> void:
 	# (1) THE SHEET OPENS ON THE COMMITTED FLOOR'S ANSWER. The state the drag starts from, asserted so
 	#     that (2) is a MOVE rather than a lucky match.
 	h._assert_hud("the sheet opens stating the committed floor's %s — got %s"
-			% [_animal_face(committed_take), Readout.verdict_text(sheet)],
-		Readout.verdict_text(sheet).contains(_drag_take_needle(committed_take)))
+			% [_animal_face(committed_take), JobReadout.limit_line(job)],
+		JobReadout.limit_line(job).contains(_drag_take_needle(committed_take)))
 
 	# (2) …AND THE DRAG MOVES IT. The defect: only the two client-side arms recomposed under a drag,
 	#     so the take line went on stating the floor the sheet opened at until the drag was released.
-	var chart = Q.find_meta_node(sheet, HudWidgets.FLOOR_CHART_META)
-	h._assert_hud("the sheet draws a floor chart to drag at all", chart != null)
+	var chart := JobReadout.chart(job)
+	h._assert_hud("the job draws a floor chart to drag at all", chart != null)
 	var asks_at_open := _drag_asked_floors.size()
 	chart.emit_signal("floor_changed", DRAG_LIVE_FLOOR, false)
 	await h._settle()
-	var dragged_line := Readout.verdict_text(sheet)
+	var dragged_line := JobReadout.limit_line(job)
 	h._assert_hud("a LIVE drag re-states the take at the DRAGGED floor's %s, not the committed %s — got %s"
 			% [_animal_face(dragged_take), _animal_face(committed_take), dragged_line],
 		dragged_line.contains(_drag_take_needle(dragged_take))
@@ -4828,11 +4591,10 @@ func _crew_take_follows_the_drag_assertions() -> void:
 			% SourceForecast.floor_percent(DRAG_PENDING_FLOOR),
 		_drag_asked_floors.size() - asks_before_pending == 1)
 	h._assert_hud("…so the sheet states NO take at all — got \"%s\""
-			% Readout.verdict_text(sheet),
-		not Readout.verdict_text(sheet).contains(_drag_take_needle(dragged_take))
-			and not Readout.yields_text(sheet).contains(_drag_take_needle(dragged_take)))
+			% JobReadout.limit_line(job),
+		not JobReadout.has_text(job, _drag_take_needle(dragged_take)))
 	h._assert_hud("…and says which it is waiting on rather than leaving the slot blank",
-		Readout.face_lines(sheet).has(HudComposeVocab.HUNT_TAKE_PENDING))
+		JobReadout.notes(job).has("Working out the take…"))
 
 	# Release the drag and put the seam, the composition and the band back the way every other block
 	# runs on. The release is a real commit, so the sheet ends this block rebuilt rather than refilled.
@@ -4981,7 +4743,7 @@ func _open_spear_short_sheet(herd: Dictionary, pool: int) -> void:
 	h._hud.forecast_query().reset()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(herd)
-	h._compose_herd(herd, pool, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(herd, pool, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 
 func _armed_crew_note_states() -> void:
@@ -5009,14 +4771,13 @@ func _armed_crew_note_states() -> void:
 	_spear_short_armed = SPEAR_SHORT_ARMED_CREW
 	await _open_spear_short_sheet(aurochs, 0)
 	await h._save("herd_hunt_short_of_spears")
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	var short_line := Readout.gear_short_line(sheet)
+	var short_line := JobReadout.gear_short_line(job)
 	h._assert_hud("a crew bounded by the armed count says who stays home - \"%s\"" % short_line,
 		short_line.begins_with("Only %d have %s" % [SPEAR_SHORT_ARMED_CREW, SPEAR_SHORT_WEAPON_ID])
 			and short_line.contains("bare hands can't bring down a Wild Aurochs")
 			and short_line.ends_with("more stay home"))
 	h._assert_hud("…and the sheet staffs exactly the armed %d, not the pool" % SPEAR_SHORT_ARMED_CREW,
-		Readout.stepper_value(sheet) == SPEAR_SHORT_ARMED_CREW)
+		JobReadout.hands(job) == SPEAR_SHORT_ARMED_CREW)
 
 	# State b - THE SAME HERD, EVERY HAND ARMED. The curve stops at the herd's room instead, so the armed
 	# count sits ABOVE the staffed crew and the gear sentence is not earned: nobody stays home for want of
@@ -5025,10 +4786,9 @@ func _armed_crew_note_states() -> void:
 	_spear_short_armed = pool
 	await _open_spear_short_sheet(aurochs, 0)
 	await h._save("herd_hunt_plateau_is_the_herd")
-	sheet = h._hud._drawercompose._compose_sheet
 	h._assert_hud("a fully armed band at a herd-bound plateau says nothing about gear",
-		Readout.gear_short_line(sheet) == ""
-			and Readout.stepper_value(sheet) == SPEAR_SHORT_HERD_PLATEAU)
+		JobReadout.gear_short_line(job) == ""
+			and JobReadout.hands(job) == SPEAR_SHORT_HERD_PLATEAU)
 
 	# State c - THE PEN. A corralled quarry has no attack-vs-defense gate, so the sim answers
 	# `armed_crew == max_workers` there while the crew comes from the pen's own production; the gear
@@ -5036,12 +4796,11 @@ func _armed_crew_note_states() -> void:
 	var pen := HerdFx.domesticated_herd_fixture()
 	_spear_short_armed = pool
 	await _open_spear_short_sheet(pen, 0)
-	sheet = h._hud._drawercompose._compose_sheet
-	var pen_cap := Readout.stepper_value(sheet)
+	var pen_cap := JobReadout.hands(job)
 	h._assert_hud("precondition: the pen answers %d armed hands against a crew of %d"
 			% [pool, pen_cap], pool > pen_cap)
 	h._assert_hud("…and a pen whose crew is its OWN, not its keepers' gear, says nothing about gear",
-		Readout.gear_short_line(sheet) == "")
+		JobReadout.gear_short_line(job) == "")
 
 	# Back to the seam every other chapter runs on: an empty seam with the canned answerer installed.
 	h._hud.forecast_query().reset()

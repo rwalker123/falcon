@@ -205,10 +205,6 @@ func run(harness) -> void:
 	# Fan the panel's reservation onto the HUD through `Main`'s own publisher, the `tile_panel`
 	# convention — behaviour-neutral on a vertical dock, and routed anyway so a later re-dock cannot
 	# leave this harness fanning out by a rule the client stopped using.
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
 	h._hud.set_band_city_panel(panel)
 
@@ -225,16 +221,13 @@ func run(harness) -> void:
 	# to DRAW: a mark missing from this client's fallback font renders as an invisible gap rather than
 	# as a tofu box, which no assertion catches and only a rendered frame does.
 	await h._save("trade_verb_row")
-	var trade_btn := _verb_button(HudComposeVocab.VERB_TRADE)
-	h._assert_hud("the band drawer's verb row offers Trade", trade_btn != null)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	h._assert_hud("the band's panel offers Trade", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE))
 	await h._settle()
 	# **STATE — THE SHIPMENT SHEET, ON THE SENDER'S OWN DRAWER.** Pressing the verb opens the sheet in
 	# the band's drawer with no pick armed: the destination is the LAST step, so the sheet names none.
 	await h._save("trade_sheet")
 	h._assert_hud("pressing Trade opens the shipment sheet in the sender's drawer",
-		_verb_form() != null and String(_verb_form().get_meta(HudWidgets.VERB_FORM_META, ""))
+		_verb_form() != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_TRADE
 			and int(h._hud._selection.unit().get("entity", -1)) == SHIPPER_ENTITY)
 	h._assert_hud("…with no pick armed yet", not h._hud.is_targeting_active())
@@ -256,14 +249,14 @@ func run(harness) -> void:
 	h._assert_hud("the mass meter exists", meter is Label)
 	if meter is Label:
 		h._assert_hud("…and states the manifest's mass against the party's pack",
-			(meter as Label).text.contains(HudCraftingVocab.BATCH_AMOUNT_FORMAT % expected_mass)
+			(meter as Label).text.contains(BandFormGoods.amount_text(expected_mass))
 				and (meter as Label).text.contains(
-					HudCraftingVocab.BATCH_AMOUNT_FORMAT % expected_cap))
+					BandFormGoods.amount_text(expected_cap)))
 	var live_send := Q.find_meta_node(_parties_zone(), HudWidgets.SEND_TRADE_CONFIRM_META)
 	# Under the cap the load raises no objection: the only thing the Send still waits for is a band.
 	h._assert_hud("a manifest under the cap leaves the Send waiting on the destination alone",
 		live_send is Button and (live_send as Button).tooltip_text
-			== HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
+			== HudFormVocab.NEEDS_WHO)
 
 	# **THE SEND WAITS FOR A DESTINATION, AND SAYS SO.** Loaded but with no band picked, the Send is
 	# greyed with ONE reason — the destination's — on its hover and under it.
@@ -271,9 +264,9 @@ func run(harness) -> void:
 	h._assert_hud("a loaded sheet with no destination cannot be sent, and says why (\"%s\")"
 			% (waiting_send.tooltip_text if waiting_send != null else "<none>"),
 		waiting_send != null and waiting_send.disabled
-			and waiting_send.tooltip_text == HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
+			and waiting_send.tooltip_text == HudFormVocab.NEEDS_WHO)
 	h._assert_hud("…and the same reason is written under the button",
-		_send_reason_text() == HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
+		_send_reason_text() == HudFormVocab.NEEDS_WHO)
 	# **A PARKED-ONLY TIE IS A DESTINATION**: where a band is belongs to the whole people, and tie strength
 	# gates nothing here. The band is out of sight, so the ring and the click sit where the tie last saw it.
 	var parked_label: String = h._hud._band_labor.host_label_for_id(
@@ -296,9 +289,7 @@ func run(harness) -> void:
 	# map rings every band tied LIVE to the sender — the neighbour, never the parked tie — and a click
 	# on a ringed band sets the sheet's destination without sending or selecting. The `To` row then
 	# states it, with what is REMEMBERED of where it is, and a `✕` to clear it.
-	var reopen_for_preselect := _verb_button(HudComposeVocab.VERB_TRADE)
-	if reopen_for_preselect != null:
-		reopen_for_preselect.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	await _load_reference_manifest()
 	var highlight: Array = h._hud._targeting._current_targeting_info().get(
@@ -334,9 +325,7 @@ func run(harness) -> void:
 	h._assert_hud("…and the click sets To = %s, posting nothing (%s)" % [PARKED_DISPLAY_NAME, h._hud._targeting.pick_hint_text()],
 		parked_visible_to != null and _collect_text(parked_visible_to).contains(PARKED_DISPLAY_NAME)
 			and no_hint.call())
-	var parked_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
-	if parked_clear != null:
-		parked_clear.emit_signal("pressed")
+	h._hud._bandpanel._clear_trade_destination()
 	await h._settle()
 	h._assert_hud("(b) a visible band with NO tie anywhere is ringed and its hex captured",
 		capture_map.targeting_click_captures(STRANGER_TILE.x, STRANGER_TILE.y))
@@ -345,9 +334,7 @@ func run(harness) -> void:
 	var stranger_to := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
 	h._assert_hud("…and the click sets To = %s, posting nothing (%s)" % [STRANGER_DISPLAY_NAME, h._hud._targeting.pick_hint_text()],
 		stranger_to != null and _collect_text(stranger_to).contains(STRANGER_DISPLAY_NAME) and no_hint.call())
-	var stranger_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
-	if stranger_clear != null:
-		stranger_clear.emit_signal("pressed")
+	h._hud._bandpanel._clear_trade_destination()
 	await h._settle()
 	h._assert_hud("…neither choice selected a band or closed the sheet",
 		_verb_form() != null and int(h._hud._selection.unit().get("entity", -1)) == SHIPPER_ENTITY)
@@ -375,9 +362,7 @@ func run(harness) -> void:
 	var away_row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
 	h._assert_hud("a LIVE-tie band clicked where it stands (not its filed hex) sets the destination and posts no note (%s)" % h._hud._targeting.pick_hint_text(),
 		away_row != null and _collect_text(away_row).contains(LIVE_AWAY_DISPLAY_NAME) and no_hint.call())
-	var away_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
-	if away_clear != null:
-		away_clear.emit_signal("pressed")
+	h._hud._bandpanel._clear_trade_destination()
 	h._hud.update_connections(_connections())
 	await h._settle()
 	h._assert_hud("(c) a live-tie band's hex is captured",
@@ -387,9 +372,7 @@ func run(harness) -> void:
 	var live_row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
 	h._assert_hud("…and still chosen as the destination",
 		live_row != null and _collect_text(live_row).contains(NEIGHBOUR_DISPLAY_NAME))
-	var live_clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
-	if live_clear != null:
-		live_clear.emit_signal("pressed")
+	h._hud._bandpanel._clear_trade_destination()
 	await h._settle()
 	await _run_ghost_destination_states(capture_map)
 	capture_map.queue_free()
@@ -414,14 +397,20 @@ func run(harness) -> void:
 		preselect_sent.is_empty()
 			and int(h._hud._selection.unit().get("entity", -1)) == SHIPPER_ENTITY
 			and int(h._hud._band_labor.panel_band().get("entity", -1)) == SHIPPER_ENTITY)
-	# **THE `✕` CLEARS IT**, and a second click sets it again.
-	var clear := Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) as Button
-	h._assert_hud("the To row carries its ✕", clear != null)
-	if clear != null:
-		clear.emit_signal("pressed")
+	# **THE NAME IS THE PRESS THAT CHOOSES AGAIN**: it takes the map, and backing out keeps the band.
+	var again := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META) as Button
+	h._assert_hud("the To row's name is the press, and there is no ✕ beside it", again != null
+		and Q.find_meta_node(_parties_zone(), HudWidgets.FIELD_CLEAR_META) == null)
+	if again != null:
+		again.emit_signal("pressed")
 	await h._settle()
-	h._assert_hud("…which clears the destination",
-		Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META) == null)
+	h._assert_hud("…which takes the map to choose again", h._hud.is_targeting_active() and _verb_form() == null)
+	h._hud.cancel_active_targeting()
+	await h._settle()
+	h._assert_hud("…and backing out keeps the band that was chosen",
+		Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META) != null)
+	h._hud._bandpanel._clear_trade_destination()
+	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(NEIGHBOUR_LAST_SEEN))
 	await h._settle()
 	# **WITH A DESTINATION, THE SEND IS THE ORDER** — one shipment to it, no pick, the sheet closed.
@@ -443,9 +432,7 @@ func run(harness) -> void:
 	var handed: Array[Dictionary] = []
 	var record_handed := func(info: Dictionary) -> void: handed.append(info)
 	h._hud._targeting.targeting_changed.connect(record_handed)
-	var reopen_for_move := _verb_button(HudComposeVocab.VERB_TRADE)
-	if reopen_for_move != null:
-		reopen_for_move.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	var moved := _neighbour_band()
 	moved["pos"] = [NEIGHBOUR_MOVED_TO.x, NEIGHBOUR_MOVED_TO.y]
@@ -466,9 +453,7 @@ func run(harness) -> void:
 	await h._settle()
 
 	# The cargo states below compose on an open sheet: re-open it and load the same manifest.
-	var reopen := _verb_button(HudComposeVocab.VERB_TRADE)
-	if reopen != null:
-		reopen.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	await _load_reference_manifest()
 
@@ -488,18 +473,18 @@ func run(harness) -> void:
 	h._assert_hud("the mass meter prices the hay into the pack",
 		hay_meter is Label
 			and (hay_meter as Label).text.contains(
-				HudCraftingVocab.BATCH_AMOUNT_FORMAT % hay_mass))
+				BandFormGoods.amount_text(hay_mass)))
 	# …and the UNDER-PRICED reading is asserted ABSENT, because it is the plausible one: a manifest
 	# whose hay term was dropped still shows a mass, a cap and a live send, and every assertion above
 	# would pass on it. The number that must not appear is the one the two-term expression gives.
 	h._assert_hud("…and never weighs a bale as free",
 		hay_meter is Label
 			and not (hay_meter as Label).text.contains(
-				HudCraftingVocab.BATCH_AMOUNT_FORMAT % expected_mass))
+				BandFormGoods.amount_text(expected_mass)))
 	var hay_send := Q.find_meta_node(_parties_zone(), HudWidgets.SEND_TRADE_CONFIRM_META)
 	h._assert_hud("a three-account manifest under the cap raises no objection of its own",
 		hay_send is Button and (hay_send as Button).tooltip_text
-			== HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
+			== HudFormVocab.NEEDS_WHO)
 
 	# **STATE — FEWER PORTERS TRIM THE LOAD, BOTTOM UP.** The party shrinks to one worker, so the cap
 	# falls to 10 under a 23-mass manifest. The sheet fits it: the LAST good gives back first, so the
@@ -510,15 +495,15 @@ func run(harness) -> void:
 	var small_cap := float(OVER_CAP_PARTY_WORKERS) * TRADE_PER_WORKER_CARRY
 	h._assert_hud("a smaller party trims the load to the pack rather than refusing it",
 		_meter_text() == HudComposeVocab.TRADE_PACK_CARRIED_FORMAT % [
-			HudCraftingVocab.BATCH_AMOUNT_FORMAT % small_cap,
-			HudCraftingVocab.BATCH_AMOUNT_FORMAT % small_cap])
+			BandFormGoods.amount_text(small_cap),
+			BandFormGoods.amount_text(small_cap)])
 	h._assert_hud("…the last goods first — the hide and the hay are given back whole",
 		_cargo_field_text(HIDE_GOOD) == _typed(0.0)
 			and _cargo_field_text(HudComposeVocab.COMPOSE_CARGO_FODDER_LABEL) == _typed(0.0))
 	h._assert_hud("…and the food, first on the list, keeps what still fits",
 		_cargo_field_text(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL) == _typed(small_cap))
 	h._assert_hud("…and the over-cap refusal never appears",
-		not _sheet_text().contains(HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON))
+		not _sheet_text().contains(HudFormVocab.TOO_HEAVY))
 	# **A FULL PACK GREYS EVERY `+` AND `All`, SAYING SO** — the food's though the band holds 84 of it.
 	h._assert_hud("a full pack greys the food's `+`, saying the pack is full",
 		_cargo_control_reason(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, HudWidgets.CARGO_CONTROL_PLUS)
@@ -652,7 +637,7 @@ func run(harness) -> void:
 	h._hud.show_unit_selection(_trade_party())
 	await h._settle()
 	await h._save("trade_party_panel")
-	var party_text: String = h._hud.occupant_detail.text
+	var party_text: String = Readout.picked_text(h)
 	h._assert_hud("a trade party names its MISSION",
 		party_text.contains(HudExpeditionVocab.EXPEDITION_MISSION_LABELS[
 			HudExpeditionVocab.EXPEDITION_MISSION_TRADE]))
@@ -820,7 +805,7 @@ func _run_typed_cargo_states() -> void:
 	var cap_clamped_mass := _fixture_mass(TYPED_FOOD, LOADED_FODDER,
 		_hide_load(LOADED_HIDE + hide_room) + BONE_CARRY_WEIGHT * SHIPPER_BONE_HELD)
 	h._assert_hud("…and the meter prices the clamped row against the pack it nearly fills",
-		_meter_text().contains(HudCraftingVocab.BATCH_AMOUNT_FORMAT % cap_clamped_mass))
+		_meter_text().contains(BandFormGoods.amount_text(cap_clamped_mass)))
 
 	# **STATE — `Max` FILLS THE ROW.** The hay is typed back to zero first, which is also the only way
 	# a row is emptied at all, and the freed pack space is then handed to the food row by one press.
@@ -846,7 +831,7 @@ func _run_typed_cargo_states() -> void:
 	h._assert_hud("…and never simply to the whole pile",
 		_cargo_field_text(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL) != _typed(SHIPPER_PROVISIONS))
 	h._assert_hud("…which takes the manifest back to exactly the pack's cap",
-		_meter_text().contains(HudCraftingVocab.BATCH_AMOUNT_FORMAT % _trade_cargo_cap()))
+		_meter_text().contains(BandFormGoods.amount_text(_trade_cargo_cap())))
 	# **THE TWO DEAD `All` STATES, SIDE BY SIDE ON ONE FRAME, EACH SAYING WHICH CAP KILLED IT.** The
 	# food row sits at the pack's ceiling; the bone row holds every unit the band has. A single
 	# disabled-with-one-message link would satisfy neither claim.
@@ -918,8 +903,8 @@ func _run_typed_cargo_states() -> void:
 			pack_room - overshoot + HudComposeVocab.COMPOSE_CARGO_STEP))
 	h._assert_hud("…leaving the pack full rather than overfull",
 		_meter_text() == HudComposeVocab.TRADE_PACK_CARRIED_FORMAT % [
-			HudCraftingVocab.BATCH_AMOUNT_FORMAT % _trade_cargo_cap(),
-			HudCraftingVocab.BATCH_AMOUNT_FORMAT % _trade_cargo_cap()] and _pack_bar_full())
+			BandFormGoods.amount_text(_trade_cargo_cap()),
+			BandFormGoods.amount_text(_trade_cargo_cap())] and _pack_bar_full())
 	h._assert_hud("…and `+` is now dead because the PACK is full, though the band holds far more",
 		_cargo_control_is_disabled(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL,
 			HudWidgets.CARGO_CONTROL_PLUS))
@@ -1064,7 +1049,7 @@ func _floor_tenth(amount: float) -> float:
 
 ## An amount as the field spells it, so an assertion compares the string the player reads.
 func _typed(amount: float) -> String:
-	return HudCraftingVocab.BATCH_AMOUNT_FORMAT % amount
+	return BandFormGoods.amount_text(amount)
 
 ## Type `text` into one cargo row's field and commit it with Enter — `text_submitted`, the signal the
 ## engine emits for the key, carrying the field's own text.
@@ -1101,6 +1086,7 @@ func _click_cargo_control(needle: String, control: String) -> void:
 		button is Button and not (button as Button).disabled)
 	if not (button is Button) or (button as Button).disabled:
 		return
+	await _bring_into_view(button as Control)
 	var viewport: Viewport = h.get_viewport()
 	var point := InputProbe.canvas_to_window(viewport, h.get_window(),
 		button.get_global_rect().get_center())
@@ -1165,28 +1151,11 @@ const SHIPPER_DISPLAY_NAME := "Ashfell"
 ## The selection drawer's allocation host — where the pending verb's sheet is mounted, and so where
 ## every control this chapter drives lives.
 func _parties_zone() -> Node:
-	return h._hud.allocation_panel
+	return Readout.verb_surface(h)
 
 ## The mounted Trade sheet, or `null` when the drawer is showing none.
 func _verb_form() -> Control:
-	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
-
-## The drawer verb-row button for one verb, found by the meta every verb button carries: their faces
-## are art or a glyph, which this chapter would otherwise be asserting its own copy of.
-func _verb_button(verb_id: StringName) -> Button:
-	return _find_verb_button(h._hud.allocation_panel, verb_id)
-
-func _find_verb_button(root: Node, verb_id: StringName) -> Button:
-	if root == null:
-		return null
-	if root is Button and StringName((root as Button).get_meta(
-			HudWidgets.VERB_BUTTON_META, &"")) == verb_id:
-		return root as Button
-	for child in root.get_children():
-		var found := _find_verb_button(child, verb_id)
-		if found != null:
-			return found
-	return null
+	return Readout.verb_form(h)
 
 ## The reference manifest the loaded states compose: the party raised through its own stepper first,
 ## because the party is the CAP's other term, then the food and hide rows loaded through their own `+`
@@ -1361,7 +1330,7 @@ func _party_stepper_row(root: Node) -> HBoxContainer:
 
 ## Where the `−` sits in a stepper row: right after the key label, which `build_party_stepper_row`
 ## adds first. The `+` is the LAST child either way.
-const PARTY_STEPPER_MINUS_INDEX := 1
+const PARTY_STEPPER_MINUS_INDEX := 0
 
 ## A bound on the stepper loop, so a stepper that never reaches its target ends the chapter with a
 ## failed assertion instead of spinning the harness. Comfortably above any party this chapter asks
@@ -1410,6 +1379,10 @@ func _line_names(root: Node, needle: String) -> bool:
 	for child in root.get_children():
 		if child is Label and (child as Label).text.findn(needle) >= 0:
 			return true
+		# A good held in grades has its name as the press that opens them.
+		if child is Button and (child as Button).has_meta(HudWidgets.CARGO_GRADES_TOGGLE_META) \
+				and (child as Button).text.findn(needle) >= 0:
+			return true
 		if not (child is Button) and not (child is LineEdit) and _line_names(child, needle):
 			return true
 	return false
@@ -1432,13 +1405,9 @@ func _send_reason_text() -> String:
 
 ## The picked `To` row's value hover — where the remembered sighting and its walk ride.
 func _destination_tooltip() -> String:
-	var row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	if row == null or row.get_child_count() == 0:
-		return ""
-	for child in row.get_children():
-		if child is Label and (child as Label).tooltip_text != "":
-			return (child as Label).tooltip_text
-	return ""
+	var name_link := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META) as Control
+	return name_link.tooltip_text if name_link != null else ""
+
 
 ## Open one good's grades with a REAL pointer gesture on its disclosure, and settle.
 func _open_grades(good_needle: String) -> void:
@@ -1446,6 +1415,7 @@ func _open_grades(good_needle: String) -> void:
 	h._assert_hud("the %s good offers a grade disclosure" % good_needle, toggle != null)
 	if toggle == null:
 		return
+	await _bring_into_view(toggle)
 	var viewport: Viewport = h.get_viewport()
 	var point := InputProbe.canvas_to_window(viewport, h.get_window(),
 		toggle.get_global_rect().get_center())
@@ -1455,14 +1425,22 @@ func _open_grades(good_needle: String) -> void:
 	InputProbe.release_left(viewport, point)
 	await h._settle()
 
+## The card scrolls once the sheet outgrows it, and a real click lands only on what is showing.
+func _bring_into_view(control: Control) -> void:
+	var at := control.get_parent()
+	while at != null:
+		if at is ScrollContainer:
+			(at as ScrollContainer).ensure_control_visible(control)
+			await h.get_tree().process_frame
+		at = at.get_parent()
+
 ## The disclosure on the good whose line names `good_needle`, or `null`.
 func _grades_toggle(good_needle: String) -> Button:
 	for line in _good_lines(_parties_zone(), []):
 		if _line_names(line, good_needle):
-			for child in (line as Node).get_children():
-				if child is Button and (child as Button).has_meta(
-						HudWidgets.CARGO_GRADES_TOGGLE_META):
-					return child as Button
+			var found := Q.find_meta_node(line as Node, HudWidgets.CARGO_GRADES_TOGGLE_META)
+			if found is Button:
+				return found as Button
 	return null
 
 ## Every good's main line under `root`, in list order.
@@ -1476,38 +1454,34 @@ func _good_lines(root: Node, out: Array) -> Array:
 ## The names of every good on the cargo list, in list order.
 func _good_names() -> Array[String]:
 	var names: Array[String] = []
-	for line in _good_lines(_parties_zone(), []):
-		for child in (line as Node).get_children():
-			if child is VBoxContainer and (child as VBoxContainer).get_child_count() > 0 \
-					and (child as VBoxContainer).get_child(0) is Label:
-				names.append(((child as VBoxContainer).get_child(0) as Label).text)
+	for line: Node in _good_lines(_parties_zone(), []):
+		var head := line.get_child(0)
+		for child: Node in head.get_children():
+			# A good held in grades has its name as the press that opens them.
+			if child is Label or child is Button:
+				names.append(String(child.get("text")))
 	return names
 
 ## A good's second line (`30.2 held · 2 grades`, plus `weighs 1.5 each` off the unit).
 func _good_subline(good_needle: String) -> String:
 	for line in _good_lines(_parties_zone(), []):
-		if not _line_names(line, good_needle):
-			continue
-		for child in (line as Node).get_children():
-			if child is VBoxContainer and (child as VBoxContainer).get_child_count() > 1:
-				return ((child as VBoxContainer).get_child(1) as Label).text
+		if _line_names(line, good_needle):
+			return (line as Control).tooltip_text
 	return ""
 
-## **THE OPENING SHEET** — no destination, nothing loaded, every good collapsed. The Send states BOTH
-## its reasons; the hide good states its held total, its grade count and its weight; a material the
+## **THE OPENING SHEET** — no destination, nothing loaded, every good collapsed. The Send states the
+## first thing to mend; the hide good states its held total, its grade count and its weight; a material the
 ## band holds none of draws no row; a good of one grade draws no disclosure; and no grade text is on
 ## the sheet until a good is opened.
 func _assert_opening_sheet() -> void:
 	var send := Q.find_meta_node(_parties_zone(), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
-	var both := HudComposeVocab.TRADE_SEND_REASON_SEPARATOR.join(PackedStringArray([
-		HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION, HudComposeVocab.TRADE_SEND_NEEDS_CARGO]))
-	h._assert_hud("the empty sheet's Send is greyed with BOTH reasons (\"%s\")"
+	h._assert_hud("the empty sheet's Send is greyed with one reason, who first (\"%s\")"
 			% (send.tooltip_text if send != null else "<none>"),
-		send != null and send.disabled and send.tooltip_text == both)
-	h._assert_hud("…and writes both under it", _send_reason_text() == both)
-	h._assert_hud("the To row asks for a band, in warning ink",
+		send != null and send.disabled and send.tooltip_text == HudFormVocab.NEEDS_WHO)
+	h._assert_hud("…and writes it beside the button", _send_reason_text() == HudFormVocab.NEEDS_WHO)
+	h._assert_hud("the To row asks for a band",
 		Q.find_meta_node(_parties_zone(), BandPanelController.TRADE_DESTINATION_UNSET_META) != null
-			and _sheet_text().contains(HudComposeVocab.TRADE_DESTINATION_NONE))
+			and _sheet_text().contains(HudFormVocab.CHOOSE_WHO))
 	h._assert_hud("one row per GOOD, in list order — food, hay, then each material held (%s)"
 			% str(_good_names()),
 		str(_good_names()) == str(["Food", "Hay", "Hide", "Bone", "Wood"]))
@@ -1623,17 +1597,16 @@ func _render_prototype_scene() -> void:
 	}])
 	h._hud.show_unit_selection(band)
 	await h._settle()
-	var verb := _verb_button(HudComposeVocab.VERB_TRADE)
-	if verb != null:
-		verb.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(PROTOTYPE_DEST_TILE))
 	await h._settle()
 	await h._save("trade_sheet_prototype")
-	var to_row := Q.find_meta_node(_parties_zone(), HudWidgets.READ_ONLY_FIELD_META)
-	h._assert_hud("the To row names the band and where it stands (%s)" % _collect_text(to_row).strip_edges(),
-		to_row != null and _collect_text(to_row).contains(HudComposeVocab.TRADE_DESTINATION_FORMAT % [
-			PROTOTYPE_DEST_NAME, PROTOTYPE_DEST_WHERE]))
+	var to_block := Readout.form_block(h, "to")
+	h._assert_hud("the To row names the band and where it stands (%s %s)" % [to_block.get("name", ""),
+			to_block.get("line", "")],
+		String(to_block.get("name", "")) == PROTOTYPE_DEST_NAME
+		and String(to_block.get("line", "")) == PROTOTYPE_DEST_WHERE.replace("tiles", "hexes"))
 	h._hud.close_verb_form()
 	h._hud.update_connections(_connections())
 	h._hud.update_band_alerts([_shipper_band(), _neighbour_band()])
@@ -1681,8 +1654,8 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._assert_hud("every tie has its row, no cap (%d of %d)" % [_roster_rows(block).size(), tie_count],
 		_roster_rows(block).size() == tie_count)
 	h._assert_hud("the tab badge counts the ties (%s)" % _peoples_badge(panel),
-		_peoples_badge(panel) == str(tie_count))
-	var list: ScrollContainer = panel._narrow_scroll
+		_peoples_badge(panel) == BandPanelController.HOVER_TIES % str(tie_count))
+	var list: ScrollContainer = panel._page_scroll
 	h._assert_hud("the rows are blocks of the page's ONE vertical scroll, which holds no scroll of its own",
 		list != null and block != null and list.is_ancestor_of(block)
 			and block.find_children("*", "ScrollContainer", true, false).is_empty())
@@ -1690,15 +1663,14 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 	h._assert_hud("...and the list is long enough that it must scroll (%.0f of %.0f)" % [
 		rows_height, list.size.y if list != null else 0.0],
 		list != null and block != null and rows_height > list.size.y)
-	# The scrollbar has a gutter of its own: every row ends clear of the bar's left edge.
+	# No scroll bar: every row ends inside the page.
 	var vbar: VScrollBar = list.get_v_scroll_bar() if list != null else null
-	var bar_left: float = vbar.get_global_rect().position.x if vbar != null else 0.0
 	var widest_right := 0.0
 	for row_variant in rows:
 		widest_right = maxf(widest_right, (row_variant as Control).get_global_rect().end.x)
-	h._assert_hud("…and every row ends clear of the scrollbar (rows end %.0f, bar starts %.0f)" % [
-		widest_right, bar_left], vbar != null and vbar.visible and not rows.is_empty()
-		and widest_right <= bar_left + ROSTER_EDGE_TOLERANCE)
+	h._assert_hud("…and every row ends inside the page, which draws no scroll bar (rows end %.0f, page %.0f)" % [
+		widest_right, list.get_global_rect().end.x], vbar != null and not vbar.visible and not rows.is_empty()
+		and widest_right <= list.get_global_rect().end.x + ROSTER_EDGE_TOLERANCE)
 	h._assert_hud("one row per tie, live by strength then parked (%s, want %s)" % [order, want_order],
 		order == want_order)
 	h._assert_hud("every row is at most two lines", rows.all(func(r: Control) -> bool:
@@ -1788,9 +1760,9 @@ func _render_connections_roster(panel: BandCityPanel, home_band: Dictionary) -> 
 		and neighbour_row.contains(String(HudConnectionsVocab.STATE_WORDS[
 			HudConnectionsVocab.STATE_FADING])))
 	h._assert_hud("...by redrawing the page, whose ONE scroll is the same node",
-		refreshed_block != null and panel._narrow_scroll == list)
+		refreshed_block != null and panel._page_scroll == list)
 	h._assert_hud("…and the tab badge follows the new tie count (%s, want %d)" % [
-		_peoples_badge(panel), moved.size()], _peoples_badge(panel) == str(moved.size())
+		_peoples_badge(panel), moved.size()], _peoples_badge(panel) == BandPanelController.HOVER_TIES % str(moved.size())
 		and refreshed_rows.size() == moved.size())
 	h._hud.update_connections(_roster_ties())
 	await h._settle()
@@ -1868,7 +1840,7 @@ func _roster_ties() -> Array:
 
 ## The Peoples tab's badge text, as the panel holds it.
 func _peoples_badge(panel: BandCityPanel) -> String:
-	return String((panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}) as Dictionary).get("text", ""))
+	return String((panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}) as Dictionary).get("words", ""))
 
 func _roster_rows(block: Node, rows: Array = []) -> Array:
 	if block == null:

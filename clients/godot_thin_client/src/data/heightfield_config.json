@@ -1,11 +1,4 @@
 {
-  "minimap": {
-    "base_height": 220,
-    "embedded_height": 140,
-    "min_width": 180.0,
-    "max_width": 520.0,
-    "margin": 16.0
-  },
   "fog_of_war": {
     "mist_color": [
       0.45,

@@ -606,21 +606,6 @@ func _shipment_summary_lines(unit_data: Dictionary, context: DetailFormat.Contex
         lines.append("Position: (%d, %d)" % [int(pos_array[0]), int(pos_array[1])])
     return lines
 
-## **THE SHIPMENT'S HAY AND MATERIALS, ONE TERM EACH AND NEVER SUMMED** — ` · 6.0 hay · 4.0 hide ·
-## 1.2 bone`, `""` when the shipment is food alone. `expedition_cargo_fodder` is the party's hay
-## account and `expedition_cargo_materials` the wire's per-material total across the batches it holds
-## (its `MaterialPayoff` rows), so this reads both as they arrive; adding hide to bone — or hay to
-## either — would be the retired trade axis rebuilt under a new name.
-##
-## **THE HAY TERM LEADS**, matching the compose sheet's row order (food, hay, then the material
-## piles), so a shipment reads the same before it leaves as it does on the road. It is omitted
-## entirely below `FODDER_FLOW_MIN`: **empty means NO TERM, never `0.0 hay`**, the rule every
-## material row already keeps.
-##
-## **IT IS NOT `_party_pack_clause`.** That one reads `material_batches`, the party's OWN pack — what
-## a scout skinned on the road, and what a trade party's escort is carrying for itself — and a
-## shipment is the cargo store beside it. Rendering one for the other would let a hungry escort's
-## kit read as goods bound for another people.
 func _shipment_cargo_clause(unit_data: Dictionary) -> String:
     var terms: Array[String] = []
     var fodder := DetailFormat.shipment_cargo_fodder(unit_data)
@@ -1106,8 +1091,8 @@ func _belief_relay_hops(unit_data: Dictionary) -> int:
 ## contributions always compute so the row can be manually opened in the good state; the
 ## recovery-guidance line is appended ONLY when morale is concerning (don't tell a healthy band to
 ## "recover"). Returns [] when there is nothing to disclose (no contribution + not concerning).
-func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terrain_rating: String = "") -> Array[String]:
-    var lines: Array[String] = []
+## Why this turn's morale moved, as `[change, cause]`, worst first. A change too small to state is left out.
+func morale_causes(unit_data: Dictionary, terrain_label: String = "", terrain_rating: String = "") -> Array:
     var harsh := DetailFormat.rating_is_harsh(terrain_rating)
     var terrain_word := DetailFormat.MORALE_CAUSE_LABEL_TERRAIN if harsh else DetailFormat.MORALE_CAUSE_LABEL_TERRAIN_PLAIN
     var climate_word := DetailFormat.MORALE_CAUSE_LABEL_COLD if harsh else DetailFormat.MORALE_CAUSE_LABEL_COLD_PLAIN
@@ -1130,10 +1115,15 @@ func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terra
         [float(unit_data.get("morale_war", 0.0)), DetailFormat.MORALE_CAUSE_LABEL_WAR_CAPITAL],
     ]
     var epsilon := BandFoodStatus.morale_breakdown_epsilon()
+    var out: Array = contributions.filter(func(entry: Array) -> bool: return absf(float(entry[0])) >= epsilon)
+    out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+    return out
+
+func _morale_breakdown_lines(unit_data: Dictionary, terrain_label: String, terrain_rating: String = "") -> Array[String]:
+    var lines: Array[String] = []
+    var contributions := morale_causes(unit_data, terrain_label, terrain_rating)
     for entry in contributions:
         var value: float = entry[0]
-        if absf(value) < epsilon:
-            continue
         var glyph := DetailFormat.MORALE_CONTRIB_POSITIVE_GLYPH if value > 0.0 else DetailFormat.MORALE_CONTRIB_NEGATIVE_GLYPH
         var sign_str := "+" if value > 0.0 else "−"
         lines.append("%s%s %s%.1f%%  %s" % [

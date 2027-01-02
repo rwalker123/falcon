@@ -50,7 +50,6 @@ const FOREIGN_POSITION_DETAIL_KEY := "Position"
 # …and the coordinates that row must carry, spelled out rather than composed from the fixture's `pos`
 # through the producer's own format: an expectation re-derived through the code under test can only
 # agree with itself.
-const FOREIGN_POSITION_VALUE := "(71, 18)"
 
 ## What `_pen_keeper_band_fixture`'s ledger must come out at, written down rather than recomputed:
 ## income 5.88 (forage 0.48 + the pen's 5.40) − the people's 1.15, and NOTHING for the animals. The
@@ -548,16 +547,14 @@ func run(harness) -> void:
 	await h._save("band_pending")
 	h._hud._band_labor._pending_labor = {}
 
-	# State 1e — a scouting expedition selected in its awaiting-orders phase: the drawer shows the
-	# dedicated expedition readout (Mission / Phase "Awaiting orders" / Party / Provisions) and the
-	# Recall + Move panel with the amber awaiting callout, instead of the labor-allocation UI.
+	# State 1e — a scouting expedition selected in its awaiting-orders phase: the panel shows the
+	# party's columns and its Move + Recall verbs.
 	h._hud.show_unit_selection(BandFx.expedition_fixture())
 	await h._settle()
 	await h._save("expedition_panel")
 
-	# State 1f — the same expedition after Recall, now in its returning phase: the panel's button
-	# reads "Returning" (disabled) instead of a grayed-out "Recall", and the awaiting callout is
-	# gone. The drawer Phase row reads "Returning".
+	# State 1f — the same expedition after Recall, now in its returning phase: the panel's Recall is
+	# dim with its reason, and the awaiting callout is gone.
 	var returning_expedition := BandFx.expedition_fixture()
 	returning_expedition["expedition_phase"] = "returning"
 	h._hud.show_unit_selection(returning_expedition)
@@ -565,8 +562,10 @@ func run(harness) -> void:
 	await h._save("expedition_returning")
 	# The returning panel is still a PANEL, not an empty host: Move stays beside the disabled
 	# "Returning" button, so a phase branch that silently built nothing is caught here.
-	h._assert_hud("a returning party still gets its Move action",
-		Q.find_button_by_text(h._hud.allocation_panel, EXPEDITION_MOVE_BUTTON_TEXT) != null)
+	var verb_words: Array = (h._hud._landpanel as LandPanelController).facts().get("verbs", []).map(
+		func(verb: Dictionary) -> String: return String(verb.get("word", "")))
+	h._assert_hud("a returning party still gets its Move action %s" % [verb_words],
+		verb_words.has(EXPEDITION_MOVE_BUTTON_TEXT))
 
 	# State 1g — outfit party cap: a resident band with 16 idle workers but a server party cap of 8.
 	# The "Send scouting expedition" Party stepper maxes at min(idle 16, cap 8) = 8 — dialed to 8, the
@@ -1074,8 +1073,8 @@ func _heart_states() -> void:
 		Q.label_containing(host, "Drifting away") == HEART_DRIFTING_LINE)
 	h._assert_hud("…and no Bond meter in its place", not Q.has_label_containing(host, "Bond "))
 	var drifting := _find_label_with_text(host, HEART_DRIFTING_LINE)
-	h._assert_hud("…the drifting line is amber",
-		drifting != null and drifting.get_theme_color("font_color") == HudStyle.WARN)
+	h._assert_hud("…the drifting line is in the quiet ink",
+		drifting != null and drifting.get_theme_color("font_color") == LookStyle.QUIET)
 
 	var lone := _heart_band_fixture(false, 1.0, 0, 0.0)
 	host = await _show_heart_band(lone)
@@ -1263,8 +1262,9 @@ const BELIEFS_FLIPPED_TRADITIONAL := 0.27
 ## The row text, spelled as LITERALS — a needle composed through the format under test can only
 ## agree with itself.
 ## (The parsed text runs a table row's key and value cells together, so the key abuts the value.)
-const BELIEFS_TIED_ROW := "Beliefs ▸devout · traditional"
-const BELIEFS_FLIPPED_ROW := "Beliefs ▸secular · revisionist"
+# The name and the value are two table cells, which the plain read joins.
+const BELIEFS_TIED_ROW := "Beliefsdevout · traditional"
+const BELIEFS_FLIPPED_ROW := "Beliefssecular · revisionist"
 const BELIEFS_TIED_TOOLTIP := "Devout 0.4, traditional 0.3. Its sacred site draws it toward devout, traditional ways."
 const BELIEFS_FLIPPED_TOOLTIP := "Secular 0.2, revisionist 0.3. Its sacred site draws it toward secular, revisionist ways."
 const BELIEFS_UNTIED_TOOLTIP := "Devout 0.4, traditional 0.3. No sacred site draws it yet."
@@ -1925,7 +1925,7 @@ func _culture_pressure_states() -> void:
 	h._assert_hud("culture pressure: no pressure sentence is printed under the Beliefs row",
 		not plain.contains("Pulled by") and not plain.contains("Wants to join") and not plain.contains("forced to join"))
 	h._assert_hud("...the Beliefs row wears the worst tone's (danger) mark with its count",
-		String(h._hud.occupant_detail.text).contains("[color=#%s]%d[/color]" % [HudStyle.DANGER_HEX, PRESSURE_ROWS.size()]))
+		String(h._hud.occupant_detail.text).contains("[color=#%s]%d[/color]" % [DetailCardLook.recolor_hex(HudStyle.DANGER_HEX), PRESSURE_ROWS.size()]))
 	_click_disclosure(PRESSURE_BELIEFS_KEY % PRESSURE_BAND_ENTITY)
 	await h._settle()
 	await h._save("band_culture_pressure")
@@ -1984,9 +1984,9 @@ func _break_away_states() -> void:
 	h._assert_hud("a band flagged at risk reads `Beliefs … %s`" % BREAK_AWAY_CLAUSE_ROW,
 		risky_vitals.contains(HudDisclosureVocab.DETAIL_ROW_BELIEFS)
 		and risky_vitals.contains(BREAK_AWAY_CLAUSE_ROW))
-	h._assert_hud("…the clause is in the WARNING ink",
+	h._assert_hud("…the clause is in the quiet ink",
 		String(h._hud.occupant_detail.text).contains("[color=#%s]%s[/color]" % [
-			HudStyle.WARN_HEX, HudDisclosureVocab.BELIEFS_BREAK_AWAY_CLAUSE]))
+			DetailCardLook.recolor_hex(HudStyle.WARN_HEX), HudDisclosureVocab.BELIEFS_BREAK_AWAY_CLAUSE]))
 	var hover_meta := HudDisclosureVocab.ROW_HOVER_META_PREFIX + HudDisclosureVocab.DETAIL_ROW_BELIEFS
 	h._hud.occupant_detail.meta_hover_started.emit(hover_meta)
 	h._assert_hud("…and the Beliefs hover gains the break-away sentence",
@@ -2486,11 +2486,7 @@ func _hay_ledger_states() -> void:
 	var hay_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(hay_panel)
 	await h.get_tree().process_frame
-	hay_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, hay_panel)))
 	# Docked RIGHT, where the Fodder row is standalone.
-	hay_panel.set_dock(SIDE_RIGHT)
 	hay_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(hay_panel)
 	# The band goes in through the REAL selection path, so the dock renders it exactly as a click
@@ -2519,10 +2515,6 @@ func _hay_ledger_states() -> void:
 	var leader_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(leader_panel)
 	await h.get_tree().process_frame
-	leader_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, leader_panel)))
-	leader_panel.set_dock(SIDE_RIGHT)
 	leader_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.set_band_city_panel(leader_panel)
 	# Per case: frame name, band fields, the header line's tail, the bar's label ("" = bar hidden), and
@@ -2592,8 +2584,8 @@ func _hay_ledger_states() -> void:
 			portrait != null and portrait.is_empty_slot() == (want_leader == "")
 			and portrait.is_council() == (String(leader_case[0]) == "leader_council")
 			and portrait.size.x >= LeaderPortrait.PORTRAIT_SIZE - 0.5)
-		h._assert_hud("%s: the sub line carries no leader clause (%s)" % [leader_case[0], leader_panel._position_label.text],
-			not leader_panel._position_label.text.to_lower().contains("led by"))
+		h._assert_hud("%s: the sub line carries no leader clause (%s)" % [leader_case[0], leader_panel._header._detail],
+			not leader_panel._header._detail.to_lower().contains("led by"))
 		var want_label := String(leader_case[3])
 		var filled := 0
 		for pts in (leader_case[4] as Array).slice(0, maxi((leader_case[4] as Array).size() - 1, 0)):
@@ -2608,9 +2600,9 @@ func _hay_ledger_states() -> void:
 		h._assert_hud("%s: the Work tab's sections hold no chief or leader row" % leader_case[0],
 			work_zone == null or (not _scroll_text_has(work_zone, "Leader:") and not _scroll_text_has(work_zone, "Chief:")))
 		# A wide line in the zone must not widen the docked card past the strip the dock reserves.
-		var card_min := leader_panel._panel.get_combined_minimum_size().x
-		var reserved := leader_panel.current_reservation_size()
-		h._assert_hud("%s: the card's minimum width (%.0fpx) fits the docked strip (%.0fpx)"
+		var card_min: float = leader_panel._frame.get_combined_minimum_size().x
+		var reserved: float = leader_panel.card_rect().size.x
+		h._assert_hud("%s: the list's minimum width (%.0fpx) fits the list (%.0fpx)"
 			% [leader_case[0], card_min, reserved], card_min <= reserved)
 	# State reach_* -- **A LEADER'S REACH** (#870): the line under the leader phrase (dim within reach,
 	# amber over it, one tooltip), and the tribe leader's reach on the formed-tribe line and its hover.
@@ -2728,9 +2720,9 @@ func _hay_ledger_states() -> void:
 		var tribe_text := tribe_line.get_parsed_text() if tribe_line != null else ""
 		h._assert_hud("%s: ONE line (%s)" % [tribe_case[0], tribe_text],
 			tribe_line != null and tribe_line.get_line_count() == 1
-			and tribe_line.get_content_width() <= leader_panel.current_reservation_size())
+			and tribe_line.get_content_width() <= leader_panel.card_rect().size.x)
 		h._assert_hud("%s: the card's minimum width fits the docked strip" % tribe_case[0],
-			leader_panel._panel.get_combined_minimum_size().x <= leader_panel.current_reservation_size())
+			leader_panel._frame.get_combined_minimum_size().x <= leader_panel.card_rect().size.x)
 		if String(tribe_case[0]).begins_with("tribe_formed"):
 			h._assert_hud("%s: the formed-tribe line and its hover (%s)" % [tribe_case[0], tribe_line.tooltip_text.replace("\n", " | ")],
 				tribe_text == "Tribe: Sandreach tribe · 3 bands"
@@ -2859,7 +2851,7 @@ Out of touch with: Farwatch, Farmere", []],
 				or (reason_line.tooltip_text == String(reason_case[4])
 					and reason_line.tooltip_text.split("\n").size() == 2
 					and not reason_line.tooltip_text.contains("(")))
-			and reason_line.get_content_width() <= leader_panel.current_reservation_size())
+			and reason_line.get_content_width() <= leader_panel.card_rect().size.x)
 	h._hud.update_connections([])
 	# Each suffix, off the pure statics.
 	var suffix_entry := tribe_base.duplicate(true)
@@ -3017,11 +3009,7 @@ func _fodder_dormant_states() -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	# Docked RIGHT, where the Fodder row is standalone.
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	# **THE SELECTION COMES FIRST, AND THE PANEL IS INJECTED AFTER IT — the order IS the trick.** A
 	# selected player band is the DOCK's subject when a dock exists, and the Occupants drawer then
@@ -3196,10 +3184,6 @@ func _expedition_kit_states() -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_RIGHT)
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
 	h._hud.update_band_alerts([launch_band])
 	h._hud.show_unit_selection(launch_band)
@@ -3226,7 +3210,7 @@ func _expedition_kit_states() -> void:
 	await h._save("expedition_kit_ranging")
 	var sheet: Control = _scout_sheet()
 	h._assert_hud("the scout sheet mounts in the band's own drawer",
-		sheet != null and String(sheet.get_meta(HudWidgets.VERB_FORM_META, ""))
+		sheet != null and Readout.verb_form_mission(h)
 			== HudComposeVocab.COMPOSE_MISSION_SCOUT)
 	h._assert_hud("the scout launch sheet mounts a kit picker at all",
 		Q.find_meta_node(sheet, KitRoster.KIT_PICKER_META) != null)
@@ -3372,8 +3356,8 @@ func _render_foreign_beside_own_state() -> void:
 	# to have counted a larder it cannot see.
 	var drawer: String = h._hud.occupant_detail.text
 	var position_row := Readout.detail_excerpt(drawer, FOREIGN_POSITION_DETAIL_KEY)
-	h._assert_hud("the rival's drawer states its Position — \"%s\"" % position_row,
-		position_row.contains(FOREIGN_POSITION_VALUE))
+	h._assert_hud("the rival's drawer states no Position, the card's heading carrying the hex — \"%s\"" % position_row,
+		not drawer.contains(HudSelectionVocab.POSITION_ROW))
 	h._assert_hud("…and no Food row, the wire carrying no larder for it",
 		Readout.detail_excerpt(drawer, HudDisclosureVocab.DETAIL_ROW_FOOD)
 			== Readout.DETAIL_EXCERPT_ABSENT)
@@ -3381,17 +3365,10 @@ func _render_foreign_beside_own_state() -> void:
 		Readout.detail_excerpt(drawer, HudDisclosureVocab.DETAIL_ROW_MORALE)
 			== Readout.DETAIL_EXCERPT_ABSENT)
 
-	# …and nothing of OURS is offered on it. The verb row is the drawer's band orders, and the allocation
-	# host is what carries it — a card that merely rendered no ROWS would satisfy every claim above
-	# while still handing the player a button that names somebody else's people.
-	#
-	# ⛔ **THE CLAIM IS THE HOST'S VISIBILITY, NOT THE BUTTON'S ABSENCE FROM THE TREE.**
-	# `_render_occupant_drawer` hides the host for a foreign band rather than emptying it, so the
-	# PREVIOUS state's verb row is still parented under it and a tree walk finds
-	# one on every frame in the chapter. Asking the node whether it is drawn is the honest question,
-	# and the paired positive below is what stops it passing on a host that never shows at all.
+	# …and nothing of OURS is offered on it: a card that merely rendered no ROWS would satisfy every claim
+	# above while still handing the player a button that names somebody else's people.
 	h._assert_hud("no band orders are offered on a band that is not ours",
-		not h._hud.allocation_panel.visible)
+		Readout.verb_ids(h).is_empty() and not h._hud.allocation_panel.visible)
 
 	# The PAIRED POSITIVE, on the very same roster: selecting OUR band on that hex brings the whole
 	# vitals block AND its orders back. Without it every absence above passes on a drawer that has
@@ -3404,9 +3381,8 @@ func _render_foreign_beside_own_state() -> void:
 			!= Readout.DETAIL_EXCERPT_ABSENT
 		and Readout.detail_excerpt(own_drawer, HudDisclosureVocab.DETAIL_ROW_MORALE)
 			!= Readout.DETAIL_EXCERPT_ABSENT)
-	h._assert_hud("…and its own verb row is offered, so the host really does show for OUR bands",
-		h._hud.allocation_panel.visible
-		and Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_BUTTON_META) != null)
+	h._assert_hud("…and its own verbs are offered (%s)" % str(Readout.verb_ids(h)),
+		Readout.verb_ids(h).size() == HudComposeVocab.BAND_VERBS.size())
 
 	h._hud.clear_selection()
 	await h._settle()
@@ -3437,6 +3413,12 @@ func _expedition_sight_clause(tiles: float) -> String:
 ## expectation re-derived through the builder under test asserts nothing about what was rendered.
 ## (`compose_rungs.gd` carries the same reader for the hunt sheets; a chapter owns the query it uses.)
 func _picker_entries(surface: Node) -> Array:
+	if surface is BandFormView:
+		# The spinner withholds none: it steps every kit the block counts.
+		var offered: Array = []
+		for _index in int(Readout.form_block(h, "kit").get("count", 0)):
+			offered.append({"disabled": false})
+		return offered
 	var picker := Q.find_meta_node(surface, KitRoster.KIT_PICKER_META) as OptionButton
 	var rows: Array = []
 	if picker == null:
@@ -3452,6 +3434,9 @@ func _picker_entries(surface: Node) -> Array:
 ## mounted. **It is a `RichTextLabel` on this job** (the gear clause is quiet and only the shortfall
 ## run is tinted), so `get_parsed_text` is what strips the bbcode; `""` when no hint rendered at all.
 func _kit_hint_text(surface: Node) -> String:
+	# On the form the gear line is the kit's hover.
+	if surface is BandFormView:
+		return String(Readout.form_block(h, "kit").get("tooltip", ""))
 	var node := Q.find_meta_node(surface, KitRoster.KIT_HINT_META)
 	if node is RichTextLabel:
 		return (node as RichTextLabel).get_parsed_text()
@@ -3476,7 +3461,7 @@ func _open_scout_sheet(band: Dictionary) -> void:
 
 ## The Scout sheet as mounted in the band's drawer, or `null`.
 func _scout_sheet() -> Control:
-	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	return Readout.verb_form(h)
 
 func _expedition_command_line() -> String:
 	var confirm := Q.find_meta_node(_scout_sheet(),

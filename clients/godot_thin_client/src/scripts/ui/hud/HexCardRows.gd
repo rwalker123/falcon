@@ -135,6 +135,8 @@ static func _tags(info: Dictionary, work_rows: Array) -> Array:
 		tags.append(_tag(food, face.get("sprite"), String(face.get("glyph", "")), HudStyle.INK_DIM))
 	if info.has("temperature"):
 		tags.append(_tag(V.TAG_TEMPERATURE_FORMAT % int(round(float(info["temperature"]))), null, "", HudStyle.INK_DIM))
+	if info.has("relative_height"):
+		tags.append(_tag(V.TAG_HEIGHT_FORMAT % int(info["relative_height"]), null, "", HudStyle.INK_DIM))
 	if info.has("river_edges") and int(info["river_edges"]) != 0:
 		tags.append(_tag(V.TAG_RIVER, null, "", HudStyle.SIGNAL))
 	if String(info.get("visibility_state", "")) == "discovered":
@@ -370,7 +372,7 @@ static func _apply_work(row: Dictionary, works: Array, info: Dictionary) -> void
 			state = String(work[WorkOverlayModel.ROW_MARK_TEXT])
 			state_color = WorkTrailsLayer.mark_color(int(work.get(WorkOverlayModel.ROW_MARK, WorkOverlayModel.MARK_NONE)))
 		if building:
-			var percent := int(round(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)) * 100.0))
+			var percent := HudFormat.progress_percent(float(work.get(WorkOverlayModel.ROW_BUILD_PROGRESS, 0.0)))
 			var build_name := String(work.get(WorkOverlayModel.ROW_BUILD_NAME, ""))
 			# An unclaimed build row is already named for its build; a source row names it in the line.
 			if bool(work.get(WorkOverlayModel.ROW_REPAIR, false)):

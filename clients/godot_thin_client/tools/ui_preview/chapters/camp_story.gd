@@ -3,7 +3,7 @@ extends RefCounted
 ## The camp-under-attack story (`docs/plan_battles.md`): event rows in plain words, and the narrative fork that
 ## WAITS while a battle surface is up (held behind a chip; End Turn asks it first, then ends the turn).
 
-const EXPECTED_CHECKPOINTS := 260
+const EXPECTED_CHECKPOINTS := 261
 ## A second Squad of the camp, already out on a march, for the sally-sends-only-home claim.
 const MARCHING_SQUAD_ID := 9
 
@@ -12,6 +12,8 @@ const BROKE_DETAIL := "battle=7 group=army index=0"
 const ENDED_DETAIL := "band=3 battle=7 outcome=CampTaken rounds=2"
 const FORK_BEAT := "sedentarization.soft_drift"
 
+const NeedV = preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const DocksLegend := preload("res://tools/ui_preview/chapters/docks_legend.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
@@ -21,25 +23,32 @@ var h
 var _advances := 0
 var _answers := 0
 
+## The list this chapter stood up, where the walk left none.
+var _own_panel: BandCityPanel = null
+
 func run(harness) -> void:
 	h = harness
 	_assert_event_phrases()
 	await _fork_waits()
 	await _story()
+	if _own_panel != null:
+		h._hud.set_band_city_panel(null)
+		_own_panel.queue_free()
+		await h._settle()
 
 func _assert_event_phrases() -> void:
-	var round_text := EventDockPanel.detail_phrase(ROUND_DETAIL, HudEventVocab.KIND_BATTLE_ROUND)
+	var round_text := EventWords.detail_phrase(ROUND_DETAIL, HudEventVocab.KIND_BATTLE_ROUND)
 	h._assert_hud("a battle round reads in words (%s)" % round_text,
 		round_text == "6 of yours dead, 1 wounded · 4 of theirs dead, 1 wounded")
 	h._assert_hud("a battle round shows no engine fields",
 		not (round_text.contains("0.597") or round_text.contains("hidden") or round_text.contains("Index")
 		or round_text.contains("killed")))
-	var one_sided := EventDockPanel.detail_phrase("killed=0 wounded=0 theirs_killed=2 theirs_wounded=0",
+	var one_sided := EventWords.detail_phrase("killed=0 wounded=0 theirs_killed=2 theirs_wounded=0",
 		HudEventVocab.KIND_BATTLE_ROUND)
 	h._assert_hud("a side that lost nobody says nothing (%s)" % one_sided, one_sided == "2 of theirs dead")
-	var broke_text := EventDockPanel.detail_phrase(BROKE_DETAIL, HudEventVocab.KIND_BATTLE_GROUP_BROKE)
+	var broke_text := EventWords.detail_phrase(BROKE_DETAIL, HudEventVocab.KIND_BATTLE_GROUP_BROKE)
 	h._assert_hud("a group-broke row shows no index", not broke_text.contains("index") and not broke_text.contains("0"))
-	var ended_text := EventDockPanel.detail_phrase(ENDED_DETAIL, HudEventVocab.KIND_BATTLE_ENDED)
+	var ended_text := EventWords.detail_phrase(ENDED_DETAIL, HudEventVocab.KIND_BATTLE_ENDED)
 	h._assert_hud("a battle end shows no CampTaken (%s)" % ended_text, not ended_text.contains("CampTaken"))
 
 func _fork_waits() -> void:
@@ -52,12 +61,12 @@ func _fork_waits() -> void:
 	h._hud.update_pending_forks(DocksLegend.new()._pending_forks_fixture())
 	await h._settle()
 	h._assert_hud("an unanswered fork takes an empty stage", stage.is_showing(HudStageVocab.ID_FORK) and orb._fork_panel.visible)
-	h._assert_hud("an unanswered fork blocks the orb", orb._turn_orb.has_blocking_entry())
+	h._assert_hud("an unanswered fork blocks the orb", Probe.blocks(h._hud))
 	orb._on_fork_answer_selected({"beat_id": FORK_BEAT, "choice_id": "yes_trail"})
 	await h._settle()
 	h._assert_hud("answering sends the answer and leaves the stage, it does not end the turn",
 		_answers == 1 and _advances == 0 and not stage.is_open(HudStageVocab.ID_FORK))
-	h._assert_hud("the answered fork no longer blocks", not orb._turn_orb.has_blocking_entry())
+	h._assert_hud("the answered fork no longer blocks", not Probe.blocks(h._hud))
 	h._hud.update_pending_forks([])
 	await h._settle()
 
@@ -198,14 +207,8 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 	h._assert_hud("gates: the card is up", card != null)
 	h._assert_hud("gates: the end-turn caption names the camp (%s)" % story.end_turn_caption(),
 		story.end_turn_caption().begins_with("End turn · battle at"))
-	h._assert_hud("gates: the orb's battle caption chip is shown",
-		h._hud.turn_orb_controller().battle_caption() != null and h._hud.turn_orb_controller().battle_caption().visible)
-	var chip: Control = h._hud.turn_orb_controller().battle_caption()
-	var orb_rect: Rect2 = h._hud.turn_orb.orb_rect()
-	var chip_rect: Rect2 = chip.get_global_rect() if chip != null else Rect2()
-	h._assert_hud("gates: the caption chip sits left of the orb, touching its gap (%s vs %s)" % [chip_rect, orb_rect],
-		chip != null and absf(orb_rect.position.x - chip_rect.end.x - HudCampStoryVocab.CHIP_ORB_GAP) < 1.0
-		and absf(chip_rect.get_center().y - orb_rect.get_center().y) < 1.0)
+	h._assert_hud("gates: while the question is unanswered the orb reads `Answer` (%s)" % h._hud.turn_orb.word(),
+		h._hud.turn_orb.word() == "Answer")
 	h._assert_hud("gates: a story card is up", story.is_busy())
 	var headline := card.find_child("Headline", true, false) as Label
 	h._assert_hud("gates: headline says they attack next turn",
@@ -220,14 +223,14 @@ func _gates(story: CampStoryController, camp: Dictionary, band_id: int) -> void:
 		and (card.find_child("NotNow", true, false) as Button).tooltip_text == HudCampStoryVocab.NOT_NOW_TOOLTIP)
 	h._assert_hud("gates: nothing is picked on a fresh card, so Confirm is off", confirm != null and confirm.disabled
 		and String(card._model.get(CampThreatCard.M_CHOICE, "x")) == "")
-	h._assert_hud("gates: an unanswered gates question holds End Turn", orb._turn_orb.has_blocking_entry())
+	h._assert_hud("gates: an unanswered gates question holds End Turn", Probe.blocks(h._hud))
 	await h._save("camp_gates")
 	# The ✕ parks the question; it does not answer it, so End Turn is still held, and the camp's tile brings it back.
 	(card.find_child("NotNow", true, false) as Button).pressed.emit()
 	await h._settle()
 	h._assert_hud("gates: the ✕ parks the card on the orb", stage.is_waiting(HudStageVocab.ID_CAMP_GATES)
 		and not stage.is_open(HudStageVocab.ID_CAMP_GATES))
-	h._assert_hud("gates: a parked question still holds End Turn", orb._turn_orb.has_blocking_entry())
+	h._assert_hud("gates: a parked question still holds End Turn", Probe.blocks(h._hud))
 	h._assert_hud("gates: clicking the army's tile brings the card back", story.open_gates_at(StoryFx.CAMP_X, StoryFx.CAMP_Y)
 		and stage.is_showing(HudStageVocab.ID_CAMP_GATES))
 	_assert_see_army_link(card, "gates")
@@ -324,7 +327,7 @@ func _assert_one_count(label: String, panel: BattlePanel, battle: Dictionary) ->
 	var cost := panel.find_child("VerdictCost", true, false) as Label
 	h._assert_hud("%s: the verdict overlay's cost line reads it too (%s)" % [label, cost.text if cost else "none"],
 		cost != null and cost.text == want_cost)
-	var phrase := EventDockPanel.detail_phrase(_feed_detail(tally), HudEventVocab.KIND_BATTLE_ROUND)
+	var phrase := EventWords.detail_phrase(_feed_detail(tally), HudEventVocab.KIND_BATTLE_ROUND)
 	var feed_yours := HudEventVocab.battle_side_phrase(HudEventVocab.BATTLE_YOURS_DEAD_FORMAT,
 		HudEventVocab.BATTLE_YOURS_WOUNDED_FORMAT, int(tally[HudCampStoryVocab.LOSS_YOURS_DEAD]),
 		int(tally[HudCampStoryVocab.LOSS_YOURS_WOUNDED]))
@@ -535,7 +538,7 @@ func _two_camps_at_the_gates(story: CampStoryController, camp: Dictionary, band_
 	var rows: Array = orb._gates_blocking_attention()
 	h._assert_hud("two camps: one blocking row per camp, each carrying its camp (%d)" % rows.size(),
 		rows.size() == 2 and int(rows[1][HudAttentionVocab.ATTENTION_PANEL_SUBJECT]) == int(second["band_id"])
-		and int(rows[0][HudAttentionVocab.ATTENTION_PANEL_SUBJECT]) == band_id and orb._turn_orb.has_blocking_entry())
+		and int(rows[0][HudAttentionVocab.ATTENTION_PANEL_SUBJECT]) == band_id and Probe.blocks(h._hud))
 	var kind := HudAttentionVocab.waiting_kind(HudStageVocab.ID_CAMP_GATES)
 	orb._on_turn_orb_panel_requested(kind, int(second["band_id"]))
 	await h._settle()
@@ -579,7 +582,7 @@ func _parked_reopened_leaves_no_waiting_row(story: CampStoryController, camp: Di
 	await h._settle()
 	h._assert_hud("parked reopened gates (the strip's Not now): no waiting question, the answered row stays",
 		not stage.is_waiting(HudStageVocab.ID_CAMP_GATES) and orb._camp_answered.size() >= 1
-		and not orb._turn_orb.has_blocking_entry())
+		and not Probe.blocks(h._hud))
 	h._hud.update_sighted_armies([])
 	story.reset_world_state()
 	await h._settle()
@@ -789,20 +792,20 @@ func _hold_and_help(story: CampStoryController, band_id: int, requests: Array, w
 	await _press(card, "CallForHelp")
 	h._assert_hud("hold: Call for help confirms Hold",
 		String(story._answer_for(HudStageVocab.ID_CAMP_GATES, band_id).get("choice", "")) == HudCampStoryVocab.CHOICE_HOLD
-		and not stage.is_open(HudStageVocab.ID_CAMP_GATES) and not orb._turn_orb.has_blocking_entry())
+		and not stage.is_open(HudStageVocab.ID_CAMP_GATES) and not Probe.blocks(h._hud))
 	h._assert_hud("hold: and opens the order of battle in help mode, showing",
 		requests.size() == 1 and stage.is_showing(HudStageVocab.ID_ARMY) and not oob.help().is_empty())
 	oob.close()
 	await h._settle()
-	orb._turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
-	var link := orb._turn_orb._popover.find_child("AnsweredLink", true, false) as Button
+	var link := Probe.view(h._hud).find_child("AnsweredLink", true, false) as Button
 	h._assert_hud("hold: the answered row carries the same link (%s)" % (link.text if link != null else "none"),
 		link != null and link.text == HudCampStoryVocab.HELP_LINK)
 	await h._save("camp_orb_hold_help")
 	h._hud.update_army(walking)
 	await h._settle()
-	link = orb._turn_orb._popover.find_child("AnsweredLink", true, false) as Button
+	link = Probe.view(h._hud).find_child("AnsweredLink", true, false) as Button
 	h._assert_hud("hold: with a unit walking there the row's link is ticked",
 		link != null and link.text == HudCampStoryVocab.HELP_LINK_DONE)
 	requests.clear()
@@ -1325,6 +1328,7 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	await h._save("camp_troop_status")
 	h._hud.order_of_battle().close()
 	h._assert_hud("occupied: the map flags the camp", story.map_story()["occupied"].size() == 1)
+	_show_band_page()
 	h._hud._bandpanel.render_band(camp)
 	await h._settle()
 	var banner = h._hud._bandpanel.find_child("OccupiedBanner", true, false) if h._hud._bandpanel.has_method("find_child") \
@@ -1333,6 +1337,47 @@ func _aftermath(story: CampStoryController, camp: Dictionary, band_id: int) -> v
 	await h._save("camp_occupied_band")
 	await _wounds(story, camp)
 	await _recon_sighted(story, band_id)
+
+## Only the page turned to is in the tree, so the band page is the one asked for.
+	await _camp_won_need(camp, band_id, turn)
+
+
+## Row 13: a war party of ours holding a camp it took waits among the needs, and its link opens the battle.
+func _camp_won_need(camp: Dictionary, band_id: int, turn: int) -> void:
+	var held := StoryFx.occupations(band_id, String(camp["name"]), turn + 2)
+	held[0]["faction"] = HudConst.PLAYER_FACTION_ID
+	h._hud.battles().reset_world_state()
+	h._hud.update_battles([StoryFx.battle(band_id, HudBattleVocab.OUTCOME_CAMP_TAKEN, 3)])
+	h._hud.battles().close_battle_panel()
+	h._hud.update_occupations(held)
+	h._hud.update_band_alerts(h._hud._band_labor.player_bands())
+	await h._settle()
+	var title := HudAttentionVocab.ATTENTION_VICTORY_LABEL_FORMAT % String(camp["name"])
+	var won: Array = Probe.entries(h._hud).filter(func(entry: Dictionary) -> bool: return entry["label"] == title)
+	h._assert_hud("a camp won waits among the needs, `When you like`, with a link (%d)" % won.size(),
+		won.size() == 1 and won[0]["need"].group == NeedV.Group.WHEN_YOU_LIKE and won[0]["jump"] != "")
+	h._hud.battles().close_battle_panel()
+	await h._settle()
+	if not won.is_empty():
+		(won[0]["button"] as Button).pressed.emit()
+	await h._settle()
+	h._assert_hud("…and its link opens that camp's battle panel", h._hud.battles().battle_panel() != null)
+	h._hud.battles().close_battle_panel()
+	h._hud.update_occupations([])
+	h._hud.update_battles([])
+	h._hud.battles().reset_world_state()
+	h._hud.update_band_alerts(h._hud._band_labor.player_bands())
+	await h._settle()
+
+
+func _show_band_page() -> void:
+	var panel: BandCityPanel = h._hud._bandpanel._panel
+	if panel == null:
+		panel = h.BAND_CITY_PANEL_SCENE.instantiate()
+		h.add_child(panel)
+		h._hud.set_band_city_panel(panel)
+		_own_panel = panel
+	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 
 func get_banner() -> Node:
 	return h._hud.get_tree().root.find_child("OccupiedBanner", true, false)
@@ -1344,6 +1389,7 @@ func _wounds(story: CampStoryController, camp: Dictionary) -> void:
 	hurt["wounded"] = StoryFx.WOUNDED
 	hurt["unfit_to_fight"] = StoryFx.UNFIT
 	hurt["unable_to_work"] = StoryFx.UNABLE
+	_show_band_page()
 	h._hud._bandpanel.render_band(hurt)
 	await h._settle()
 	var row := h._hud.get_tree().root.find_child(HudWorkVocab.WOUNDS_ROW_NODE, true, false) as Label

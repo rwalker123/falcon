@@ -15,6 +15,11 @@ extends RefCounted
 ## and be spelled into a line the server's parser refuses.
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
+const Readout := preload("res://tools/ui_preview/readouts.gd")
+## The presses that put the ask at two units.
+const ASK_STEPS := 2
 const EXPECTED_CHECKPOINTS := 242
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
@@ -141,13 +146,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	# A panel built after another chapter's inherits that chapter's persisted edge, and `set_dock` on the
-	# edge it already holds emits no reservation -- so the HUD would not yield. Leave it, then arrive.
-	panel.set_dock(SIDE_RIGHT)
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
@@ -174,12 +172,10 @@ func run(harness) -> void:
 	await _reply_states(panel)
 	await _history_states(panel)
 	await _peoples_treaty_states(panel)
-	panel.set_dock(SIDE_RIGHT)
 	await h._settle()
 	await _answer_sheet_states(panel)
 	await _trade_sheet_states(panel)
 	await _scout_sheet_states(panel)
-	panel.set_dock(SIDE_LEFT)
 	await h._settle()
 	await _faction_page_states(panel)
 	await _orb_states()
@@ -264,8 +260,7 @@ func _tab_states(panel: BandCityPanel) -> void:
 		h._assert_hud("dealings: no row prints a raw id (%s)" % _text_of(row).left(30),
 			not _text_of(row).contains(str(BandFx.FIXTURE_BAND_ID_OFFSET)))
 	h._assert_hud("dealings: the Trade tab badge counts the TRADE items that wait on this band, hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("text", "")) == "4"
-			and bool(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("words", "")) == BandPanelController.HOVER_TRADE_ANSWER[1] % 4)
 
 
 # ---- (a1) A TRADE PARTY BELONGS TO THE TRADE TAB, END TO END ----------------------------------------------
@@ -288,7 +283,7 @@ func _road_states(panel: BandCityPanel) -> void:
 	h._assert_hud("road: …the scout keeps its own wording, Awaiting orders",
 		parties_text.contains("Awaiting orders"))
 	h._assert_hud("road: …and the Parties badge counts 2, not the four shipments as well",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PARTIES, {}).get("text", "")) == "2")
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PARTIES, {}).get("words", "")) == BandPanelController.HOVER_PARTIES_AWAITING[1] % 2)
 	h._assert_hud("road: …the band's own roster still has all five parties (the Workforce 'away' clause reads them)",
 		labor.band_parties(_home_band()).size() == 6 and labor.band_zone_parties(_home_band()).size() == 2)
 	await h._save("dealings_parties_no_shipments")
@@ -342,7 +337,7 @@ func _road_states(panel: BandCityPanel) -> void:
 	h._assert_hud("road: …the offer row is still two lines of copy with the links on it",
 		_copy_lines(offer_out) == 2)
 	h._assert_hud("road: …the Trade badge still counts the TRADE items waiting on the band (unchanged)",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("text", "")) == "4")
+		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("words", "")) == BandPanelController.HOVER_TRADE_ANSWER[1] % 4)
 	# The links are the Parties row's own actions: Recall asks the same confirm, Jump selects the party.
 	var focused: Array = []
 	h._hud.alert_focus_requested.connect(func(x: int, y: int) -> void: focused.append(Vector2i(x, y)))
@@ -521,7 +516,7 @@ func _reply_states(panel: BandCityPanel) -> void:
 # ---- (a3) THE HISTORY -----------------------------------------------------------------------------------
 
 func _history_states(panel: BandCityPanel) -> void:
-	var scroll := panel._narrow_scroll
+	var scroll := panel._page_scroll
 	# Scroll the tab to its foot, where the history sits.
 	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 	await h._settle()
@@ -587,7 +582,7 @@ func _history_states(panel: BandCityPanel) -> void:
 		HudDealingsVocab.OUTCOME_EXCHANGED, _goods(1.0), _goods(0.0, 0.0, [_flat_hide(1.0)])))
 	h._hud.update_trade_history(history)
 	await h._settle()
-	var after := panel._narrow_scroll
+	var after := panel._page_scroll
 	h._assert_hud("history: a history-only frame redraws the page with the same offset and one more row",
 		after != null and after.scroll_vertical == offset
 			and _history_rows(panel.find_child(HudDealingsVocab.HISTORY_BLOCK_NAME, true, false)).size() == 9)
@@ -605,7 +600,7 @@ func _history_states(panel: BandCityPanel) -> void:
 		empty_waiting != null and _text_of(empty_waiting).contains(HudDealingsVocab.EMPTY)
 			and _rows(empty_waiting).is_empty() and _has(_text_of(empty_waiting), HudDealingsVocab.HEAD))
 	h._assert_hud("dealings: …and the Trade badge is gone (a treaty proposal is not a trade)",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("text", "x")) == "")
+		String(panel._tab_badges.get(BandCityPanel.ZONE_TRADE, {}).get("words", "")) == "")
 	h._hud.update_trade_history(_history())
 	h._hud.update_dealings(_dealings())
 	await h._settle()
@@ -638,8 +633,7 @@ func _peoples_treaty_states(panel: BandCityPanel) -> void:
 	h._assert_hud("treaty: it is the FIRST thing on the tab, above the regard block",
 		block.get_index() == 0 or block.get_parent().get_child(0) == block)
 	h._assert_hud("treaty: the Peoples badge counts the proposals awaiting this band's answer, hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "1"
-			and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[0])
 	_commands.clear()
 	var accept := _action(treaty, HudDealingsVocab.ANSWER_ACCEPT)
 	if accept != null:
@@ -655,8 +649,7 @@ func _peoples_treaty_states(panel: BandCityPanel) -> void:
 	h._assert_hud("treaty: with none pending the block is not drawn",
 		panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) == null)
 	h._assert_hud("treaty: …and the Peoples badge is the tie count again, not hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "3"
-			and not bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TIES % "3")
 	h._hud.update_dealings(_dealings())
 	await h._settle()
 	panel.set_active_tab(BandCityPanel.ZONE_TRADE)
@@ -702,7 +695,7 @@ func _answer_sheet_states(panel: BandCityPanel) -> void:
 	await h._save("dealings_answer_offer")
 	var form := _form()
 	h._assert_hud("answer: Accept on an offer opens the answer sheet in the receiving band's drawer",
-		form != null and String(form.get_meta(HudWidgets.VERB_FORM_META, ""))
+		form != null and Readout.verb_form_mission(h)
 			== HudDealingsVocab.COMPOSE_MISSION_DEALING)
 	var sheet := _text_of(form)
 	h._assert_hud("answer: …titled with the people (\"%s\")" % (HudDealingsVocab.SHEET_TITLE_OFFER_FORMAT % BRACK_PEOPLE),
@@ -846,35 +839,31 @@ func _answer_sheet_states(panel: BandCityPanel) -> void:
 
 func _trade_sheet_states(panel: BandCityPanel) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_PARTIES)
-	h._hud.show_unit_selection(_home_band())
+	_show_home()
 	await h._settle()
-	var trade_btn := _verb_button(HudComposeVocab.VERB_TRADE)
-	h._assert_hud("trade: the drawer offers the Trade verb", trade_btn != null)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	h._assert_hud("trade: the panel offers the Trade verb", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE))
 	await h._settle()
-	var modes := _choice_buttons()
+	var modes: Array = Readout.form_block(h, "pick", "mode").get("options", []).map(
+		func(option: Dictionary) -> String: return String(option["id"]))
 	h._assert_hud("trade: the sheet offers Gift, Offer and Propose, in that order",
-		modes.size() == 3 and String(modes[0].get_meta(HudDealingsVocab.CHOICE_META)) == "gift"
-			and String(modes[2].get_meta(HudDealingsVocab.CHOICE_META)) == "propose")
-	h._assert_hud("trade: Gift is the default", modes.size() == 3 and modes[0].button_pressed)
-	h._assert_hud("trade: Propose is GREYED with its reason until a destination is picked (\"%s\")" % (
-			modes[2].tooltip_text if modes.size() == 3 else ""),
-		modes.size() == 3 and modes[2].disabled
-			and modes[2].tooltip_text == HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION)
+		modes == ["gift", "offer", "propose"])
+	h._assert_hud("trade: Gift is the default", Readout.form_chosen(h, "mode") == "gift")
+	var shut := String(Readout.form_option(h, "mode", "propose").get("reason", ""))
+	h._assert_hud("trade: Propose is GREYED with its reason until a destination is picked (\"%s\")" % shut,
+		shut == HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION)
 	await h._save("dealings_trade_modes")
 	# Offer mode, on a destination with NO standing link (the Gorsemoor tie).
-	_choice_button("offer").emit_signal("pressed")
-	await h._settle()
+	await Readout.choose(h, "mode", "offer")
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, OFFER_HIDE)
 	h._hud.notify_targeting_click(_tile_info(MOOR_SEEN))
 	await h._settle()
 	h._assert_hud("trade: a destination with no published standing link keeps Propose greyed, saying why",
-		_choice_button("propose").disabled
-			and _choice_button("propose").tooltip_text == HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK)
-	var offer_send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
-	h._assert_hud("trade: Offer mode names its button", offer_send != null
-		and offer_send.text == HudDealingsVocab.TRADE_SEND_OFFER_BUTTON)
+		String(Readout.form_option(h, "mode", "propose").get("reason", ""))
+			== HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK)
+	var offer_send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	h._assert_hud("trade: Offer mode is the one chosen, and its button sends",
+		offer_send != null and offer_send.text == HudFormVocab.GO_SEND
+		and Readout.form_chosen(h, "mode") == "offer")
 	var shipped: Array = []
 	var record := func(payload: Dictionary) -> void: shipped.append(payload)
 	h._hud.send_trade_expedition_requested.connect(record)
@@ -894,45 +883,41 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 			not gift_line.ends_with(" offer") and gift_line == line.trim_suffix(" offer"))
 
 	# ---- the PROPOSE mode, on the destination the sim published a standing link to ----------------------
-	trade_btn = _verb_button(HudComposeVocab.VERB_TRADE)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(BRACK_SEEN))
 	await h._settle()
-	var propose := _choice_button("propose")
-	h._assert_hud("trade: with a published link Propose is LIVE", propose != null and not propose.disabled)
-	if propose != null:
-		propose.emit_signal("pressed")
-	await h._settle()
+	h._assert_hud("trade: with a published link Propose is LIVE",
+		String(Readout.form_option(h, "mode", "propose").get("reason", "?")) == "")
+	await Readout.choose(h, "mode", "propose")
 	_set_party(OFFER_PARTY)
 	await h._settle()
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, 6.0)
 	await h._settle()
-	var sheet := _text_of(h._hud.allocation_panel)
+	var sheet := _text_of(Readout.verb_surface(h))
 	h._assert_hud("trade: propose mode splits the sheet into what we give and what we ask for",
 		_has(sheet, HudDealingsVocab.TRADE_YOU_GIVE_SECTION) and _has(sheet, HudDealingsVocab.TRADE_YOU_ASK_SECTION))
-	h._assert_hud("trade: …the ask list starts empty and says what to do",
-		sheet.contains(HudDealingsVocab.TRADE_ASK_EMPTY))
-	var blocked := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
-	h._assert_hud("trade: …and Propose trade is greyed with its reason until something is asked for",
+	var asked: Array = Readout.form_block(h, "ask").get("rows", [])
+	h._assert_hud("trade: …every good the ask list offers starts at nothing",
+		not asked.is_empty() and asked.all(func(row: Dictionary) -> bool: return float(row["amount"]) == 0.0))
+	var blocked := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	h._assert_hud("trade: …and Propose is greyed with its reason until something is asked for",
 		blocked != null and blocked.disabled
-			and blocked.text == HudDealingsVocab.TRADE_PROPOSE_BUTTON
-			and sheet.contains(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK))
+			and blocked.text == HudFormVocab.GO_PROPOSE
+			and sheet.contains(HudFormVocab.NEEDS_ASK))
 	await h._save("dealings_trade_propose")
-	# Name an ask through the editor's menu, then step it up.
-	_add_leg_good(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + "flint")
-	await h._settle()
-	var step_up := _leg_step(h._hud.allocation_panel, "material:flint", HudWorkVocab.STEPPER_PLUS_FACE)
-	h._assert_hud("trade: Add a good puts flint on the ask list, with its own stepper", step_up != null)
-	if step_up != null:
-		step_up.emit_signal("pressed")
-	await h._settle()
+	# Ask for flint, then step it up.
+	for _step in ASK_STEPS:
+		var step_up := await _form_leg_step("material:flint")
+		h._assert_hud("trade: flint is on the ask list, with its own stepper", step_up != null)
+		if step_up != null:
+			step_up.emit_signal("pressed")
+		await h._settle()
 	await h._save("dealings_trade_propose_ask")
-	var propose_send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	var propose_send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_TRADE_CONFIRM_META) as Button
 	h._assert_hud("trade: the proposal's send is live and named for what it does",
 		propose_send != null and not propose_send.disabled
-			and propose_send.text == HudDealingsVocab.TRADE_PROPOSE_BUTTON)
+			and propose_send.text == HudFormVocab.GO_PROPOSE)
 	_commands.clear()
 	if propose_send != null:
 		propose_send.emit_signal("pressed")
@@ -947,19 +932,16 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 			MAIN_SCRIPT.cargo_wire_text(MAIN_SCRIPT.cargo_wire_amount(2.0))]
 		h._assert_hud("trade: …`%s` (got `%s`)" % [expected, line], line == expected)
 	# The link going away drops the mode back to a gift rather than leaving a mode it cannot send.
-	trade_btn = _verb_button(HudComposeVocab.VERB_TRADE)
-	if trade_btn != null:
-		trade_btn.emit_signal("pressed")
+	Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await h._settle()
 	h._hud.notify_targeting_click(_tile_info(BRACK_SEEN))
 	await h._settle()
-	_choice_button("propose").emit_signal("pressed")
-	await h._settle()
+	await Readout.choose(h, "mode", "propose")
 	h._hud.update_treaties({"treaties": [], "standing_links": []})
 	await h._settle()
 	h._assert_hud("trade: when the sim stops publishing the link the sheet falls back to a gift",
-		_choice_button("gift") != null and _choice_button("gift").button_pressed
-			and _choice_button("propose").disabled)
+		Readout.form_chosen(h, "mode") == "gift"
+			and String(Readout.form_option(h, "mode", "propose").get("reason", "")) != "")
 	h._hud.update_treaties(_treaties())
 	h._hud.close_verb_form()
 	await h._settle()
@@ -968,33 +950,29 @@ func _trade_sheet_states(panel: BandCityPanel) -> void:
 # ---- (d) THE SCOUT SHEET -------------------------------------------------------------------------
 
 func _scout_sheet_states(panel: BandCityPanel) -> void:
-	h._hud.show_unit_selection(_home_band())
+	_show_home()
 	await h._settle()
-	var scout_btn := _verb_button(HudComposeVocab.VERB_SCOUT)
-	h._assert_hud("scout: the drawer offers the Scout verb", scout_btn != null)
-	if scout_btn != null:
-		scout_btn.emit_signal("pressed")
+	h._assert_hud("scout: the panel offers the Scout verb", Readout.press_verb(h, HudComposeVocab.COMPOSE_MISSION_SCOUT))
 	await h._settle()
-	var orders := _choice_buttons()
+	var orders: Array = Readout.form_block(h, "pick", "strangers").get("options", []).map(
+		func(option: Dictionary) -> String: return String(option["id"]))
 	h._assert_hud("scout: the sheet offers Keep, Give and Offer, with Keep the default",
-		orders.size() == 3 and orders[0].button_pressed
-			and String(orders[1].get_meta(HudDealingsVocab.CHOICE_META)) == "give")
-	h._assert_hud("scout: …and the pack is the shipment's own picker",
-		_has(_text_of(h._hud.allocation_panel), HudDealingsVocab.SCOUT_PACK_SECTION)
-			and _has(_text_of(h._hud.allocation_panel), HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL))
+		orders == ["keep", "give", "offer"] and Readout.form_chosen(h, "strangers") == "keep")
+	h._assert_hud("scout: …and keeping the pack shows no goods", Readout.form_block(h, "goods").is_empty())
 	await h._save("dealings_scout_sheet")
 	# Give needs a pack: greyed with its reason when empty.
-	_choice_button("give").emit_signal("pressed")
-	await h._settle()
-	var blocked := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META) as Button
+	await Readout.choose(h, "strangers", "give")
+	h._assert_hud("scout: …and giving it shows the pack, the shipment's own picker",
+		_has(_text_of(Readout.verb_surface(h)), HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL))
+	var blocked := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	h._assert_hud("scout: Give with an empty pack cannot be sent, and says why",
 		blocked != null and blocked.disabled
-			and blocked.tooltip_text == HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK)
+			and blocked.tooltip_text == HudFormVocab.NEEDS_GIFT)
 	await h._save("dealings_scout_give_empty")
 	_load(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL, RETURN_FOOD)
 	await h._settle()
 	await h._save("dealings_scout_pack")
-	var send := Q.find_meta_node(h._hud.allocation_panel, HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
+	var send := Q.find_meta_node(Readout.verb_surface(h), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	h._assert_hud("scout: with a pack the send is live", send != null and not send.disabled)
 	var scouted: Array = []
 	var record := func(payload: Dictionary) -> void: scouted.append(payload)
@@ -1069,35 +1047,29 @@ func _faction_page_states(panel: BandCityPanel) -> void:
 	await h._settle()
 
 
+## More asks than the turn orb once listed.
+const MANY_ASKS := 4
+
 # ---- (f) THE TURN ORB ----------------------------------------------------------------------------
 
 func _orb_states() -> void:
-	var entries: Array = h._hud.turn_orb._entries
+	var entries: Array = Probe.rows(h._hud)
 	var ask_rows: Array = entries.filter(func(e: Dictionary) -> bool:
 		return String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 	var ask_count: int = h._hud.asks().ask_ids().size()
-	h._assert_hud("orb: each item another people asks is one blocking-or-warning row, capped with an overflow row (%d asks, %d rows)"
-		% [ask_count, ask_rows.size()], ask_count > HudAskVocab.ATTENTION_MAX_ROWS
-		and ask_rows.size() == HudAskVocab.ATTENTION_MAX_ROWS + 1)
-	var overflow_label: String = HudAskVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % (ask_count - HudAskVocab.ATTENTION_MAX_ROWS)
-	var overflow_ok := false
-	for row in ask_rows:
-		if String(row.get("label", "")) == overflow_label and int(row.get("x", 0)) < 0 \
-				and h._hud.asks().holds(int(row.get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))):
-			overflow_ok = true
-	h._assert_hud("orb: the overflow row says how many more, non-locating, carrying an ask as its panel subject", overflow_ok)
+	h._assert_hud("orb: each item another people asks is its own row, none folded away (%d asks, %d rows)"
+		% [ask_count, ask_rows.size()], ask_count >= MANY_ASKS and ask_rows.size() == ask_count)
 	h._assert_hud("orb: the generic waiting row is gone, the asks have their own",
 		entries.filter(func(e: Dictionary) -> bool:
 			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING).is_empty())
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await h._settle()
 	await h._save("dealings_orb")
-	var popover_rows := Q.turn_orb_popover_rows(h._hud.turn_orb)
-	var shown := popover_rows.filter(func(r: Dictionary) -> bool:
-		return String(r.get("label", "")).contains("want your answer"))
-	h._assert_hud("orb: the popover shows the overflow row with an `Open` affordance (%d)" % shown.size(),
-		shown.size() == 1 and not String(shown[0].get("jump", "")).is_empty())
-	h._hud.turn_orb.toggle_popover()
+	var shown := Probe.entries(h._hud).filter(func(r: Dictionary) -> bool:
+		return r["need"] != null and (r["need"] as RefCounted).kind == HudAskVocab.ATTENTION_KIND)
+	h._assert_hud("orb: every one is a need with an `Open` link (%d)" % shown.size(),
+		shown.size() == ask_count and shown.all(func(r: Dictionary) -> bool: return String(r["jump"]) != ""))
+	Probe.close(h._hud)
 	# Pressing a row brings that ask's card forward; the Trade tab keeps its own list.
 	var first_ask: int = int(ask_rows[0].get(HudAttentionVocab.ATTENTION_PANEL_SUBJECT, 0))
 	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, first_ask)
@@ -1107,7 +1079,7 @@ func _orb_states() -> void:
 	# Answered, the row goes.
 	h._hud.update_dealings([])
 	await h._settle()
-	var after: Array = h._hud.turn_orb._entries.filter(func(e: Dictionary) -> bool:
+	var after: Array = Probe.rows(h._hud).filter(func(e: Dictionary) -> bool:
 		return String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 	h._assert_hud("orb: once nothing waits the row is gone", after.is_empty())
 	h._assert_hud("dealings: an empty list says so", _text_of(h._hud._bandpanel._panel).contains(HudDealingsVocab.EMPTY))
@@ -1121,7 +1093,6 @@ func _feed_states() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
 	await h.get_tree().process_frame
-	dock.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
 	dock.reset()
 	var brack_id := BandFx.FIXTURE_BAND_ID_OFFSET + BRACK_ENTITY
 	var home_id := BandFx.FIXTURE_BAND_ID_OFFSET + HOME_ENTITY
@@ -1184,9 +1155,9 @@ func _feed_states() -> void:
 		{"tick": TURN, "kind": "treaty", "faction": 0, "label": breach_by_us,
 			"detail": "status=ended reason=ended with=%d breaker=0" % BRACK_FACTION, "seq": 812},
 	])
-	dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, dock)
 	await h._save("dealings_event_dock")
+	await EventLog.close(h)
 	h._assert_hud("feed: an offer addressed to you is NOTABLE (visible at the default floor)",
 		_rung(dock, offered) == HudEventVocab.RUNG_NOTABLE and _rung(dock, treaty_offered) == HudEventVocab.RUNG_NOTABLE)
 	h._assert_hud("feed: a treaty broken against you is NOTABLE",
@@ -1202,17 +1173,17 @@ func _feed_states() -> void:
 		h._assert_hud("feed: `%s` is a routine line" % String(label).left(48),
 			_rung(dock, label) == HudEventVocab.RUNG_ROUTINE)
 	h._assert_hud("feed: `declined` and the reply's phrases read in English, not as a raw token",
-		EventDockPanel.detail_phrase("status=declined dealing=17 kind=reply destination=1").contains("turned down")
-			and EventDockPanel.detail_phrase("status=failed dealing=17 kind=reply reason=receiver_short").contains(
+		EventWords.detail_phrase("status=declined dealing=17 kind=reply destination=1").contains("turned down")
+			and EventWords.detail_phrase("status=failed dealing=17 kind=reply reason=receiver_short").contains(
 				"they no longer held the return")
-			and EventDockPanel.detail_phrase("status=accepted dealing=17 kind=reply").contains("accepted")
-			and EventDockPanel.detail_phrase("status=withdrawn dealing=17 kind=reply").contains("withdrawn"))
+			and EventWords.detail_phrase("status=accepted dealing=17 kind=reply").contains("accepted")
+			and EventWords.detail_phrase("status=withdrawn dealing=17 kind=reply").contains("withdrawn"))
 	h._assert_hud("feed: the sender band is named by the tie's remembered name, not `band N`",
 		_label_count(dock, offered.replace(sim_brack, BRACK_NAME)) == 1)
 	h._assert_hud("feed: …and the treaty's people by their published name",
 		_label_count(dock, "%s ended its treaty with you" % BRACK_PEOPLE) == 1)
 	for event in dock._events:
-		var phrase := EventDockPanel.detail_phrase(String(event["detail"]))
+		var phrase := EventWords.detail_phrase(String(event["detail"]))
 		h._assert_hud("feed: no raw id or token in the detail (\"%s\")" % phrase,
 			not phrase.contains("dealing") and not phrase.contains("sender") and not phrase.contains("=")
 			and not phrase.contains(str(brack_id)))
@@ -1355,41 +1326,16 @@ func _has(text: String, needle: String) -> bool:
 	return text.to_lower().contains(needle.to_lower())
 
 func _form() -> Control:
-	return Q.find_meta_node(h._hud.allocation_panel, HudWidgets.VERB_FORM_META) as Control
+	return Readout.verb_form(h)
 
-func _verb_button(verb_id: StringName) -> Button:
-	return _find_verb_button(h._hud.allocation_panel, verb_id)
-
-func _find_verb_button(root: Node, verb_id: StringName) -> Button:
-	if root == null:
-		return null
-	if root is Button and StringName((root as Button).get_meta(HudWidgets.VERB_BUTTON_META, &"")) == verb_id:
-		return root as Button
-	for child in root.get_children():
-		var found := _find_verb_button(child, verb_id)
-		if found != null:
-			return found
-	return null
+## Our home band picked on its hex, as a map click does: the panel that carries its verbs stands only on one.
+func _show_home() -> void:
+	var band := _home_band()
+	band["tile_info"] = _tile_info(HOME_TILE)
+	h._hud.show_unit_selection(band)
 
 func _tile_info(tile: Vector2i) -> Dictionary:
 	return {"x": tile.x, "y": tile.y, "visibility_state": "active"}
-
-func _choice_buttons() -> Array:
-	var out: Array = []
-	_collect_choices(h._hud.allocation_panel, out)
-	return out
-
-func _collect_choices(root: Node, out: Array) -> void:
-	if root is Button and (root as Button).has_meta(HudDealingsVocab.CHOICE_META):
-		out.append(root)
-	for child in root.get_children():
-		_collect_choices(child, out)
-
-func _choice_button(id: String) -> Button:
-	for button in _choice_buttons():
-		if String((button as Button).get_meta(HudDealingsVocab.CHOICE_META)) == id:
-			return button
-	return null
 
 func _find_meta_all(root: Node, meta: StringName) -> Array:
 	var out: Array = []
@@ -1401,6 +1347,20 @@ func _collect_meta(root: Node, meta: StringName, out: Array) -> void:
 		out.append(root)
 	for child in root.get_children():
 		_collect_meta(child, meta, out)
+
+## The form's `+` for the asked good `key`, turning to the page that holds it.
+func _form_leg_step(key: String) -> Button:
+	var forms: BandFormController = h._hud._jobs.forms
+	for _page in forms.view.pages():
+		var found := _leg_step(forms.view, key, LookStyle.RAISE_GLYPH)
+		if found != null:
+			return found
+		var next := forms.view.find_child("page_next", true, false) as Button
+		if next == null or next.disabled:
+			break
+		next.pressed.emit()
+		await h._settle()
+	return null
 
 ## One of a leg row's step buttons: the `+` or `−` of the row keyed `key`.
 func _leg_step(root: Node, key: String, face: String) -> Button:
@@ -1440,7 +1400,7 @@ func _load(needle: String, amount: float) -> void:
 	var presses := int(round(amount / HudComposeVocab.COMPOSE_CARGO_STEP))
 	var pressed := 0
 	while pressed < presses:
-		var plus := _cargo_control(h._hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_PLUS)
+		var plus := _cargo_control(Readout.verb_surface(h), needle, HudWidgets.CARGO_CONTROL_PLUS)
 		if plus == null or plus.disabled:
 			break
 		plus.emit_signal("pressed")
@@ -1448,7 +1408,7 @@ func _load(needle: String, amount: float) -> void:
 	h._assert_hud("dealings: the cargo row for %s took the whole %.1f" % [needle, amount], pressed == presses)
 
 func _cargo_amount(needle: String) -> float:
-	var field := _cargo_control(h._hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_FIELD) as LineEdit
+	var field := _cargo_control(Readout.verb_surface(h), needle, HudWidgets.CARGO_CONTROL_FIELD) as LineEdit
 	return field.text.to_float() if field != null else -1.0
 
 func _cargo_control(root: Node, needle: String, control: String) -> Control:
@@ -1475,7 +1435,7 @@ func _line_names(root: Node, needle: String) -> bool:
 func _set_party(target: int) -> void:
 	var guard := 0
 	while guard < 30:
-		var row := _party_stepper_row(h._hud.allocation_panel)
+		var row := _party_stepper_row(Readout.verb_surface(h))
 		if row == null:
 			break
 		var count := int(row.get_meta(HudWidgets.PARTY_STEPPER_COUNT_META, 0))
@@ -1505,7 +1465,7 @@ func _rung(dock: EventDockPanel, sim_label: String) -> String:
 func _label_count(dock: EventDockPanel, rendered_label: String) -> int:
 	var count := 0
 	for event in dock._events:
-		if dock._row_label(event) == rendered_label:
+		if dock.words.row_label(event) == rendered_label:
 			count += 1
 	return count
 

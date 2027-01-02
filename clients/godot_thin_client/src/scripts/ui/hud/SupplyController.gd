@@ -30,10 +30,6 @@ const ACTION_GIVE := "give"
 var _popover_host: Callable
 var _orb: TurnOrbController = null
 var _sheet: SupplySheet = null
-## The store page (#1077), owned here because this controller is the one emitter of the logistics verbs.
-var _store_sheet: StorePage = null
-## The stage the store page is a work surface of (`HudStageVocab.ID_STORE`).
-var _stage: StageController = null
 var _bands: Array = []
 var _turn := 0
 var _names: Dictionary = {}
@@ -47,15 +43,10 @@ func setup(popover_host: Callable, orb: TurnOrbController) -> void:
 	if _orb != null:
 		_orb.supply_action_requested.connect(on_orb_action)
 
-func set_stage(stage: StageController) -> void:
-	_stage = stage
-
 func set_item_names(names: Dictionary) -> void:
 	_names = names
 	if _sheet != null:
 		_sheet.set_names(names)
-	if _store_sheet != null:
-		_store_sheet.set_names(names)
 
 ## The display names (`{item_id: name}`) the rosters publish.
 func item_names() -> Dictionary:
@@ -69,8 +60,6 @@ func set_item_count_names(count_names: Dictionary) -> void:
 	_count_names = count_names
 	if _sheet != null:
 		_sheet.set_count_names(count_names)
-	if _store_sheet != null:
-		_store_sheet.set_count_names(count_names)
 
 ## One snapshot: the player's own bands (no parties) and the turn.
 func refresh(player_bands: Array, turn: int) -> void:
@@ -78,15 +67,6 @@ func refresh(player_bands: Array, turn: int) -> void:
 	_turn = turn
 	if _sheet != null and _sheet.is_open():
 		_sheet.refresh(_bands)
-	if _store_sheet != null and _store_sheet.is_open():
-		var held := _store_sheet.view()
-		var view := store_view(int(held.get("x", -1)), int(held.get("y", -1)), String(held.get("branch", "")))
-		# The page belongs to its store: it follows each snapshot (in front or held behind another tab) and leaves when the store is gone.
-		if view.is_empty():
-			close_store_page()
-		else:
-			_store_sheet.refresh(view)
-			_retitle(view)
 	if _orb != null:
 		_orb.set_supply_attention(attention_rows())
 
@@ -105,29 +85,14 @@ func band_name_of(band_id: int) -> String:
 
 # ---- The sheet -----------------------------------------------------------------------------------------------
 
-## The Supply sheet (a modal over the stage): Esc closes it through the one claimant (`Main.ESC_SUPPLY_SHEET`). The store page is on
-## the stage and leaves by the stage's Back, so it is not this.
+## The Supply sheet (a modal over the stage): Esc closes it through the one claimant (`Main.ESC_SUPPLY_SHEET`).
 func is_sheet_open() -> bool:
 	return _sheet != null and _sheet.visible
 
-## The Supply sheet only (Esc): the store page below it stays.
+## Esc's handler.
 func close_supply_sheet() -> void:
 	if _sheet != null:
 		_sheet.close()
-
-## Both: the Supply sheet and the store page.
-func close_sheet() -> void:
-	close_supply_sheet()
-	close_store_page()
-
-## Take the store page off the stage; its closer puts it away. The same state whichever route closed it.
-func close_store_page() -> void:
-	if _store_sheet == null:
-		return
-	if _stage != null and _stage.is_open(HudStageVocab.ID_STORE):
-		_stage.close(HudStageVocab.ID_STORE)
-	else:
-		_store_sheet.put_away()
 
 func sheet() -> SupplySheet:
 	if _sheet == null:
@@ -160,30 +125,17 @@ func open_fetch(band: Dictionary, x: int, y: int, branch: String) -> void:
 func can_fetch(band: Dictionary, x: int, y: int, branch: String) -> bool:
 	return SupplyPlan.can_fetch_from(band, x, y, branch)
 
-# ---- The store page -----------------------------------------------------------------------------
+# ---- A tile store of ours --------------------------------------------------------------------
 
-func store_sheet() -> StorePage:
-	if _store_sheet == null:
-		_store_sheet = StorePage.new()
-		_store_sheet.set_names(_names)
-		_store_sheet.set_count_names(_count_names)
-		_store_sheet.goal_requested.connect(_on_store_goal)
-		_store_sheet.close_requested.connect(close_store_page)
-		_store_sheet.rebuilt.connect(func() -> void:
-			if _stage != null:
-				_stage.refit_surface(HudStageVocab.ID_STORE))
-	return _store_sheet
-
-## `Callable(x, y, branch) -> Dictionary`: what the page draws about a tile improvement of ours that stands, is being built or is falling
-## in (`DrawerComposeController.store_page_extras`: title, owner and workers lines, the chip, the footer's commands), `{}` for a tile with
-## nothing the page is for.
+## `Callable(x, y, branch) -> Dictionary`: what stands on a tile improvement of ours
+## (`JobReadsTile.tile_standing_facts`), `{}` for a tile with nothing of ours.
 var page_reader: Callable = Callable()
 
-## What the store page draws for the improvement at (x, y, branch): the reader's lines and commands plus `{x, y, branch, owner, led,
-## goals}` for the goals; `{}` when the frame has no such page. `led` is whether the tribe has a leader (the sim refuses a goal without
-## one); the wire names the leader only by name, so it is read as a member band whose own leader is that name.
+## What a store's job reads about the improvement at (x, y, branch): the reader's facts plus `{led,
+## goals, bench_tools}` for the goals; `{}` when nothing of ours is there. `led` is whether the tribe has a leader
+## (the sim refuses a goal without one).
 ## The equipment items that bound a craft line (a loom, a tanning frame): the published `tool_item_id` of every material. No store takes
-## one, so the page offers no goal for them.
+## one, so no goal is offered for them.
 var _bench_tools: Array = []
 
 func set_bench_tools(materials: Variant) -> void:
@@ -209,18 +161,15 @@ func store_view(x: int, y: int, branch: String) -> Dictionary:
 		return {}
 	var improvement: Dictionary = view.get("improvement", {})
 	var tribe_id := int(improvement.get("owner_tribe", HudTribeVocab.NO_TRIBE))
-	var owner := ""
 	var led := false
 	if is_tribe_store(improvement):
 		for band_variant in _bands:
 			var band: Dictionary = band_variant
 			if int(band.get(HudTribeVocab.KEY_TRIBE_ID, HudTribeVocab.NO_TRIBE)) != tribe_id:
 				continue
-			if owner == "":
-				owner = String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
 			if _tribe_has_leader(band):
 				led = true
-	view.merge({"x": x, "y": y, "branch": branch, "owner": owner, "led": led, "bench_tools": _bench_tools,
+	view.merge({"x": x, "y": y, "branch": branch, "led": led, "bench_tools": _bench_tools,
 		"goals": is_tribe_store(improvement)}, true)
 	return view
 
@@ -231,35 +180,6 @@ static func _tribe_has_leader(band: Dictionary) -> bool:
 ## A store of OUR tribe's: the sim publishes `has_owner_tribe` for the viewer's own people only, and a store carries a capacity.
 static func is_tribe_store(improvement: Dictionary) -> bool:
 	return bool(improvement.get("has_owner_tribe", false)) and float(improvement.get("store_capacity", 0.0)) > 0.0
-
-func open_store_page(x: int, y: int, branch: String) -> void:
-	var view := store_view(x, y, branch)
-	if view.is_empty():
-		return
-	var page := store_sheet()
-	page.open(view)
-	if _stage != null:
-		_stage.show_work(HudStageVocab.ID_STORE, page, _page_title(view), page.put_away)
-
-## The tab's title: what the page is for, the kind word its own title leads with (`Storehouse`, `Drying pit`), without the count.
-static func _page_title(view: Dictionary) -> String:
-	var kind := String(view.get("kind", ""))
-	return kind if kind != "" else HudStoresVocab.STORE_KIND_FALLBACK.capitalize()
-
-func _retitle(view: Dictionary) -> void:
-	if _stage != null:
-		_stage.set_title(HudStageVocab.ID_STORE, _page_title(view))
-
-## Re-read the open page from the frame (a choice on the page changed what it says).
-func refresh_store_page() -> void:
-	if _store_sheet != null and _store_sheet.is_open():
-		var current := _store_sheet.view()
-		_store_sheet.refresh(store_view(int(current.get("x", -1)), int(current.get("y", -1)), String(current.get("branch", ""))))
-
-func _on_store_goal(good: String, value: int, clear: bool) -> void:
-	var view := _store_sheet.view()
-	send_store_goal(int(view.get("x", -1)), int(view.get("y", -1)), String(view.get("branch", "")), good, value, clear,
-		String(view.get("kind", "")))
 
 # ---- What a press on a Stores row does ------------------------------------------------------------------------
 
@@ -487,7 +407,7 @@ func _short_row(band: Dictionary, short: Array) -> Dictionary:
 	if not others.is_empty():
 		detail += HudStoresVocab.ORB_SUB_MORE_FORMAT % others.size()
 	return _row(HudStoresVocab.KIND_SHORT, _severity(worst), title, detail, {
-		"goods": _goods(others), "actions": actions})
+		"goods": _goods(others), "actions": actions}, int(band.get("band_id", -1)))
 
 ## **THE HEADLINE GOOD**, the one the buttons act on: hungry food always; else the most urgent short good that has an action (it
 ## can be made, or a neighbour can give it); else the most urgent as `short_less` orders them.
@@ -534,23 +454,40 @@ func _ask_row(band: Dictionary) -> Dictionary:
 	var asks := _uncovered_asks(band, HudStoresVocab.live_asks(band, _turn))
 	if asks.is_empty():
 		return {}
+	# An ask nobody can cover now is not one to press: it is listed apart, and the row speaks of the others.
+	var able := asks.filter(func(a): return SupplyPlan.has_giver(band, String((a as Dictionary).get("good", "")), _bands))
+	var nobody := asks.filter(func(a): return not able.has(a)).map(func(a): return _nobody_entry(band, a as Dictionary))
+	var nobody_only := able.is_empty()
+	if not nobody_only:
+		asks = able
 	var first: Dictionary = asks[0]
 	var good := String(first.get("good", ""))
 	var label := HudStoresVocab.many_label(good, _names, _count_names)
-	var want := int(first.get("want", 0))
-	var title := (HudStoresVocab.ORB_ASK_ONE_FORMAT % [HudOrdersVocab.who_verb(band, HudStoresVocab.ORB_ASK_VERB), want, HudStoresVocab.count_label(good, want, _names, _count_names)]) if asks.size() == 1 \
-		else HudStoresVocab.ORB_ASK_MANY_FORMAT % [HudOrdersVocab.who_verb(band, HudStoresVocab.ORB_ASK_VERB), asks.size()]
-	var runout := float(first.get("runout", HudStoresVocab.NO_RUNOUT))
+	# **One figure, the sheet's**: what the band is still short of and when it runs out, off its own row.
+	var stock := HudStoresVocab.row_of(HudStoresVocab.with_orders(band), good)
+	var short := HudStoresVocab.still_short(stock)
+	var count := short if short > 0 else int(first.get("want", 0))
+	var runout := float(stock.get("runout", first.get("runout", HudStoresVocab.NO_RUNOUT)))
 	var band_name := HudFormat.band_name(band)
+	var title := HudStoresVocab.ORB_ASK_FORMAT % [band_name, count,
+		HudStoresVocab.count_label(good, count, _names, _count_names)]
+	var hungry := int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY
+	var out_of := HudStoresVocab.is_out(stock)
+	var running := runout >= 0.0 and not HudStoresVocab.is_committed(stock)
 	var detail := ""
-	if int(first.get("urgency", HudStoresVocab.URGENCY_ROUTINE)) == HudStoresVocab.URGENCY_HUNGRY:
-		detail = HudStoresVocab.ORB_ASK_SUB_HUNGRY_FORMAT % [band_name, label]
-	elif HudStoresVocab.is_out(HudStoresVocab.row_of(band, good)):
-		detail = HudStoresVocab.ORB_ASK_SUB_OUT_FORMAT % [band_name, label]
-	elif runout >= 0.0 and not HudStoresVocab.is_committed(HudStoresVocab.row_of(band, good)):
-		detail = HudStoresVocab.ORB_ASK_SUB_RUNOUT_FORMAT % [band_name, label, HudStoresVocab.turns_phrase(int(ceilf(runout)))]
-	else:
-		detail = HudStoresVocab.ORB_ASK_SUB_NO_RUNOUT_FORMAT % [band_name, label]
+	if hungry:
+		detail = HudStoresVocab.ORB_HUNGRY_FORMAT % band_name
+	elif out_of:
+		detail = HudStoresVocab.ORB_OUT_FORMAT % [band_name, label]
+	elif running:
+		var turns := int(ceilf(runout))
+		var format := HudStoresVocab.ORB_COUNTED_RUN_OUT_FORMAT if _count_names.has(good) \
+			else HudStoresVocab.ORB_MASS_RUNS_OUT_FORMAT
+		detail = format % [label.left(1).to_upper() + label.substr(1), HudStoresVocab.turns_phrase(turns)]
+	if asks.size() > 1:
+		var more := HudStoresVocab.ORB_ASK_MORE_ONE if asks.size() == 2 \
+			else HudStoresVocab.ORB_ASK_MORE_FORMAT % (asks.size() - 1)
+		detail = more if detail == "" else detail + HudStoresVocab.ORB_SUB_REASON_FORMAT % more
 	var id := int(band.get("band_id", -1))
 	var actions: Array = [
 		_action(HudStoresVocab.ORB_NOT_NOW_BUTTON, "ghost", HudStoresVocab.ORB_NOT_NOW_TIP, ACTION_NOT_NOW,
@@ -562,7 +499,24 @@ func _ask_row(band: Dictionary) -> Dictionary:
 		var amount := mini(int(first.get("want", 0)), int(source["give"]))
 		actions.append(_action(HudStoresVocab.ORB_GIVE_FORMAT % String(source["name"]), "primary", "", ACTION_GIVE,
 			{"band_id": id, "good": good, "giver_id": int(source["id"]), "amount": amount}))
-	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail, {"goods": _goods(asks.slice(1)), "actions": actions})
+	# An ask for a good that lasts a long while yet waits in one line with the others like it.
+	var later := not hungry and not out_of and running and int(ceilf(runout)) > HudStoresVocab.LATER_ASK_TURNS
+	return _row(HudStoresVocab.KIND_ASK, _severity(first), title, detail,
+		{"goods": _goods(asks.slice(1)), "actions": actions, HudStoresVocab.ORB_LATER_KEY: later,
+			HudStoresVocab.ORB_WARD_KEY: TribeRoster.is_ward(band), HudStoresVocab.ORB_NOBODY_KEY: nobody,
+			HudStoresVocab.ORB_NOBODY_ONLY_KEY: nobody_only}, id)
+
+## One ask nobody can cover: the ward, the good and the count it is short.
+func _nobody_entry(band: Dictionary, ask: Dictionary) -> Dictionary:
+	var good := String(ask.get("good", ""))
+	var short := HudStoresVocab.still_short(HudStoresVocab.row_of(HudStoresVocab.with_orders(band), good))
+	var count := short if short > 0 else int(ask.get("want", 0))
+	var id := int(band.get("band_id", -1))
+	return {"band_id": id, "entity": int(band.get("entity", -1)), "name": HudFormat.band_name(band),
+		"ward": TribeRoster.is_ward(band), "good": good,
+		"words": "%d %s" % [count, HudStoresVocab.count_label(good, count, _names, _count_names)],
+		"not_now": _action(HudStoresVocab.ORB_NOT_NOW_BUTTON, "ghost", HudStoresVocab.ORB_NOT_NOW_TIP,
+			ACTION_NOT_NOW, {"band_id": id, "goods": [good]})}
 
 ## The closest leaderless band in reach of `asker` that can give the ask: `{id, name, give}` or `{}`.
 func give_source(asker: Dictionary, ask: Dictionary) -> Dictionary:
@@ -591,8 +545,10 @@ func _action(label: String, variant: String, tip: String, action: String, payloa
 	full["action"] = action
 	return {"label": label, "variant": variant, "tip": tip, "payload": full}
 
-func _row(kind: String, severity: String, title: String, detail: String, supply: Dictionary) -> Dictionary:
+func _row(kind: String, severity: String, title: String, detail: String, supply: Dictionary,
+		band_id: int) -> Dictionary:
 	return {"kind": kind, "severity": severity, "label": title, "detail": detail,
+		HudAttentionVocab.ATTENTION_PANEL_SUBJECT: band_id,
 		"x": HudAttentionVocab.ATTENTION_NON_LOCATING, "y": HudAttentionVocab.ATTENTION_NON_LOCATING,
 		HudStoresVocab.ORB_SUPPLY_KEY: supply}
 

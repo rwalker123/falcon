@@ -28,6 +28,8 @@ var _leadership: LeaderController = null
 var _unit: int = HudArmyVocab.NO_UNIT
 var _card: PanelContainer = null
 var _scroll: ScrollContainer = null
+## The map view has the screen: the card is built but not shown.
+var _aside := false
 ## The move pick: the unit moving, and the hex hovered / already asked about.
 var _moving: int = HudArmyVocab.NO_UNIT
 var _hover_hex := Vector2i(-1, -1)
@@ -67,6 +69,11 @@ func moving_unit() -> int:
 func card() -> Control:
 	return _card
 
+func set_aside(aside: bool) -> void:
+	_aside = aside
+	if _card != null and is_instance_valid(_card):
+		_card.visible = not aside
+
 func show(unit_id: int) -> void:
 	if not ArmyTree.index(_oob.units()).has(unit_id):
 		return
@@ -98,6 +105,7 @@ func _ensure_card() -> void:
 		return
 	_card = PanelContainer.new()
 	_card.name = CARD_NAME
+	_card.visible = not _aside
 	var style := HudStyle.card_stylebox()
 	style.bg_color = HudStyle.PANEL_SOLID
 	style.set_content_margin_all(CARD_PADDING)

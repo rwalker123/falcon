@@ -27,8 +27,6 @@ extends RefCounted
 ## Collaborators + injections:
 ##   • `_band_labor` — `record_pending_move` (the optimistic move overlay) and the grid pair
 ##     (`grid_width` / `wrap_horizontal`) the wrap-aware hex distance reads.
-##   • `_drawercompose` — the cluster's three `close_compose_sheet()` nudges (a targeting flow closes a
-##     sheet floating over the map — §15).
 ##   • **A REFUSED CLICK IS A HINT AT THE CURSOR, NEVER A FEED EVENT** (`show_pick_hint`): every armed pick
 ##     (a verb pick) answers a click on a non-target through that ONE path. The hint goes when the
 ##     pick ends or the pointer moves to another hex.
@@ -413,9 +411,8 @@ func _current_targeting_info() -> Dictionary:
 		var pos: Array = Array(band.get("pos", []))
 		var ox := int(pos[0]) if pos.size() == 2 else int(band.get("current_x", -1))
 		var oy := int(pos[1]) if pos.size() == 2 else int(band.get("current_y", -1))
-		# Scout is the only BAND verb that arms a TILE pick: Trade's destination is the open sheet's passive
-		# pre-selection below, and its Send commits to it. The army's March on... and a war party arm the
-		# same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
+		# Scout arms this for its destination and Trade for its `Choose who`; the army's March on... and a
+		# war party arm the same pick under their own command word (`HudArmyVocab.PICK_COMMANDS`).
 		var info := {
 			"active": true,
 			"command": String(_pick_commands().get(
@@ -429,6 +426,9 @@ func _current_targeting_info() -> Dictionary:
 			info[HudArmyVocab.PICK_TITLE_KEY] = band[HudArmyVocab.PICK_TITLE_KEY]
 			info[HudArmyVocab.PICK_PROMPT_KEY] = band.get(HudArmyVocab.PICK_PROMPT_KEY, "")
 			info["context_label"] = ""
+		# A band to trade with is picked from the ones this people knows, so they are ringed.
+		if String(_pending_verb_pick.get(VERB_PICK_MISSION_KEY, "")) == HudComposeVocab.COMPOSE_MISSION_TRADE:
+			info[TARGETING_HIGHLIGHT_TILES_KEY] = known_band_tiles(band)
 		return info
 	if not _preselect.is_empty():
 		var band: Dictionary = _preselect.get("band", {})
@@ -444,10 +444,11 @@ func _current_targeting_info() -> Dictionary:
 		}
 	return {}
 
-## The army picks' mission -> command words, plus the storehouse pick's (#1077).
+## The army picks' mission -> command words, plus the storehouse's (#1077) and trade's.
 func _pick_commands() -> Dictionary:
 	var commands: Dictionary = HudArmyVocab.PICK_COMMANDS.duplicate()
 	commands[HudStoresVocab.STOREHOUSE_PICK_MISSION] = HudStoresVocab.STOREHOUSE_PICK_COMMAND
+	commands[HudComposeVocab.COMPOSE_MISSION_TRADE] = VERB_PICK_COMMAND_TRADE
 	return commands
 
 func _targeting_banner_bbcode(info: Dictionary) -> String:
@@ -621,11 +622,10 @@ func _disarm_other_picks(keep: StringName) -> void:
 # ---- Move-band -----------------------------------------------------------------------------------
 
 ## Move-band: enter tile-targeting; the destination click emits move_band_requested. `band` is the
-## verb's own band where a surface names one (the Band panel's bar, the drawer's verb row); empty
+## verb's own band where a surface names one (the Band panel's bar, the bottom panel); empty
 ## falls back to `_resolve_assign_band` — the selected player band, else the panel band.
 func begin_move_band(band: Dictionary = {}) -> void:
 	# Targeting asks the player to click the map — a sheet floating over it is a trap (§15).
-	_drawercompose.close_compose_sheet()
 	if band.is_empty():
 		band = _resolve_assign_band()
 	if band.is_empty():
@@ -689,7 +689,6 @@ func begin_verb_pick(band: Dictionary, mission: String, commit: Callable,
 		_refresh_banner_text()
 		return
 	# Targeting asks the player to click the map — a sheet floating over it is a trap (§15).
-	_drawercompose.close_compose_sheet()
 	_disarm_other_picks(PICK_KIND_VERB)
 	_pending_verb_pick = {VERB_PICK_BAND_KEY: band.duplicate(true), VERB_PICK_MISSION_KEY: mission,
 		PICK_COMMIT_KEY: commit, PICK_HOVER_KEY: hover}

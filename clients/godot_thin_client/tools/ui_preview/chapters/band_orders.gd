@@ -1,20 +1,22 @@
 extends RefCounted
 
-## **BAND ORDERS -- THE SHEETS** (#860, `.claude/rules/client/band-orders.md`): the stone and wood sheets
-## as the chief's order and as the player's, the Food and Fodder sheets (below and above target), and
-## the hunt / gather sheets for a row the chief runs and for one the player does. The Work tab's
+## **BAND ORDERS -- THE JOBS** (#860, `.claude/rules/client/band-orders.md`): the stone and wood orders
+## as the chief's and as the player's, the Food and Fodder jobs (below and above target), and
+## the hunt / gather jobs for a row the chief runs and for one the player does. The Work tab's
 ## orders group is judged in `band_panel_preview` (`tools/band_panel_orders.gd`).
 ##
-## Every claim reads the REAL sheet: a button is found by the meta it wears and pressed, and the line
+## Every claim reads the REAL job: a button is found by its word and pressed, and the line
 ## `Main.format_band_order` renders from the payload it emitted is compared with the text the command
 ## grammar owns. Appended LAST so no earlier frame moves.
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const WorkingsCh := preload("res://tools/ui_preview/chapters/workings.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 
-const EXPECTED_CHECKPOINTS := 89
+const EXPECTED_CHECKPOINTS := 92
 
 var h
 var _workings
@@ -44,7 +46,7 @@ const KEPT_STANDING := 0.3
 const CREWED_REALIZED := 2.4
 ## The order's published take: need + far (less the shortfall) + standing + crewed.
 const FIGURES_TAKE := 5.3
-const FIGURES_EXPECTED: Array = ["+1.10", "+1.50", "+0.30", "+2.40"]
+const FIGURES_EXPECTED: Array = ["+2.40", "+1.50", "+1.10", "+0.30"]
 
 ## The whole band's take of each order off `chief_band`'s rows: the hay patch's food and the food
 ## patch's hay count too.
@@ -54,11 +56,11 @@ const BAND_FODDER_TAKE := 0.65
 const OWN_HERD_ID := "game_own"
 const OWN_FOOD := 1.2
 const FOOD_TAKE_WITH_OWN := BAND_FOOD_TAKE + OWN_FOOD
-const FOOD_SPLIT_TIP := "Orrin's crews: +6.86\nYour crews: +1.20"
-const COUNCIL_SPLIT_TIP := "The elders' crews: +6.86\nYour crews: +1.20"
+const FOOD_SPLIT_TIP := "Orrin's: +6.86\nYours: +1.20"
+const COUNCIL_SPLIT_TIP := "The elders': +6.86\nYours: +1.20"
 ## The wood order with the working-tile stand in the player's hands: his other stand, then yours.
 const WOOD_TAKE := 2.2
-const WOOD_SPLIT_TIP := "Orrin's crews: +0.80\nYour crews: +1.40"
+const WOOD_SPLIT_TIP := "Orrin's: +0.80\nYours: +1.40"
 
 var _sent: Array = []
 
@@ -68,17 +70,26 @@ func run(harness) -> void:
 	h._hud.band_order_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
 	h._hud.update_deposit_rungs(_workings._deposit_catalog())
 	h._hud.update_ladder_knowledge(_workings._deposit_knowledge_roster())
+	h._hud._bandorders.set_terrain_label_lookup(func(x: int, y: int) -> String:
+		return String(GROUNDS.get(Vector2i(x, y), "")))
+	h._hud.alert_focus_requested.connect(_on_focus)
 	await _stone_sheets()
 	await _wood_sheets()
 	await _food_sheets()
 	await _food_store_rows_sheet()
 	await _total_sheets()
 	await _hunt_sheets()
-	h._hud._drawercompose.close_compose_sheet()
+	await _empty_order()
+	h._hud._bandorders.set_terrain_label_lookup(Callable())
+	h._hud.alert_focus_requested.disconnect(_on_focus)
+	h._hud._jobs.close()
+	h._hud.release_selection()
 	await h._settle()
 
 # ---- Fixtures ------------------------------------------------------------------------------------
 
+const FOOD_SHORT := 3.0
+const LAND_SHORT := 5.0
 func _order(kind: String, target: int, priority: String, owned: bool, draw: float, on_hand: float,
 		hold: Array, refill: Array, take: float, sustainable: float = 0.0) -> Dictionary:
 	return {"kind": kind, "target": target, "priority": priority, "chief_owned": owned, "draw": draw,
@@ -167,45 +178,72 @@ func _pens() -> Array:
 	pens.append(fed_by_range)
 	return pens
 
-func _sheet() -> Node:
-	return h._hud._drawercompose._compose_sheet
+## The ground each fixture hex is on: a place in the job is named for it.
+const GROUNDS := {Vector2i(21, 14): "Karst Highland", Vector2i(70, 17): "Mixed Woodland",
+	Vector2i(HARVEST_X, HARVEST_Y): "Alluvial Plain", Vector2i(HAY_X, HAY_Y): "Prairie Steppe",
+	Vector2i(STORE_X, STORE_Y): "Floodplain"}
 
-func _find_meta(node: Node, meta: StringName) -> Node:
-	if node.has_meta(meta) and not node.is_queued_for_deletion():
-		return node
-	for child in node.get_children():
-		if child.is_queued_for_deletion():
-			continue
-		var found := _find_meta(child, meta)
-		if found != null:
-			return found
-	return null
+## The map's part: a focused hex is shown.
+func _on_focus(x: int, y: int) -> void:
+	var tile: Dictionary = _workings._workings_tile([])
+	tile["x"] = x
+	tile["y"] = y
+	tile["terrain_label"] = String(GROUNDS.get(Vector2i(x, y), ""))
+	h._show_tile(tile)
 
-func _texts(node: Node, out: Array = []) -> Array:
-	if node.is_queued_for_deletion():
+## The order's job through the Work tab's own door, with the big view up.
+func _open_order(band: Dictionary, kind: String) -> void:
+	_push(band)
+	h._hud._jobs.close()
+	h._hud._bandorders.open_sheet(band, kind)
+	await h._settle()
+	h._hud._jobs.open_big()
+	await h._settle()
+
+## The same job after a snapshot.
+func _refresh_order(band: Dictionary) -> void:
+	_push(band)
+	h._hud._drawercompose.orders.note_job_data()
+	await h._settle()
+
+func _quiet_words() -> Array:
+	return (h._hud._jobs.model().get("quiet", []) as Array).map(
+		func(q: Dictionary) -> String: return String(q.get("text", "")))
+
+func _section(id: String) -> Dictionary:
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section[JobVocab.KIND]) == id:
+			return section
+	return {}
+
+## The big view's place lines as drawn: `[name, yours, rung, hands, left, take]`.
+func _places() -> Array:
+	var out: Array = []
+	var section: Control = h._hud._jobs.view.section(JobVocab.S_PLACES)
+	var box: Node = section.find_child("Rows", true, false) if section != null else null
+	if box == null:
 		return out
-	if node is Label:
-		out.append((node as Label).text)
-	elif node is RichTextLabel:
-		out.append((node as RichTextLabel).get_parsed_text())
-	elif node is Button:
-		out.append((node as Button).text)
-	for child in node.get_children():
-		_texts(child, out)
+	for line: Node in box.get_children():
+		if line.is_queued_for_deletion():
+			continue
+		var cell := line.get_child(0)
+		var yours := cell.get_child(1) as Label
+		var words: Array = [(cell.get_child(0) as Button).text, yours.text if yours.visible else ""]
+		for i in range(1, line.get_child_count()):
+			words.append((line.get_child(i) as Label).text)
+		out.append(words)
 	return out
 
-func _has_text(needle: String) -> bool:
-	for t in _texts(_sheet()):
-		if String(t).contains(needle):
-			return true
-	return false
+func _place_names() -> Array:
+	return _places().map(func(words: Array) -> String: return words[0])
 
-func _press(meta: StringName) -> bool:
-	var button := _find_meta(_sheet(), meta)
-	if button == null or not (button is Button):
-		return false
-	(button as Button).pressed.emit()
-	return true
+## Each place's printed take, in row order.
+func _place_takes() -> Array:
+	return _places().map(func(words: Array) -> String: return words[words.size() - 1])
+
+## Every word drawn on the job's big view.
+func _view_says(needle: String) -> bool:
+	return JobReadout.has_text(h._hud._jobs.view, needle)
 
 ## The text line the last payload renders to.
 func _last_line() -> String:
@@ -214,65 +252,123 @@ func _last_line() -> String:
 	return String(MAIN_SCRIPT.format_band_order(_sent[_sent.size() - 1]).get("line", ""))
 
 func _open_deposit(working: Dictionary) -> void:
-	h._hud._drawercompose.close_compose_sheet()
-	h._hud._drawercompose.open_deposit_compose(working)
+	h._hud._jobs.close()
+	var tile: Dictionary = _workings._workings_tile([working])
+	tile["x"] = working["tile_x"]
+	tile["y"] = working["tile_y"]
+	h._show_tile(tile)
+	await h._settle()
+	h._hud._jobs.open(h._hud._drawercompose.deposit.deposit_subject_key(working))
+	await h._settle()
+
+func _job_verbs() -> Array:
+	var out: Array = []
+	for verb: Dictionary in h._hud._jobs.model().get("verbs", []):
+		out.append(String(verb["word"]))
+	return out
+
+## How many of the job's heading words and verbs carry `sentence` as their hover, on whichever of the
+## big view and the panel is up.
+func _hovers_saying(sentence: String) -> int:
+	var shown: Control = h._hud._jobs.view if h._hud._jobs.is_big_open() else h._hud._landpanel.view
+	return JobReadout.tooltips(shown).count(sentence)
+
+## Every note line of the job's big view.
+func _job_notes() -> Array:
+	var out: Array = []
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		for line: Dictionary in section.get("lines", []):
+			out.append(String(line["text"]))
+	return out
+
+func _job_says(needle: String) -> bool:
+	return _job_notes().any(func(line: String) -> bool: return line.contains(needle))
+
+## The panel columns that take a press: a stepper or a choice.
+func _job_controls() -> int:
+	var count := 0
+	for column: Dictionary in h._hud._jobs.model().get("columns", []):
+		if not (column.get("stepper", {}) as Dictionary).is_empty() \
+				or not (column.get("choices", []) as Array).is_empty():
+			count += 1
+	return count
+
+## Press a verb or a note's link by its word, on the panel or the big view.
+func _job_press(word: String) -> bool:
+	for root: Node in [h._hud._landpanel.view, h._hud._jobs.view]:
+		var button: Button = _workings._button_under(root, word)
+		if button != null:
+			button.pressed.emit()
+			return true
+	return false
+
+## `Run by` in the job's big view: who it names there, `""` where it is not offered.
+func _run_by_names() -> String:
+	await _open_big_once()
+	return JobReadout.run_by_value(h._hud._jobs.view)
+
+func _open_big_once() -> void:
+	if not h._hud._jobs.is_big_open():
+		h._hud._jobs.open_big()
+		await h._settle()
+
+## Step `Run by` in the big view, and put the view away.
+func _press_run_by() -> bool:
+	await _open_big_once()
+	var pressed := JobReadout.press_run_by(h._hud._jobs.view)
+	await h._settle()
+	h._hud._jobs.close_big()
+	await h._settle()
+	return pressed
+
+func _run_by_hover() -> String:
+	var control := JobReadout.run_by(h._hud._jobs.view)
+	return "" if control == null else control.tooltip_text
 
 # ---- Stone ----------------------------------------------------------------------------------------
 
 func _stone_sheets() -> void:
 	var band := chief_band()
 	var bid := int(band["band_id"])
-	_push(band)
-	# The whole-order sheet opens from the Work tab only, as a KIND_ORDER sheet.
-	h._hud._drawercompose.close_compose_sheet()
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "stone")
-	await h._settle()
+	await _open_order(band, "stone")
 	await h._save("band_orders_stone_chief")
-	h._assert_hud("the stone order sheet names him and the material",
-		_has_text("Orrin keeps stone on hand"))
-	h._assert_hud("…and says what he sends", _has_text("Orrin sends 5 diggers this turn"))
-	h._assert_hud("…and the kitted/bare split", _has_text("2 with sleds · 3 bare-handed"))
-	h._assert_hud("…and the ETA", _has_text("Back to 30 in ≈"))
-	h._assert_hud("…with no Assign diggers eyebrow or commit row",
-		not _has_text("Stop working here") and _find_meta(_sheet(), HudWidgets.COMPOSE_COMMIT_META) == null)
-	h._assert_hud("the keep stepper is gone (the goal is Stores's)", _find_meta(_sheet(), &"band_order_keep_less") == null)
-	var high := _find_priority_button("high")
-	h._assert_hud("the Priority picker is there", high != null)
-	if high != null:
-		high.pressed.emit()
+	h._assert_hud("the stone order's job names him and the material (%s, %s)"
+			% [h._hud._jobs.model().get("title"), _quiet_words()],
+		h._hud._jobs.model().get("title") == "Stone" and _quiet_words().has("Orrin sends them"))
+	var view: BigView = h._hud._jobs.view
+	h._assert_hud("…and says what he sends (%d at work, %s)" % [JobReadout.hands(view), _quiet_words()],
+		JobReadout.hands(view) == 5 and _quiet_words().has("Orrin sends them"))
+	h._assert_hud("…and the kitted/bare split", _job_says("2 with sleds · 3 bare-handed"))
+	h._assert_hud("…and the ETA", _job_says("Back to 30 in about 18 turns."))
+	h._assert_hud("…with no commit row", not _view_says("Stop working here"))
+	_sent.clear()
+	h._assert_hud("the Priority choice is there", _view_press_priority("high"))
 	h._assert_hud("…and High sends `set 30 high` (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d stone set 30 high" % bid)
 	_sent.clear()
-	_press(BandOrdersSheets.META_RELEASE)
-	h._assert_hud("Crew all stone yourself sends the whole-kind `release` (got `%s`)" % _last_line(),
+	await _press_run_by()
+	h._assert_hud("Crew it all yourself sends the whole-kind `release` (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d stone release" % bid)
 
 	# The player's stone.
 	var mine := chief_band(false)
 	_push(mine)
-	_open_deposit(_workings._stone_working(_workings.STONE_TAKE))
+	await _open_deposit(_workings._stone_working(_workings.STONE_TAKE))
+	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("band_orders_stone_yours")
-	h._assert_hud("the player's stone shows the offer strip", _has_text("Orrin could keep stone on hand for you."))
-	h._assert_hud("…over today's Assign diggers sheet", _find_meta(_sheet(), HudWidgets.COMPOSE_COMMIT_META) != null)
+	h._assert_hud("the player's stone shows the offer", _job_says("Orrin could keep stone on hand for you."))
+	h._assert_hud("…beside the job's own `Stop` or `Start` (%s)" % [_job_verbs()],
+		_job_verbs().has("Stop") or _job_verbs().has("Start"))
 	_sent.clear()
-	h._assert_hud("Hand it to Orrin is live", _press(BandOrdersSheets.META_CLAIM))
+	h._assert_hud("Hand it to Orrin is live", _job_press("Hand it to Orrin"))
 	h._assert_hud("…and sends `claim` (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d stone claim" % int(mine["band_id"]))
+	h._hud._jobs.close()
 
-func _find_priority_button(level: String) -> Button:
-	return _find_priority(_sheet(), level)
-
-func _find_priority(node: Node, level: String) -> Button:
-	if node is Button and node.has_meta(HudWorkVocab.WORK_PRIORITY_RUNG_META) \
-			and String(node.get_meta(HudWorkVocab.WORK_PRIORITY_RUNG_META)) == level \
-			and not node.is_queued_for_deletion():
-		return node as Button
-	for child in node.get_children():
-		var found := _find_priority(child, level)
-		if found != null:
-			return found
-	return null
+## Press a priority word on the big view.
+func _view_press_priority(level: String) -> bool:
+	return JobReadout.press_action(h._hud._jobs.view, JobModel.action(JobVocab.OP_PRIORITY, {"level": level}))
 
 # ---- Wood -----------------------------------------------------------------------------------------
 
@@ -287,14 +383,26 @@ func _band_with_player_wood_stand() -> Dictionary:
 			row["order_kind"] = ""
 	return band
 
-func _footer_buttons() -> Array:
-	var out: Array = []
-	var done := _find_meta(_sheet(), HudComposeVocab.DONE_BUTTON_META)
-	if done == null:
-		return out
-	for child in done.get_parent().get_children():
-		out.append(child)
-	return out
+## What the land cannot keep up with and what the store loses are different figures, and each says which.
+func _two_falls_say_which() -> void:
+	var hungry := chief_band()
+	var food: Dictionary = (hungry["band_orders"] as Array)[0]
+	food["draw"] = float(food["take"]) + FOOD_SHORT
+	food["sustainable"] = float(food["draw"]) - LAND_SHORT
+	await _open_order(hungry, "food")
+	h._hud._jobs.open_big()
+	await h._settle()
+	var said := "\n".join(PackedStringArray(JobReadout.lines(h._hud._jobs.view)))
+	h._assert_hud("a falling store says no second figure for its fall (%s)" % said,
+		not said.contains("more eaten than the land gives") and said.contains("The land gives too little."))
+	var drawn := snappedf(float(food["draw"]), 0.1)
+	var taken := snappedf(float(food["take"]), 0.1)
+	var sums := "Food in store falls %s a turn: %s in, %s eaten." % [WorkListModel.figure_text(drawn - taken),
+		WorkListModel.figure_text(taken), WorkListModel.figure_text(drawn)]
+	h._assert_hud("…and the store's fall is one sentence whose sums agree (%s)" % sums, said.contains(sums))
+	h._hud._jobs.close_big()
+	await h._settle()
+
 
 func _wood_sheets() -> void:
 	var band := chief_band(true, true, true, 12.0, 4.0)
@@ -302,155 +410,127 @@ func _wood_sheets() -> void:
 	var wx: int = _workings.WORKING_TILE_X
 	var wy: int = _workings.WORKING_TILE_Y
 	_push(band)
-	# 1. The whole-order sheet, opened from the Work tab's order line.
-	h._hud._drawercompose.close_compose_sheet()
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "wood")
-	await h._settle()
+	# 1. The whole order's job, opened from the Work tab's order line.
+	await _open_order(band, "wood")
 	await h._save("band_orders_wood_chief")
-	h._assert_hud("the wood order sheet is titled for the material and the band",
-		_has_text("Wood") and _has_text(HudFormat.band_name(band)))
-	h._assert_hud("…names the stands he works by their coordinates, with no tile `here` mark",
-		_has_text("Wood (%d, %d)" % [wx, wy]) and _has_text("Wood (70, 17)") and not _has_text("· here"))
-	h._assert_hud("…and that he leaves them to grow back", _has_text("He leaves every stand to grow back."))
-	h._assert_hud("…and no short warning while the stands regrow enough", not _has_text("⚠ Stands in reach"))
-	var release := _find_meta(_sheet(), BandOrdersSheets.META_RELEASE)
-	h._assert_hud("…with `Crew all wood yourself` carrying the stand count",
-		release is Button and (release as Button).text == "Crew all wood yourself"
-		and (release as Button).tooltip_text == "Takes Orrin's 2 wood stands back to you")
-	var footer := _footer_buttons()
-	var done := _find_meta(_sheet(), HudComposeVocab.DONE_BUTTON_META)
-	h._assert_hud("…at the LEFT of the footer, before the gap, with Done at the right",
-		release != null and done != null and footer.find(release) >= 0 and footer.find(release) < footer.find(done) - 1
-		and (release as Control).global_position.x < (done as Control).global_position.x)
+	h._assert_hud("the wood order's job is titled for the material and the band (%s)" % [_quiet_words()],
+		h._hud._jobs.model().get("title") == "Wood" and _quiet_words().has(HudFormat.band_name(band)))
+	h._assert_hud("…names each stand he works by its ground, with no tile `here` mark (%s)" % [_place_names()],
+		_place_names() == ["Karst Highland", "Mixed Woodland"] and not _view_says("· here"))
+	h._assert_hud("…and the big view says the order's state once",
+		JobReadout.lines(h._hud._jobs.view).filter(func(line: String) -> bool:
+			return line.begins_with("Falling")).size() <= 1)
+	h._assert_hud("…each stand saying which way it lies (%s)" % str(h._hud._jobs.view.section(JobVocab.S_PLACES)),
+		_view_matches("\\d+ hex(es)? (N|S|E|W|NE|NW|SE|SW)\\b"))
+	h._assert_hud("…and that he leaves them to grow back", _job_says("%s leaves every stand to grow back." % (band["leader_name"] if band.has("leader_name") else "Orrin")))
+	h._assert_hud("…and no short warning while the stands regrow enough", not _job_says("Stands in reach"))
+	var named := await _run_by_names()
+	h._assert_hud("…with `Run by` naming him and carrying the stand count (%s / %s)" % [named, _run_by_hover()],
+		_job_verbs().is_empty() and named == "Orrin"
+		and _run_by_hover().contains("Takes Orrin's 2 wood stands back to you"))
 	_sent.clear()
-	_press(BandOrdersSheets.META_RELEASE)
+	await _press_run_by()
 	h._assert_hud("…and it sends the whole-kind `release` (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d wood release" % bid)
-	var short := chief_band(true, true, true, 12.0, 0.7)
-	_push(short)
-	h._hud._drawercompose.refresh_compose_sheet()
-	await h._settle()
+	await _refresh_order(chief_band(true, true, true, 12.0, 0.7))
 	await h._save("band_orders_wood_short")
-	h._assert_hud("stands that regrow too little draw the amber line",
-		_has_text("⚠ Stands in reach regrow 0.7 wood a turn"))
+	h._assert_hud("stands that regrow too little draw the warning line (%s)" % [_job_notes()],
+		_job_says("Stands in reach regrow 0.7 wood a turn") and not _job_says("⚠"))
+	await _two_falls_say_which()
+	await _open_order(band, "wood")
+	h._assert_hud("…and the heading's state is plain ink, short of danger",
+		(h._hud._jobs.model()["quiet"] as Array).all(
+			func(q: Dictionary) -> bool: return q.get("tone") != LookStyle.Tone.DANGER))
 
-	# 2. The tile's own sheet on a stand the chief works.
+	# 2. The job on a stand the chief works.
 	_push(band)
 	_sent.clear()
-	_open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
-	await h._settle()
+	await _open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
 	await h._save("band_orders_wood_stand_chief")
-	h._assert_hud("a chief's stand opens the Assign sheet, not the whole order",
-		not _has_text("Orrin keeps wood on hand") and _has_text("Orrin cuts this stand for"))
-	h._assert_hud("…with `Crew this stand yourself` and no Stop working here",
-		_find_meta(_sheet(), BandOrdersSheets.META_RELEASE) is Button
-		and (_find_meta(_sheet(), BandOrdersSheets.META_RELEASE) as Button).text == "Crew this stand yourself"
-		and not _commit_visible())
-	h._assert_hud("…every other control disabled", _has_disabled_button())
-	_press(BandOrdersSheets.META_RELEASE)
+	h._assert_hud("a chief's stand says who sends them, not the whole order (%s)"
+			% [h._hud._jobs.model().get("quiet", [])],
+		str(h._hud._jobs.model().get("quiet", [])).contains("Orrin sends them"))
+	var stand_named := await _run_by_names()
+	h._assert_hud("…the words and `Run by` naming the wood order on their hovers",
+		_hovers_saying("Orrin cuts this stand for the wood order.") == 2)
+	h._assert_hud("…with `Run by` naming him and no Stop (%s / %s)" % [stand_named, _job_verbs()],
+		_job_verbs().is_empty() and stand_named == "Orrin")
+	h._hud._jobs.close_big()
+	await h._settle()
+	h._assert_hud("…and nothing else to press in its columns", _job_controls() == 0)
+	await _press_run_by()
 	h._assert_hud("…and releasing the stand sends its tile (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d wood release %d %d" % [bid, wx, wy])
 
-	# 3. An empty site under the chief's order: today's sheet, Cut live, one dim line.
+	# 3. An empty site under the chief's order: a live job, one line.
 	var empty: Dictionary = _workings._wood_working(_workings.WOOD_OVER_CUT)
 	empty["tile_x"] = 24
 	empty["tile_y"] = 16
-	_open_deposit(empty)
+	await _open_deposit(empty)
+	h._hud._jobs.open_big()
 	await h._settle()
 	await h._save("band_orders_wood_site_empty")
-	h._assert_hud("an empty site shows the dim line",
-		_has_text("Orrin keeps wood — what you cut here counts toward his order."))
-	h._assert_hud("…with the commit live and no strip", _commit_visible() and not _commit_disabled()
-		and _find_meta(_sheet(), BandOrdersSheets.META_ROW_STRIP) == null)
+	h._assert_hud("an empty site says hand work counts (%s)" % [_job_notes()],
+		_job_says("Orrin keeps wood — what you cut here counts toward that order."))
+	h._assert_hud("…with `Start` and no offer (%s)" % [_job_verbs()], _job_verbs() == ["Start"])
+	h._hud._jobs.close()
 
-	# 4. A stand the player holds under the chief's order: dashed offer, sheet fully live.
+	# 4. A stand the player holds under the chief's order: the offer, the job fully live.
 	var mine := _band_with_player_wood_stand()
 	_push(mine)
-	_open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
-	await h._settle()
+	await _open_deposit(_workings._wood_working(_workings.WOOD_OVER_CUT))
 	await h._save("band_orders_wood_stand_yours")
-	h._assert_hud("a player's stand offers `Orrin could cut this stand for you`",
-		_has_text("Orrin could cut this stand for you"))
-	h._assert_hud("…over a fully live sheet", _commit_visible() and not _commit_disabled())
+	var mine_named := await _run_by_names()
+	h._assert_hud("a player's stand is `Run by` you (%s)" % mine_named, mine_named == JobVocab.RUN_BY_YOU)
+	h._assert_hud("…saying he could cut it for him",
+		_run_by_hover() == "Orrin could cut this stand for you.")
+	h._hud._jobs.close_big()
+	await h._settle()
+	h._assert_hud("…over a live job", _job_controls() > 0 and _job_verbs().has("Stop"))
 	_sent.clear()
-	_press(BandOrdersSheets.META_CLAIM)
-	h._assert_hud("…and Hand it to Orrin sends `claim` with the tile (got `%s`)" % _last_line(),
+	await _press_run_by()
+	h._assert_hud("…and it sends `claim` with the tile (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d wood claim %d %d" % [int(mine["band_id"]), wx, wy])
-
-func _commit_button() -> Button:
-	var node := _find_meta(_sheet(), HudWidgets.COMPOSE_COMMIT_META)
-	return node as Button if node is Button else null
-
-func _commit_visible() -> bool:
-	var button := _commit_button()
-	return button != null and button.visible
-
-func _commit_disabled() -> bool:
-	var button := _commit_button()
-	return button == null or button.disabled
-
-func _has_disabled_button(node: Node = null) -> bool:
-	if node == null:
-		node = _sheet()
-	if node.is_queued_for_deletion():
-		return false
-	if node is BaseButton and (node as BaseButton).disabled:
-		return true
-	for child in node.get_children():
-		if _has_disabled_button(child):
-			return true
-	return false
+	h._hud._jobs.close()
 
 # ---- Food and fodder --------------------------------------------------------------------------------
 
 func _food_sheets() -> void:
 	var band := chief_band()
 	h._set_world_herds(_pens() + [HerdFx.herd_fixture()])
-	_push(band)
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "food")
-	await h._settle()
+	await _open_order(band, "food")
 	await h._save("band_orders_food_below")
-	h._assert_hud("the Food sheet names the chief", _has_text("Orrin keeps the band fed"))
-	h._assert_hud("…states what the band eats", _has_text("eats 4.0 food a turn."))
-	h._assert_hud("…lists a hunt source", _has_text("Hunt Red Deer"))
+	h._assert_hud("the Food job names the chief (%s)" % [_quiet_words()],
+		h._hud._jobs.model().get("title") == "Food" and _quiet_words().has("Orrin sends them"))
+	h._assert_hud("…states what the band eats", _view_says("eats 4.0 food a turn."))
+	h._assert_hud("…lists a hunt source (%s)" % [_place_names()], _place_names().has("Red Deer"))
 	h._assert_hud("…and names a patch by its real tile, not (-1, -1)",
-		_has_text("Harvest (%d, %d)" % [HARVEST_X, HARVEST_Y]) and not _has_text("(-1, -1)"))
-	h._assert_hud("…and that he works every row at Best", _has_text("Every row works at Best and never overdraws."))
-	h._assert_hud("…and the by-products", _has_text("Also brings in hide +0.4 and bone +0.2 a turn."))
-	var above := chief_band(true, true, true, 26.0)
-	_push(above)
-	h._hud._drawercompose.refresh_compose_sheet()
-	await h._settle()
+		_place_names().has("Alluvial Plain") and not _view_says("(-1, -1)"))
+	h._assert_hud("…and that he works every row at Best", _job_says("Every place is worked at Best and never overdrawn."))
+	h._assert_hud("…and the by-products (%s)" % [_job_notes()],
+		_job_says("Also brings in hide +0.4 and bone +0.2 a turn."))
+	await _refresh_order(chief_band(true, true, true, 26.0))
 	await h._save("band_orders_food_above")
-	h._assert_hud("above the target he eases every row to Learning",
-		_has_text("Above 20 turns, every row eases to Learning."))
-	var crewed := chief_band(true, true, false, 26.0)
-	_push(crewed)
-	h._hud._drawercompose.refresh_compose_sheet()
-	await h._settle()
+	h._assert_hud("above the target he eases every row to Gently",
+		_job_says("Above 20 turns, every place eases to Gently."))
+	await _refresh_order(chief_band(true, true, false, 26.0))
 	h._assert_hud("…and a food order the player crews himself says nothing of easing",
-		not _has_text("eases every row") and not _has_text("works at Best and never"))
+		not _job_says("eases to Gently") and not _job_says("worked at Best and never"))
 
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "fodder")
-	await h._settle()
+	await _open_order(band, "fodder")
 	await h._save("band_orders_fodder")
-	h._assert_hud("the Fodder sheet names the herds", _has_text("Orrin keeps the herds fed"))
-	h._assert_hud("…and what eats the hay", _has_text("What eats it".to_upper()) or _has_text("What eats it"))
-	h._assert_hud("…with a range/fodder split bar per herd", _find_meta(_sheet(), BandOrdersSheets.META_PEN_BAR) != null)
-	h._assert_hud("…listing the tamed herd that draws fodder beside the pens", _has_text("(63, 17)"))
-	h._assert_hud("…and not the tamed herd its range feeds outright", not _has_text("(60, 15)"))
+	h._assert_hud("the Fodder job is the herds' (%s)" % [_quiet_words()],
+		h._hud._jobs.model().get("title") == "Fodder" and _quiet_words().has("Orrin sends them"))
+	h._assert_hud("…and what eats the hay", _view_says("What eats it"))
+	var eats: Control = h._hud._jobs.view.section(JobVocab.S_EATS)
+	var pen_bars: Array = eats.find_children("*", "Control", true, false).filter(
+		func(n: Node) -> bool: return n is LookStyle.LookBar) if eats != null else []
+	h._assert_hud("…with a range/fodder split bar per herd (%d bars, %d herds)"
+			% [pen_bars.size(), (_section(JobVocab.S_EATS).get("pens", []) as Array).size()],
+		not pen_bars.is_empty() and pen_bars.size() == (_section(JobVocab.S_EATS).get("pens", []) as Array).size())
+	h._assert_hud("…listing the tamed herd that draws fodder beside the pens", _view_says("(63, 17)"))
+	h._assert_hud("…and not the tamed herd its range feeds outright", not _view_says("(60, 15)"))
 	await _food_figures_sheet()
-
-## Each source line's printed figure on the open sheet, in row order.
-func _source_figures(node: Node, out: Array = []) -> Array:
-	if node.is_queued_for_deletion():
-		return out
-	if node.has_meta(BandOrdersSheets.META_SOURCE_ROW):
-		out.append((node.get_child(node.get_child_count() - 1) as Label).text)
-		return out
-	for child in node.get_children():
-		_source_figures(child, out)
-	return out
 
 ## A need row between hunts, a far hunt whose packs partly spoil, a stood-down kept herd with a
 ## leftover forecast and no crew, and an ordinary crewed patch: the figures sum to the order's take.
@@ -458,27 +538,26 @@ func _food_figures_sheet() -> void:
 	var band := chief_band()
 	band["band_orders"][0]["take"] = FIGURES_TAKE
 	band["labor_assignments"] = [
-		_row("hunt", 70, 17, 0, "food", true, {"fauna_id": NEED_HERD_ID, "herd_id": NEED_HERD_ID,
+		_row("hunt", 66, 19, 0, "food", true, {"fauna_id": NEED_HERD_ID, "herd_id": NEED_HERD_ID,
 			"move_with_herd": true, "realized_yield": 0.0, "sustainable_yield": NEED_SUSTAINABLE}),
 		_row("hunt", 90, 30, FAR_PARTY, "food", true, {"fauna_id": FAR_HERD_ID, "herd_id": FAR_HERD_ID,
 			"realized_yield": FAR_REALIZED, "eaten_shortfall": FAR_SHORTFALL, "party_workers": FAR_PARTY,
 			"sustainable_yield": FAR_REALIZED}),
-		_row("hunt", 66, 19, 0, "food", true, {"fauna_id": KEPT_HERD_ID, "herd_id": KEPT_HERD_ID,
+		_row("hunt", 70, 17, 0, "food", true, {"fauna_id": KEPT_HERD_ID, "herd_id": KEPT_HERD_ID,
 			"realized_yield": KEPT_LEFTOVER_REALIZED, "standing_yield": KEPT_STANDING,
 			"sustainable_yield": KEPT_LEFTOVER_REALIZED}),
 		_row("forage", HARVEST_X, HARVEST_Y, 6, "food", true, {"realized_yield": CREWED_REALIZED,
 			"sustainable_yield": CREWED_REALIZED}),
 	]
-	_push(band)
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), "food")
-	await h._settle()
+	await _open_order(band, "food")
 	await h._save("band_orders_food_figures")
-	var figures := _source_figures(_sheet())
-	h._assert_hud("the Food sheet lists all four sources (got %s)" % str(figures),
+	var figures := _place_takes()
+	h._assert_hud("the Food job lists all four sources (got %s)" % str(figures),
 		figures.size() == FIGURES_EXPECTED.size())
-	var names := ["a need row reads its sustainable rate", "a far hunt loses what spoils uneaten",
-		"a stood-down row reads its standing yield, not the leftover forecast",
-		"a crewed row reads its realized rate"]
+	# Most hands first, then the nearest.
+	var names := ["a crewed row reads its realized rate", "a far hunt loses what spoils uneaten",
+		"a need row reads its sustainable rate",
+		"a stood-down row reads its standing yield, not the leftover forecast"]
 	var sum := 0.0
 	for i in range(FIGURES_EXPECTED.size()):
 		var got := String(figures[i]) if i < figures.size() else ""
@@ -488,7 +567,7 @@ func _food_figures_sheet() -> void:
 		is_equal_approx(sum, FIGURES_TAKE))
 
 ## The sim lists a band's store-keeping rows (a tile's store, the band's own) under the food order;
-## they bring no food in, so the sheet names only the real sites.
+## they bring no food in, so the job names only the real sites.
 func _food_store_rows_sheet() -> void:
 	var band := chief_band()
 	band["band_orders"][0]["take"] = CREWED_REALIZED
@@ -502,35 +581,25 @@ func _food_store_rows_sheet() -> void:
 	]
 	await _open_order(band, "food")
 	await h._save("band_orders_food_store_rows")
-	var names := _source_names(_sheet())
-	h._assert_hud("the Food sheet lists the real site (got %s)" % str(names),
-		names.has("Harvest (%d, %d)" % [HARVEST_X, HARVEST_Y]))
+	var names := _place_names()
+	h._assert_hud("the Food job lists the real site (got %s)" % str(names), names.has("Alluvial Plain"))
 	h._assert_hud("…and neither store row (got %s)" % str(names), names.size() == 1)
-
-## Each source line's name on the open sheet, in row order.
-func _source_names(node: Node, out: Array = []) -> Array:
-	if node.is_queued_for_deletion():
-		return out
-	if node.has_meta(BandOrdersSheets.META_SOURCE_ROW):
-		out.append(String(node.get_meta(BandOrdersSheets.META_SOURCE_ROW)))
-		return out
-	for child in node.get_children():
-		_source_names(child, out)
-	return out
 
 # ---- One total, its split on hover ----------------------------------------------------------------
 
-func _total_label() -> Label:
-	return _find_meta(_sheet(), BandOrdersSheets.META_TAKE_TOTAL) as Label
-
-## The tooltip on the total's figure and on its unit; `?` where they differ or could not be hovered.
+## The total's hover, `""` when it has none; `?` where it could not be hovered.
 func _total_tip() -> String:
-	var figure := _total_label()
-	var unit := figure.get_parent().get_child(1) as Label
-	for label: Label in [figure, unit]:
-		if label.tooltip_text != "" and label.mouse_filter != Control.MOUSE_FILTER_STOP:
-			return "?"
-	return figure.tooltip_text if figure.tooltip_text == unit.tooltip_text else "?"
+	var section: Control = h._hud._jobs.view.section(JobVocab.S_PLACES)
+	var label := section.get_node("Title").get_child(0) as Label
+	if label.tooltip_text != "" and label.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		return "?"
+	return label.tooltip_text
+
+## The places' total, said once: beside the hands that bring it. Its split is on the list's heading.
+func _total_label() -> Label:
+	var section: Control = h._hud._jobs.view.section(JobVocab.S_CREW)
+	var good := section.find_child("Good", true, false)
+	return good.find_child("Figure", true, false).get_child(0) as Label
 
 func _figure_sum(figures: Array) -> float:
 	var sum := 0.0
@@ -546,15 +615,15 @@ func _tip_sum(tip: String) -> float:
 	return sum
 
 func _assert_total(label: String, take: float, tip: String) -> void:
-	var figures := _source_figures(_sheet())
+	var figures := _place_takes()
 	var got := _total_tip()
 	h._assert_hud("%s: the total printed is everything (got `%s`)" % [label, _total_label().text],
-		_total_label().text == "%.2f" % take)
+		is_equal_approx(_total_label().text.to_float(), take))
 	h._assert_hud("%s: the printed sources add up to it (got %s)" % [label, str(figures)],
 		is_equal_approx(_figure_sum(figures), take))
 	h._assert_hud("%s: the tooltip splits it (got `%s`)" % [label, got.c_escape()],
 		got == tip and is_equal_approx(_tip_sum(got), take))
-	h._assert_hud("%s: with no separate `yours` line" % label, not _has_text("crews:"))
+	h._assert_hud("%s: with no separate `yours` line" % label, not _view_says("crews:") and not _view_says("Yours:"))
 
 func _band_with_own_hunt() -> Dictionary:
 	var band := chief_band()
@@ -563,14 +632,6 @@ func _band_with_own_hunt() -> Dictionary:
 		{"fauna_id": OWN_HERD_ID, "herd_id": OWN_HERD_ID, "realized_yield": OWN_FOOD,
 		"sustainable_yield": OWN_FOOD}))
 	return band
-
-func _open_order(band: Dictionary, kind: String) -> void:
-	_push(band)
-	h._hud._drawercompose.close_compose_sheet()
-	h._hud._drawercompose.open_order_sheet(int(band["entity"]), kind)
-	# The sheet's card fits over two frames.
-	await h._settle()
-	await h._settle()
 
 func _total_sheets() -> void:
 	await _open_order(_band_with_own_hunt(), "food")
@@ -584,26 +645,27 @@ func _total_sheets() -> void:
 	await _open_order(chief_band(), "food")
 	h._assert_hud("with no row of yours the total has no tooltip", _total_tip() == "")
 	h._assert_hud("…and every row that brings food in is listed, the hay patch's too",
-		is_equal_approx(_figure_sum(_source_figures(_sheet())), BAND_FOOD_TAKE))
+		is_equal_approx(_figure_sum(_place_takes()), BAND_FOOD_TAKE))
 
 	await _open_order(chief_band(), "fodder")
 	await h._save("band_orders_fodder_total")
-	var figures := _source_figures(_sheet())
-	h._assert_hud("the Fodder sheet lists the food patch's hay as a source (got %s)" % str(figures),
+	var figures := _place_takes()
+	h._assert_hud("the Fodder job lists the food patch's hay as a source (got %s)" % str(figures),
 		figures.size() == 2 and is_equal_approx(_figure_sum(figures), BAND_FODDER_TAKE))
 	h._assert_hud("…once, with no second line saying it comes home",
-		not _has_text("comes home with the food"))
+		not _view_says("comes home with the food"))
 	h._assert_hud("…and no tooltip, no row being yours", _total_tip() == "")
 
 	var wood := _band_with_player_wood_stand()
 	await _open_order(wood, "wood")
 	await h._save("band_orders_wood_total")
 	_assert_total("wood with a stand of yours", WOOD_TAKE, WOOD_SPLIT_TIP)
-	h._assert_hud("…your stand is marked as yours, below his",
-		_has_text("50% left · yours") and _source_figures(_sheet()) == ["+0.80", "+1.40"])
-	var release := _find_meta(_sheet(), BandOrdersSheets.META_RELEASE) as Button
+	h._assert_hud("…your stand alone is marked as yours (%s)" % [_places()],
+		_places().size() == 2 and _places()[0][1].ends_with("yours") and not _places()[1][1].contains("yours")
+		and _places()[0][4] == "50%" and _place_takes() == ["+1.40", "+0.80"])
 	h._assert_hud("…and the release still counts only his stands",
-		release.tooltip_text == "Takes Orrin's 1 wood stand back to you")
+		_hovers_saying("Takes Orrin's 1 wood stand back to you") == 1)
+	h._hud._jobs.close()
 
 # ---- Hunt and gather ---------------------------------------------------------------------------------
 
@@ -612,22 +674,50 @@ func _hunt_sheets() -> void:
 	_push(band)
 	var herd: Dictionary = HerdFx.herd_fixture()
 	h._show_herd(herd)
-	h._compose_herd(herd)
+	h._job_herd(herd)
 	await h._settle()
 	await h._save("band_orders_hunt_chief")
-	h._assert_hud("a chief's hunt row wears his strip", _has_text("Orrin hunts this for"))
-	h._assert_hud("…naming the food order", _find_meta(_sheet(), BandOrdersSheets.META_ORDER_LINK) != null)
+	var quiet: Array = h._hud._jobs.model().get("quiet", [])
+	h._assert_hud("a chief's hunt says he sends them (%s)" % [quiet], str(quiet).contains("Orrin sends them"))
+	h._assert_hud("…and those words open his order", quiet.any(func(q: Dictionary) -> bool:
+		return String((q.get("action", {}) as Dictionary).get(JobVocab.OP, "")) == JobVocab.OP_ORDER))
+	var hunt_named := await _run_by_names()
+	h._assert_hud("…the words and `Run by` naming the food order on their hovers (%s)" % hunt_named,
+		hunt_named == "Orrin" and _hovers_saying("Orrin hunts this for the food order.") == 2)
 	_sent.clear()
-	h._assert_hud("Crew it yourself is live", _press(BandOrdersSheets.META_RELEASE))
+	h._assert_hud("Crew it yourself is live", await _press_run_by())
 	h._assert_hud("…and releases that herd (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d food release %s" % [int(band["band_id"]), HERD_ID])
 	var mine := chief_band(true, true, true, 12.0, 4.0, false)
 	_push(mine)
-	h._compose_herd(herd)
+	h._job_herd(herd)
 	await h._settle()
 	await h._save("band_orders_hunt_yours")
-	h._assert_hud("a player's hunt row is offered to him", _has_text("Orrin could hunt this for the food order."))
+	var mine_hunt := await _run_by_names()
+	h._assert_hud("a player's hunt row is offered to him (%s)" % mine_hunt, mine_hunt == JobVocab.RUN_BY_YOU)
+	h._assert_hud("…`Run by` saying he could hunt it for the food order",
+		_run_by_hover() == "Orrin could hunt this for the food order.")
 	_sent.clear()
-	_press(BandOrdersSheets.META_CLAIM)
-	h._assert_hud("Hand it to Orrin claims that herd (got `%s`)" % _last_line(),
+	await _press_run_by()
+	h._assert_hud("Let Orrin claims that herd (got `%s`)" % _last_line(),
 		_last_line() == "band_order 0 %d food claim %s" % [int(mine["band_id"]), HERD_ID])
+	h._hud._jobs.close()
+
+
+## A wood order nobody cuts for: nothing near camp, and a store far under its goal.
+func _empty_order() -> void:
+	var band := chief_band()
+	band["band_orders"][3] = _order("wood", 30, "low", true, 0.0, 8.0, [0, 0], [0, 0], 0.0, 4.0)
+	band["labor_assignments"] = (band["labor_assignments"] as Array).filter(
+		func(row: Dictionary) -> bool: return String(row.get("material", "")) != "wood")
+	await _open_order(band, "wood")
+	h._assert_hud("an order with no places says so (%s)" % [_job_notes()], _view_says("No wood places near camp."))
+	h._assert_hud("…and says nothing of a full pile while the store is under its goal",
+		not str(h._hud._jobs.model()).contains("Nothing cut while"))
+	h._hud._jobs.close()
+
+
+func _view_matches(pattern: String) -> bool:
+	var regex := RegEx.create_from_string(pattern)
+	return JobReadout.lines(h._hud._jobs.view).any(
+		func(line: String) -> bool: return regex.search(line) != null)

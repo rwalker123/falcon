@@ -195,7 +195,7 @@ While `tribe_leader_acting`, the tribe or city is drawn with nobody in it, and t
 fills it is `takes over in N turns` (`HudLeaderVocab.takes_over`). The leader block draws the empty
 frame, `No tribe leader` / `No city leader` and `Choose…`; the assign panel's row reads `No leader`
 with no experience difference and is listed under NEEDS A LEADER for everyone, the stand-in included;
-the picker's subtitle and the orb row say the same. The stand-in's own rows carry only the band or
+the picker's subtitle and the need say the same. The stand-in's own rows carry only the band or
 ward title they hold: `HudFormat.is_seat_ward` is false for the whole city, and a band's tribe line
 states no title or reach for them.
 
@@ -261,7 +261,7 @@ leader, named by `city_mayor_name`, is titled Mayor.
 - **The footer** says who goes to the pool once somebody is chosen: the settled holder, unless they
   take the post left behind (`_pooled_line`, units too).
 - **Sections**: in the pool, then its own bands / wards / units, then elsewhere, for every kind of
-  post. In the field a unit has only `MARCHING WITH THEM`, and away from camp only `WITH THEM`. Each head is the faction Work tab's
+  post. In the field a unit has only `MARCHING WITH THEM`, and away from camp only `WITH THEM`. Each head is the faction page's
   (`FactionWorkView.section_head`), and the whole line folds it. The first section opens; the
   rest show their count. A filter or a search opens every section with a match; clearing it leaves
   the chosen leader's open too. `_open_sections` is set when a section is first drawn and
@@ -309,7 +309,7 @@ non-empty pool: the command cannot ask for a new leader while anyone is free.
 | `ui/hud/ArmyLeadership.gd` | Pure reads of the army rows: posts, the field rule, the problems, empty posts |
 | `ui/hud/ArmyLeaderCards.gd` | The Leadership and Location groups of the detail column |
 | `ui/hud/ArmyMapController.gd` | The army unit card on the map, the headquarters move pick, the range model |
-| `ui/hud/LeaderController.gd` | Owns the leader rows, the sheet, the orb rows and the command |
+| `ui/hud/LeaderController.gd` | Owns the leader rows, the sheet, the needs and the command |
 | `ui/hud/LeaderRules.gd` | Pure rules: places, at home, ordering, groups, fill choices |
 | `ui/hud/LeaderDetails.gd` | The details mode's head, lines and allowed actions (pure builders) |
 | `ui/hud/LeaderStatBars.gd` | A leader's statistic bars, and the bar the experience column shares |

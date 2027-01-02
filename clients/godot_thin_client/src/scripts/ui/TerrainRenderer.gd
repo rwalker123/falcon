@@ -880,8 +880,13 @@ func update_shader_quad(radius: float, origin: Vector2, viewport_size: Vector2) 
 	m.set_shader_parameter("road_at_risk_color",
 		Vector3(HudStyle.DANGER.r, HudStyle.DANGER.g, HudStyle.DANGER.b))
 	m.set_shader_parameter("fow_enabled", _view._fow_enabled)
-	m.set_shader_parameter("bg_color", _view.TERRAIN_BG_COLOR)
-	m.set_shader_parameter("fog_color", _view._fow_fog_fill_color)
+	m.set_shader_parameter("bg_color", _view.backdrop_color())
+	m.set_shader_parameter("fog_color", _view.unknown_fill())
+	var window := Vector2i.ZERO
+	if _view.map_view_open():
+		var known: KnownLand = _view.map_camera().known
+		window = Vector2i(known.cut, known.span)
+	m.set_shader_parameter("col_window", window)
 	m.set_shader_parameter("mist_color", Vector3(_view._fow_mist_color.r, _view._fow_mist_color.g, _view._fow_mist_color.b))
 	m.set_shader_parameter("mist_blend", _view._fow_mist_blend)
 	# FoW boundary softening: radius-relative (like blend_band) so the mist gradient is zoom-invariant.

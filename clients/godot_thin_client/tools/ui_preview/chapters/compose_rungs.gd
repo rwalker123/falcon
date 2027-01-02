@@ -8,15 +8,18 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 114
+const EXPECTED_CHECKPOINTS := 112
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const DoorQ := preload("res://tools/ui_preview/door_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
 ## rung off its own flags through this, and re-stamps after any mutation of them.
@@ -120,16 +123,19 @@ func _reopen_taming_herd_fixture() -> Dictionary:
 	HerdFx.set_managed_herders(fixture, REOPEN_TAMING_HERDERS)
 	return RungFx.stamp_herd(fixture)
 
-## The Tame rung's running FACE at a given meter, composed through the shipped formats — the leading
-## run of what the checked box says, which the stale-vs-fresh claim matches as a prefix.
-##
-## **THE WORK PAIR IS DERIVED FROM THE METER, exactly as the fixture derives it** — both reopen herds
-## price their Tame at the ladder's own `work_cost`, so the face carries `2 / 50 work (4%)` and the
-## two candidate faces differ in BOTH halves. The claim is unchanged: it is about which HERD's meter
-## reached the face.
-func _tame_meter_face(domestication: float) -> String:
-	return HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [
-		FoodIcons.for_policy(HudConst.LABOR_POLICY_TAME), HudFormat.progress_percent(domestication)]
+## The Domesticated row at this herd's meter, as the ladder words what is still owed.
+func _owed(herd: Dictionary) -> String:
+	return "%d work" % roundi(float(herd["tame_work_cost"]) - float(herd["tame_work_done"]))
+
+## What the open job's ladder says of its rungs.
+func _job_ladder() -> String:
+	var out := PackedStringArray()
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section[Job.KIND]) != Job.S_IMPROVE:
+			continue
+		for row: Dictionary in section["rows"]:
+			out.append("%s %s" % [row["name"], row["cost"]])
+	return " | ".join(out)
 
 ## Two herds a band works at once — a FAST animal (several a turn) and a BIG one (one every several
 ## turns) — so the Current-actions rows can show both kill-RHYTHMs. `food_per_animal` is in PROVISIONS
@@ -198,7 +204,7 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = BandFx.band_fixture()
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(picker_herd)
-	h._compose_herd(picker_herd, 3, SourceForecast.FLOOR_FOOD_PEAK)
+	h._job_herd(picker_herd, 3, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("hunt_picker_ascending")
 
@@ -206,7 +212,7 @@ func run(harness) -> void:
 	# "Herders" so a pen whose workersNeeded scales with the herd doesn't look like a hunt-party bug.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.domesticated_herd_fixture())
-	h._compose_herd(HerdFx.domesticated_herd_fixture())
+	h._job_herd(HerdFx.domesticated_herd_fixture())
 	await h._settle()
 	await h._save("hunt_crew_herders")
 
@@ -236,22 +242,15 @@ func run(harness) -> void:
 	# Drive the REAL drawer-actions path (`refresh_drawer_actions` calls these), settling a frame between
 	# each so the diff-cache's deferred `queue_free` completes: without the settles, stale buttons linger
 	# in-tree, the child-count patch test misreads, and `Q.find_button_by_text` grabs the wrong node.
-	h._hud._drawercompose._clear_herd_drawer()   # drop any prior-state button so A gets a FRESH closure
+	h._show_herd(stale_herd_a)
 	await h._settle()
-	h._hud._drawercompose.build_herd_drawer_actions(stale_herd_a)   # full rebuild → button opens A
-	await h._settle()
-	h._hud._drawercompose.build_herd_drawer_actions(stale_herd_b)   # same shape → the patch path under test
-	await h._settle()
-	var stale_herd_btn = Q.find_button_by_text(
-		h._hud.herd_assign_controls, HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower())
-	assert(stale_herd_btn != null)
-	stale_herd_btn.pressed.emit()
+	h._show_herd(stale_herd_b)
 	await h._settle()
 	await h._save("herd_assign_button_targets_selected_herd")
-	# The opened compose must be herd B (the herd now shown), never the herd A it was first wired against.
-	assert(h._hud._compose.kind() == ComposeState.KIND_HERD)
-	assert(h._hud._compose.subject() == String(stale_herd_b["id"]))
-	h._hud._drawercompose.close_compose_sheet()
+	# The job standing must be herd B's (the herd now picked), never the herd A that was picked first.
+	h._assert_hud("the picked herd's job is the one on the panel (%s)" % h._hud._jobs.subject_key(),
+		h._hud._jobs.subject_key() == JobVocab.HERD_SUBJECT + String(stale_herd_b["id"]))
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 
 	# STALE-CLOSURE GUARD (forage) — the identical diff-cache pattern on the forage drawer. Before the fix
@@ -276,12 +275,12 @@ func run(harness) -> void:
 		h._hud.tile_detail.meta_clicked.emit(stale_meta_a)
 	await h._settle()
 	await h._save("forage_assign_button_targets_selected_tile")
-	# The opened compose must be tile B (subject key "70,20"), never tile A ("66,10") it was first wired to.
-	h._assert_hud("the forage drawer's button opens a FORAGE compose",
-		h._hud._compose.kind() == ComposeState.KIND_FORAGE)
+	# The opened job must be tile B ("patch:70,20"), never tile A ("66,10") it was first wired to.
+	h._assert_hud("the forage drawer's button opens a FORAGE job",
+		h._hud._jobs.is_open() and h._hud._jobs.subject_key().begins_with(JobVocab.PATCH_SUBJECT))
 	h._assert_hud("…on the tile now SHOWN (70,20), not the one it was first wired against",
-		h._hud._compose.subject() == "70,20")
-	h._hud._drawercompose.close_compose_sheet()
+		h._hud._jobs.subject_key() == JobVocab.PATCH_SUBJECT + "70,20")
+	h._hud._jobs.close()
 	h._hud._compose.reset_forage_source()
 
 	# STALE-DATA GUARD (herd) — herd_compose_reopen_fresh. The two guards above prove the retained
@@ -313,69 +312,28 @@ func run(harness) -> void:
 	# FRESH closure onto the compose-open button.
 	h._show_herd(reopen_wild)
 	await h._settle()
-	var reopen_btn = Q.find_button_by_text(
-		h._hud.herd_assign_controls, HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower())
-	assert(reopen_btn != null)
-	# Open the sheet by PRESSING the real button, then dial Tame in and press again — the second open
-	# finds `hunt_key` unchanged, so the rung survives the source-changed re-seed (`_compose_herd`'s
-	# double-open, done here through the button because the button's closure is what is under test).
-	reopen_btn.pressed.emit()
+	# BASELINE — the pre-tame numbers, so the claim below is proven to be a CHANGE and not a coincidence.
+	# The ladder's work still owed is the witness (issue #442): unambiguously per-herd, so a stale captured
+	# dict shows through it.
+	var wild_owed := _owed(_reopen_wild_herd_fixture())
+	var fresh_owed := _owed(reopen_taming)
+	h._assert_hud("precondition: the WILD herd's job owes the whole taming (%s)" % _job_ladder(),
+		_job_ladder().contains(wild_owed))
+	h._assert_hud("…and not the taming herd's remainder", not _job_ladder().contains(fresh_owed))
+	# The player closes the job and ends the turn: an open job reads the herd again and self-heals, which is
+	# why the bug read as "one turn behind" rather than as a permanent lie.
+	h._hud._jobs.close()
 	await h._settle()
-	h._hud._compose.set_hunt_improvement(HudConst.LABOR_POLICY_TAME)
-	reopen_btn.pressed.emit()
-	await h._settle()
-	# BASELINE — the pre-tame numbers, so the assertions below are proven to be a CHANGE and not a
-	# coincidence. Both sentences are built from the shipped formats, so they read what the player reads.
-	# **THE RUNNING IMPROVEMENT'S METER IS THE WITNESS** (issue #442). It was the gated Corral rung's
-	# "This herd is N% tamed" reason line, which only existed while a build verb was a picker rung; the
-	# meter on the checked Tame box states the SAME number, is the thing the player actually reads, and
-	# is unambiguously per-herd — so a stale captured dict shows through it just as plainly.
-	# **BUILT FROM THE METER FORMAT AND MATCHED AS A PREFIX.** The face carried the rung's payoff after
-	# the percent for a while (`🐾 Taming — 4% · then 1.20 food`) and no longer does — the payoff
-	# reads in the readout — so the prefix form is now equivalent to an `==`. It stays because the
-	# claim is about the METER and nothing else, whatever else a face may later gain. The percent is
-	# followed by `%` in the format, so one meter's face can never be a prefix of the other's — `0%`
-	# does not lead `34%` — and the claim is as exact as the `==` was. **The face may close on the
-	# sim's turn estimate now** (`— ≈ N turns`), which is another reason the match stays a prefix.
-	var fresh_meter := _tame_meter_face(REOPEN_TAMING_DOMESTICATION)
-	# **THE PRECONDITION IS THE ABSENCE OF THE FRESH METER, NOT THE PRESENCE OF A `0%` ONE.** A wild
-	# herd with Tame declared and nobody on it has nothing in flight, so the control is the DECLARED
-	# checkbox and quotes no meter at all — the whole point of that state, and what makes a stale
-	# declaration re-tickable. What the baseline has to establish is only that the sheet is NOT already
-	# quoting the taming herd's 4%, or the claim below would pass by coincidence.
-	h._assert_hud("precondition: the WILD herd's strip offers Tame, nothing in flight",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME) == ForageFx.IMPROVEMENT_STATE_OFFERED)
-	h._assert_hud("…and it quotes no meter at all, least of all the taming herd's",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME).contains(fresh_meter))
-	# The player closes the sheet and ends the turn. Closing matters: with the sheet OPEN the snapshot's
-	# `refresh_compose_sheet` rebuilds it against `_selection.herd()` and self-heals, which is exactly
-	# why the bug reads as "one turn behind" rather than as a permanent lie.
-	h._hud._drawercompose.close_compose_sheet()
-	await h._settle()
-	# **THE CELL is the host's child, so the survival claim is about the CELL's id** — the button
-	# under its face survives with it, and comparing the button against `get_child(0)` would compare
-	# two different nodes and fail on a drawer that patched perfectly.
-	var reopen_btn_id = Q.stacked_action_cell(reopen_btn).get_instance_id()
 	# TURN N+1 — the SAME herd id restated with taming under way, through the real per-snapshot path.
 	h._hud.reapply_selection("herd", reopen_taming)
 	await h._settle()
-	h._assert_hud("the same-herd restate PATCHES the drawer in place (the button node survives)",
-		h._hud.herd_assign_controls.get_child_count() == 1
-		and h._hud.herd_assign_controls.get_child(0).get_instance_id() == reopen_btn_id)
-	# The crew NOUN is the second half of the report: the sim now demands keepers (`herders_needed` 4),
-	# so `SourceForecast.is_managed_hunt_source` reads managed and the button — patched in place, not
-	# rebuilt — flips to "Assign herders ▸", agreeing with the drawer's own "Herders: A / 4" row.
-	h._assert_hud("…and its noun flips to herders, the sim having asked for keepers",
-		Q.action_button_face(reopen_btn)
-			== HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HERD_CREW_LABEL.to_lower())
-	reopen_btn.pressed.emit()
-	await h._settle()
+	h._assert_hud("…and its noun flips to herders, the sim having asked for keepers (%s)"
+		% Readout.herd_door_word(h),
+		Readout.herd_door_word(h).to_lower() == HudComposeVocab.HERD_CREW_LABEL.to_lower()
+			or Readout.herd_door_word(h) == HudLandPanelVocab.HERDERS)
 	await h._save("herd_compose_reopen_fresh")
-	h._assert_hud("the reopened sheet quotes the FRESH meter (4% tamed), not the captured 0%",
-		ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME).begins_with(fresh_meter))
+	h._assert_hud("the reopened job quotes the FRESH meter (%s owed), not the captured one: %s"
+		% [fresh_owed, _job_ladder()], _job_ladder().contains(fresh_owed))
 	# **THE SECOND WITNESS IS THE BUTTON'S NOUN, asserted above** — a different field entirely
 	# (`herders_needed` 0 → 4, through `SourceForecast.is_managed_hunt_source`), so the two cannot both
 	# pass off one stale-or-fresh dict by coincidence.
@@ -385,10 +343,10 @@ func run(harness) -> void:
 	# again, and reported from play neither could be read. What a head count is FOR is *am I short*,
 	# which the shed sentence and the rung row's own ⚠ now carry — so this asserts the retirement
 	# instead, on the one drawer in the corpus where a calm keeper demand used to render.
-	h._assert_hud("…and the drawer states no standing keeper bill at all — that row is retired",
-		not Q.has_label_containing(h._hud.occupant_detail, "drawn from the band")
-			and not Q.has_label_containing(h._hud.occupant_detail, "the pool covers"))
-	h._hud._drawercompose.close_compose_sheet()
+	h._assert_hud("…and the herd's words state no standing keeper bill at all — that row is retired",
+		not Readout.picked_text(h).contains("drawn from the band")
+			and not Readout.picked_text(h).contains("the pool covers"))
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_floor(SourceForecast.DEFAULT_HARVEST_FLOOR)
 	h._hud._band_labor._player_band = BandFx.band_fixture()
@@ -400,7 +358,7 @@ func run(harness) -> void:
 	# nor `reset_hunt_source` clears it — so a noun resolved from it names the crew after whichever herd
 	# was composed LAST. Tick Corral on a pen-ready herd, then select a WILD one: `is_managed_hunt_source`
 	# read true against the leftover, the header said `ASSIGN HERDERS`, and the stepper built by the very
-	# same render — from the improvement `_build_herd_assign_controls` had just RE-SEEDED — said `Hunters`.
+	# same render — from the improvement the render had just RE-SEEDED — said `Hunters`.
 	# That is the disagreement `_herd_crew_noun` was written to remove, with the sides swapped.
 	#
 	# The two herds must differ in ID (a same-id re-open is not a source change and stages nothing) and
@@ -422,25 +380,25 @@ func run(harness) -> void:
 	h._set_world_herds([crew_noun_pen, crew_noun_wild])
 	h._show_herd(crew_noun_pen)
 	await h._settle()
-	# Tick Corral on the pen-ready herd — `_compose_herd` opens, sets the axis (what the checkbox's
-	# `on_toggle` writes) and re-opens, so the sheet really is composing a pen when we leave it.
-	h._compose_herd(crew_noun_pen, Spine.COMPOSE_COUNT_UNSET, ForageFx.COMPOSE_FLOOR_UNSET, SourceForecast.IMPROVEMENT_CORRAL)
+	# Tick Corral on the pen-ready herd — `_job_herd` opens, sets the axis and re-opens, so the job
+	# really is composing a pen when we leave it.
+	h._job_herd(crew_noun_pen, Spine.COMPOSE_COUNT_UNSET, ForageFx.COMPOSE_FLOOR_UNSET, SourceForecast.IMPROVEMENT_CORRAL)
 	await h._settle()
-	h._assert_hud("precondition: the pen-ready herd's sheet really is composing a Corral",
+	h._assert_hud("precondition: the pen-ready herd's job really is composing a Corral",
 		h._hud._compose.hunt_improvement() == SourceForecast.IMPROVEMENT_CORRAL)
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
 	# Now the WILD herd, selected through the real path so its drawer actions rebuild.
 	h._show_herd(crew_noun_wild)
 	await h._settle()
-	h._assert_hud("the wild herd's drawer button asks for hunters, not the penned herd's herders",
-		Q.find_button_by_text(h._hud.herd_assign_controls,
-			HudComposeVocab.COMPOSE_OPEN_BUTTON_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower()) != null)
-	h._hud._drawercompose.open_herd_compose(crew_noun_wild)
+	h._assert_hud("the wild herd's door asks for hunters, not the penned herd's herders (%s)"
+		% Readout.herd_door_word(h),
+		Readout.herd_door_word(h) == HudLandPanelVocab.HUNT
+			or Readout.herd_door_word(h) == HudComposeVocab.HUNT_CREW_LABEL)
+	var job: BigView = h._job_herd(crew_noun_wild)
 	await h._settle()
 	await h._save("herd_compose_crew_noun_after_pen")
-	h._assert_hud("…and the sheet's eyebrow reads ASSIGN HUNTERS, not the previous herd's HERDERS",
-		h._hud._drawercompose._compose_sheet._header.text.contains(
-			(HudComposeVocab.COMPOSE_SHEET_EYEBROW_FORMAT % HudComposeVocab.HUNT_CREW_LABEL.to_lower()).to_upper()))
+	h._assert_hud("…and the job's crew is headed Hands, not the previous herd's Herders",
+		JobReadout.crew_title(job) == JobVocab.HANDS)
 	# The independent half: the STEPPER names itself from the axis the sheet re-seeded, so reading that
 	# axis back proves the header agrees with the stepper rather than the two being wrong together.
 	#
@@ -449,11 +407,10 @@ func run(harness) -> void:
 	# and its cost IS a build in flight whoever declared it. What the claim has always been about is
 	# that the slot carries THIS herd's answer rather than the pen-ready herd's leftover `Corral`, so
 	# it is stated that way rather than as an emptiness the model no longer has.
-	h._assert_hud("…and the stepper it agrees with is built on THIS herd's own improvement axis",
+	h._assert_hud("…and that crew is built on THIS herd's own improvement axis",
 		h._hud._compose.hunt_improvement() == SourceForecast.IMPROVEMENT_TAME
-		and Readout.crew_row_label(h._hud._drawercompose._compose_sheet)
-			== HudComposeVocab.HUNT_CREW_LABEL.to_upper())
-	h._hud._drawercompose.close_compose_sheet()
+		and JobReadout.crew_title(job) == JobVocab.HANDS)
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_improvement(SourceForecast.IMPROVEMENT_NONE)
 	# RESTORE the roster this block replaced rather than clearing it: `_guard_frame_herd_fields` scans
@@ -486,17 +443,17 @@ func run(harness) -> void:
 	kit_patch["patch_upkeep_demand"] = SourceForecast.NO_UPKEEP_DEMAND
 	var forage_kit_before: String = h._hud._compose.forage_kit_id()
 	h._hud._compose.set_forage_kit_id(BandFx.KIT_ID_GATHERING)
-	var basketed: Dictionary = h._hud._drawercompose._forage_priced_patch(kit_patch, kit_band)
-	var basketed_take: Dictionary = h._hud._drawercompose._forage_yield_model(kit_band, kit_patch,
+	var basketed: Dictionary = h._hud._drawercompose.forage.forage_priced_patch(kit_patch, kit_band)
+	var basketed_take: Dictionary = h._hud._drawercompose.forage.forage_yield_model(kit_band, kit_patch,
 		SourceForecast.FLOOR_FOOD_PEAK, KIT_LIVENESS_FORAGERS)
 	var basketed_cap := SourceForecast.max_useful_workers(
-		h._hud._drawercompose._forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
+		h._hud._drawercompose.forage.forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
 	h._hud._compose.set_forage_kit_id(BandFx.KIT_ID_NONE)
-	var bare: Dictionary = h._hud._drawercompose._forage_priced_patch(kit_patch, kit_band)
-	var bare_take: Dictionary = h._hud._drawercompose._forage_yield_model(kit_band, kit_patch,
+	var bare: Dictionary = h._hud._drawercompose.forage.forage_priced_patch(kit_patch, kit_band)
+	var bare_take: Dictionary = h._hud._drawercompose.forage.forage_yield_model(kit_band, kit_patch,
 		SourceForecast.FLOOR_FOOD_PEAK, KIT_LIVENESS_FORAGERS)
 	var bare_cap := SourceForecast.max_useful_workers(
-		h._hud._drawercompose._forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
+		h._hud._drawercompose.forage.forage_forecast(kit_patch, kit_band, SourceForecast.FLOOR_FOOD_PEAK))
 	h._hud._compose.set_forage_kit_id(forage_kit_before)
 	# **THE SUBSTITUTION ITSELF**, by the ratio the ROSTER states — the basket's tier over the bare
 	# hand's. Asserted as a ratio rather than as two magnitudes so a re-tuned `equipment.json` moves the
@@ -515,10 +472,10 @@ func run(harness) -> void:
 	# The pair is the claim: the first death moved neither, the second moved neither, and a fix that
 	# repriced the forecast while leaving the take on the raw patch would satisfy only the second.
 	h._assert_hud("…so the PER TURN take moves with the kit (%s against %s)"
-			% [String(bare_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, "")),
-				String(basketed_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, ""))],
-		String(bare_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, ""))
-			!= String(basketed_take.get(h._hud._drawercompose.YIELD_MODEL_TEXT, "")))
+			% [String(bare_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, "")),
+				String(basketed_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, ""))],
+		String(bare_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, ""))
+			!= String(basketed_take.get(h._hud._drawercompose.reads.YIELD_MODEL_TEXT, "")))
 	h._assert_hud("…and so does the crew the sheet asks for (%d against %d)"
 		% [bare_cap, basketed_cap], bare_cap != basketed_cap)
 	# **THE HUNT TWIN, on the same seam** — one `_kit_priced_source`, so a spelling that dies on one web
@@ -529,9 +486,9 @@ func run(harness) -> void:
 	var kit_herd: Dictionary = HerdFx.herd_fixture()
 	var hunt_kit_before: String = h._hud._compose.hunt_kit_id()
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_BIG_GAME)
-	var sledded: Dictionary = h._hud._drawercompose._hunt_priced_herd(kit_herd, kit_band)
+	var sledded: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(kit_herd, kit_band)
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	var sledless: Dictionary = h._hud._drawercompose._hunt_priced_herd(kit_herd, kit_band)
+	var sledless: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(kit_herd, kit_band)
 	h._hud._compose.set_hunt_kit_id(hunt_kit_before)
 	var sledded_carry := float(sledded.get(SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	var sledless_carry := float(sledless.get(SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
@@ -569,7 +526,7 @@ func run(harness) -> void:
 ## ⛔ **THE RETREAT'S COVERAGE WEIGHTING, DRIVEN THROUGH THE REAL SEAM.** `band_panel_preview` calls
 ## `KitRoster.party_stay_fraction` with numbers, which cannot see a feed break — and this seam has died
 ## silently before (labor-ui.md → "THE REPRICING NEEDS A LIVENESS GUARD"). So this goes through
-## `DrawerComposeController._hunt_priced_herd` at the offer roster: a quiet kit (`dispersion 0`) on a
+## `JobReadsHunt.hunt_priced_herd` at the offer roster: a quiet kit (`dispersion 0`) on a
 ## quarry that retreats, a band holding FEWER of its units than the composed crew, against the fully
 ## armed twin and the bare reading. Asserted by RATIO against those two readings, never as a magnitude:
 ## `(short − bare) × crew == (full − bare) × armed`.
@@ -610,7 +567,7 @@ func _weighted_stay_reading(quarry: Dictionary, armed: int) -> float:
 		KitRoster.KIT_HUNT_SATURATING_CREW_KEY: armed,
 		KitRoster.KIT_FORAGE_CARRY_KEY: BandFx.KIT_FORAGE_CARRY_BARE,
 	}]
-	var priced: Dictionary = h._hud._drawercompose._hunt_priced_herd(quarry, band)
+	var priced: Dictionary = h._hud._drawercompose.hunt.hunt_priced_herd(quarry, band)
 	return float(priced.get(SourceForecast.FORECAST_STAY_FRACTION_KEY, -1.0))
 
 ## The quarry's wire stay (a warren keeps one animal in four), and the crew / armed counts of the
@@ -1042,28 +999,6 @@ func _offer_quarry(id: String, species: String, size_class: String, body_mass: f
 ## Every entry the mounted kit picker is showing, as `{text, disabled}` in roster order — read off the
 ## LIVE `OptionButton` the sheet mounted, never off `KitRoster.build_kit_row` called a second time: an
 ## expectation re-derived through the builder under test asserts nothing about what was rendered.
-func _picker_entries(surface: Node) -> Array:
-	var picker := Q.find_meta_node(surface, KitRoster.KIT_PICKER_META) as OptionButton
-	var rows: Array = []
-	if picker == null:
-		return rows
-	for index in picker.item_count:
-		rows.append({
-			"text": picker.get_item_text(index),
-			"disabled": picker.is_item_disabled(index),
-		})
-	return rows
-
-## The one entry whose face begins with this kit's display name, `{}` when the picker does not list it.
-## Matched on the PREFIX because a withheld entry carries its reason after the name and the default
-## carries its `(default)` mark — both of which are part of what is being asserted.
-func _picker_entry(surface: Node, display_name: String) -> Dictionary:
-	for row_variant in _picker_entries(surface):
-		var row: Dictionary = row_variant
-		if String(row["text"]).begins_with(display_name):
-			return row
-	return {}
-
 func _kit_offer_states() -> void:
 	var roster := _offer_roster()
 	h._hud.update_kit_roster(roster, BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,
@@ -1077,39 +1012,26 @@ func _kit_offer_states() -> void:
 	# --- THE RED DEER: two of the four kits take nothing, and the sheet now says which -------------
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(deer)
-	h._compose_herd(deer, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	var job: BigView = h._job_herd(deer, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_kit_offer_red_deer")
-	var deer_sheet: Control = h._hud._drawercompose._compose_sheet
-	# **AND OPEN, because the greying LIVES IN THE POPUP.** The closed face names the selected kit
-	# alone, so the frame above cannot show a withheld row or the reason on it — which is the whole
-	# thing this state exists to make visible. Placed by hand rather than through `show_popup()`, which
-	# grabs input and can move focus mid-run; the popup is an EMBEDDED subwindow, so positioning it and
-	# calling `popup()` renders it into the same viewport the capture reads.
-	var deer_picker := Q.find_meta_node(deer_sheet, KitRoster.KIT_PICKER_META) as OptionButton
-	if deer_picker != null:
-		deer_picker.get_popup().position = Vector2i(
-			deer_picker.get_screen_position() + Vector2(0.0, deer_picker.size.y))
-		deer_picker.get_popup().popup()
-	await h._settle()
-	await h._save("herd_kit_offer_red_deer_open")
-	if deer_picker != null:
-		deer_picker.get_popup().hide()
-	var deer_rows := _picker_entries(deer_sheet)
+	# The job lists every kit on the page, a withheld one greyed with its reason on its hover.
+	var deer_rows := JobReadout.kit_rows(job)
 	# **THE PRECONDITION IS THE WHOLE ROSTER.** Every claim below is an absence or a flag, and all of
 	# them pass on a picker that listed nothing at all.
 	h._assert_hud("precondition: the Red Deer sheet lists every hunt kit the roster carries (%d)"
 		% deer_rows.size(), deer_rows.size() == 4)
-	var deer_trapping := _picker_entry(deer_sheet, "Trapping kit")
+	var deer_trapping := JobReadout.kit_row(job, "Trapping kit")
 	h._assert_hud("a snare cannot hold a Red Deer, so Trapping is greyed AND says why — \"%s\""
-			% String(deer_trapping.get("text", "")),
+			% String(deer_trapping.get("hover", "")),
 		bool(deer_trapping.get("disabled", false))
-			and String(deer_trapping.get("text", "")).contains(
+			and String(deer_trapping.get("hover", "")).contains(
 				HudComposeVocab.KIT_WITHHELD_REASON_CANNOT_HURT % "Red Deer"))
 	# **THE SYNTHETIC ENTRY, not a shipped kit** — since §4.9 item 12b deleted the `husbandry` kit no
 	# shipped roster carries this shape (a hunt kit that hauls and cannot hurt anything), and the two
 	# claims it is here for are still live rules. See `HANDLING_KIT_ID`.
-	var deer_handling := _picker_entry(deer_sheet, HANDLING_KIT_LABEL)
+	var deer_handling := JobReadout.kit_row(job, HANDLING_KIT_LABEL)
 	# **A RED DEER NEVER CLIMBS**, so neither of the handling kit's axes can reach it: its pen tier
 	# wants a pen this species can never have, and its build axis wants a rung it can never stand on.
 	# That is what keeps the withholding honest now that the build axis exists — see the warren below,
@@ -1120,29 +1042,29 @@ func _kit_offer_states() -> void:
 	# what refuses it here is that it carries no weapon, and a wild herd is FOUGHT — the sim's
 	# `max(0, attack − defense)` refuses the hunt outright, so the row must grey and say so.
 	h._assert_hud("…and the handling kit is greyed on a wild-ceiling herd, for the WEAPON's reason — \"%s\""
-			% String(deer_handling.get("text", "")),
+			% String(deer_handling.get("hover", "")),
 		bool(deer_handling.get("disabled", false))
-			and String(deer_handling.get("text", "")).contains(
+			and String(deer_handling.get("hover", "")).contains(
 				HudComposeVocab.KIT_WITHHELD_REASON_CANNOT_HURT % "Red Deer"))
 	# **THE TWO POSITIVES ARE NOT DECORATION.** A rule that greyed every kit satisfies both claims
 	# above, and `none` staying selectable is what keeps the bare-handed comparison free to run.
-	var deer_stalking := _picker_entry(deer_sheet, "Stalking kit")
+	var deer_stalking := JobReadout.kit_row(job, "Stalking kit")
 	h._assert_hud("…the spear line is untouched and still the kit the sheet opens on — \"%s\""
-			% String(deer_stalking.get("text", "")),
+			% String(deer_stalking.get("hover", "")),
 		not bool(deer_stalking.get("disabled", true))
 			and h._hud._compose.hunt_kit_id() == BandFx.KIT_ID_BIG_GAME)
 	h._assert_hud("…and the bare-handed comparison is NEVER withheld, whatever it can hurt",
-		not bool(_picker_entry(deer_sheet, "No kit").get("disabled", true)))
+		not bool(JobReadout.kit_row(job, "No kit").get("disabled", true)))
 
 	# --- THE RABBIT WARREN: the same trap, the animal it was made for ------------------------------
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(rabbit)
-	h._compose_herd(rabbit, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	job = h._job_herd(rabbit, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_kit_offer_rabbit")
-	var rabbit_sheet: Control = h._hud._drawercompose._compose_sheet
 	h._assert_hud("the SAME trapping kit is selectable on a warren — the bound is the animal, not the kit",
-		not bool(_picker_entry(rabbit_sheet, "Trapping kit").get("disabled", true)))
+		not bool(JobReadout.kit_row(job, "Trapping kit").get("disabled", true)))
 	# **AND THE HANDLING KIT IS OFFERED ON A HERD THAT CAN STILL CLIMB** (issue #515) — the defect
 	# the build axis was added to fix. It used to be greyed here, telling the player *"what it adds is
 	# only used on a penned herd"* on the very warren they were about to tame, which is exactly the
@@ -1151,7 +1073,7 @@ func _kit_offer_states() -> void:
 	# **THE PAIRING IS THE CLAIM.** The deer above is still withheld on the same roster in the same
 	# run, so a rule that simply stopped greying anything fails there rather than passing here.
 	h._assert_hud("…while the handling kit is OFFERED on a warren, whose rungs its gear can still speed",
-		not bool(_picker_entry(rabbit_sheet, HANDLING_KIT_LABEL).get("disabled", true)))
+		not bool(JobReadout.kit_row(job, HANDLING_KIT_LABEL).get("disabled", true)))
 
 	_assert_a_closed_gate_quotes_zero(deer)
 	await _assert_the_greying_follows_the_animal()
@@ -1162,7 +1084,7 @@ func _kit_offer_states() -> void:
 	h._hud.update_kit_roster(BandFx.kit_roster_fixture(), BandFx.KIT_DEFAULT_HUNT,
 		BandFx.KIT_DEFAULT_FORAGE, BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_kit_id(KitRoster.NO_KIT_ID)
 	h._set_world_herds(HerdFx.world_herds_fixture())
@@ -1217,44 +1139,42 @@ func _herd_default_kit_states() -> void:
 	# --- THE BIG-GAME CONTROL: a herd whose own default IS the job's changes nothing --------------
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(deer)
-	h._compose_herd(deer, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	var job: BigView = h._job_herd(deer, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_quarry_default_red_deer")
-	var deer_sheet: Control = h._hud._drawercompose._compose_sheet
 	h._assert_hud("a Red Deer's sheet still opens on the stalking kit (%s)"
 			% h._hud._compose.hunt_kit_id(),
 		h._hud._compose.hunt_kit_id() == BandFx.KIT_ID_BIG_GAME)
-	h._assert_hud("…and the picker marks THAT entry — \"%s\""
-			% String(_picker_entry(deer_sheet, "Stalking kit").get("text", "")),
-		String(_picker_entry(deer_sheet, "Stalking kit").get("text", "")).ends_with(
-			HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX))
+	h._assert_hud("…and the list marks THAT entry as the usual one — \"%s\""
+			% String(JobReadout.kit_row(job, "Stalking kit").get("hover", "")),
+		String(JobReadout.kit_row(job, "Stalking kit").get("hover", "")) == JobVocab.DEFAULT_KIT)
 
 	# --- THE WARREN: the animal the trap was made for, opened straight after the deer --------------
 	h._show_herd(warren)
-	h._compose_herd(warren, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	job = h._job_herd(warren, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_quarry_default_rabbit_warren")
-	var warren_sheet: Control = h._hud._drawercompose._compose_sheet
 	h._assert_hud("a Rabbit Warren's sheet opens on the TRAP the wire named for it, not the job's spear (%s)"
 			% h._hud._compose.hunt_kit_id(),
 		h._hud._compose.hunt_kit_id() == KIT_ID_TRAPPING)
 	# **THE MARK AND THE SELECTION ARE ONE CLAIM IN TWO HALVES.** A picker that opened on the trap and
 	# printed `(default)` on the spear contradicts itself on every small-game herd, so the entry that
 	# must NOT carry it is asserted beside the one that must.
-	h._assert_hud("…and the `(default)` mark follows it — \"%s\""
-			% String(_picker_entry(warren_sheet, "Trapping kit").get("text", "")),
-		String(_picker_entry(warren_sheet, "Trapping kit").get("text", "")).ends_with(
-			HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX))
-	h._assert_hud("…leaving the job's own default unmarked here — \"%s\""
-			% String(_picker_entry(warren_sheet, "Stalking kit").get("text", "")),
-		not String(_picker_entry(warren_sheet, "Stalking kit").get("text", "")).ends_with(
-			HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX))
+	h._assert_hud("…and the usual-kit mark follows it — \"%s\""
+			% String(JobReadout.kit_row(job, "Trapping kit").get("hover", "")),
+		String(JobReadout.kit_row(job, "Trapping kit").get("hover", "")) == JobVocab.DEFAULT_KIT)
+	h._assert_hud("…leaving the hunt's own default unmarked here — \"%s\""
+			% String(JobReadout.kit_row(job, "Stalking kit").get("hover", "")),
+		not JobReadout.kit_row(job, "Stalking kit").is_empty()
+			and String(JobReadout.kit_row(job, "Stalking kit").get("hover", "")) != JobVocab.DEFAULT_KIT)
 
 	# RESTORE, as the offer block does — the states after this one price against the prologue's roster.
 	h._hud.update_kit_roster(BandFx.kit_roster_fixture(), BandFx.KIT_DEFAULT_HUNT,
 		BandFx.KIT_DEFAULT_FORAGE, BandFx.KIT_DEFAULT_SCOUT,
 		BandFx.KIT_DEFAULT_EXPEDITION)
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_kit_id(KitRoster.NO_KIT_ID)
 	h._set_world_herds(HerdFx.world_herds_fixture())
@@ -1285,9 +1205,9 @@ func _assert_a_closed_gate_quotes_zero(deer: Dictionary) -> void:
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_BIG_GAME)
 	var speared := BandFx.with_equipped_kit(BandFx.hunt_preview_local_band())
 	var dry := BandFx.with_bare_hands(BandFx.hunt_preview_local_band())
-	var speared_rate := float(h._hud._drawercompose._hunt_priced_herd(deer, speared).get(
+	var speared_rate := float(h._hud._drawercompose.hunt.hunt_priced_herd(deer, speared).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
-	var dry_rate := float(h._hud._drawercompose._hunt_priced_herd(deer, dry).get(
+	var dry_rate := float(h._hud._drawercompose.hunt.hunt_priced_herd(deer, dry).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	h._hud._compose.set_hunt_kit_id(kit_before)
 	h._assert_hud("precondition: a speared party is quoted a real take on the Red Deer (%s)"
@@ -1371,49 +1291,35 @@ func _assert_the_greying_follows_the_animal() -> void:
 		OFFER_DEER_DEFENSE, SourceForecast.HUSBANDRY_CEILING_WILD)
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(deer)
-	h._compose_herd(deer, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
-	# **THE SHEET IS REACHED FOR AFTER A SETTLE, NEVER STRAIGHT OFF THE COMPOSE CALL.** The one the
-	# controller holds is replaced on the frame after the source changes, so a picker read in the same
-	# breath is the PREVIOUS quarry's — entries about the wrong animal, passing or failing for reasons
-	# that have nothing to do with the code under test.
-	await h._settle()
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	# Open, because the greying lives in the POPUP — placed by hand for the reason the deer state
-	# above records (`show_popup()` grabs input and can move focus mid-run).
-	var picker := Q.find_meta_node(sheet, KitRoster.KIT_PICKER_META) as OptionButton
-	if picker != null:
-		picker.get_popup().position = Vector2i(
-			picker.get_screen_position() + Vector2(0.0, picker.size.y))
-		picker.get_popup().popup()
+	var job: BigView = h._job_herd(deer, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_kit_offer_sled_roster_wild")
-	if picker != null:
-		picker.get_popup().hide()
-	var rows := _picker_entries(sheet)
+	var rows := JobReadout.kit_rows(job)
 	h._assert_hud("precondition: the sled roster's Red Deer sheet lists every hunt kit (%d)"
 		% rows.size(), rows.size() == SLED_ROSTER_HUNT_KITS)
-	var stalking_row := _picker_entry(sheet, "Stalking kit")
+	var stalking_row := JobReadout.kit_row(job, "Stalking kit")
 	h._assert_hud("a sled does not make the spear line pen-only: Stalking is SELECTABLE — \"%s\""
-			% String(stalking_row.get("text", "")),
+			% String(stalking_row.get("hover", "")),
 		not bool(stalking_row.get("disabled", true)))
 	h._assert_hud("…and the sheet OPENS on it, so the selection did not collapse to the null kit (%s)"
 		% h._hud._compose.hunt_kit_id(), h._hud._compose.hunt_kit_id() == BandFx.KIT_ID_BIG_GAME)
-	h._assert_hud("…carrying the `(default)` mark the picker never stopped drawing — \"%s\""
-			% String(stalking_row.get("text", "")),
-		String(stalking_row.get("text", "")).ends_with(HudComposeVocab.KIT_DEFAULT_ENTRY_SUFFIX))
+	h._assert_hud("…carrying the usual-kit mark on its hover — \"%s\""
+			% String(stalking_row.get("hover", "")),
+		String(stalking_row.get("hover", "")) == JobVocab.DEFAULT_KIT)
 	# The two that stay greyed, each for the rule that actually applies to it: a trap clears no
 	# defence, and the handling kit carries no weapon at all.
-	var trapping_row := _picker_entry(sheet, "Trapping kit")
+	var trapping_row := JobReadout.kit_row(job, "Trapping kit")
 	h._assert_hud("Trapping is still greyed on a Red Deer, and for the WEAPON's reason — \"%s\""
-			% String(trapping_row.get("text", "")),
+			% String(trapping_row.get("hover", "")),
 		bool(trapping_row.get("disabled", false))
-			and String(trapping_row.get("text", "")).contains(
+			and String(trapping_row.get("hover", "")).contains(
 				HudComposeVocab.KIT_WITHHELD_REASON_CANNOT_HURT % "Red Deer"))
-	var handling_row := _picker_entry(sheet, HANDLING_KIT_LABEL)
+	var handling_row := JobReadout.kit_row(job, HANDLING_KIT_LABEL)
 	h._assert_hud("…and so is the handling kit, which carries a sled and no weapon — \"%s\""
-			% String(handling_row.get("text", "")),
+			% String(handling_row.get("hover", "")),
 		bool(handling_row.get("disabled", false))
-			and String(handling_row.get("text", "")).contains(
+			and String(handling_row.get("hover", "")).contains(
 				HudComposeVocab.KIT_WITHHELD_REASON_CANNOT_HURT % "Red Deer"))
 	# ⛔ A claim stood here counting how many entries of a WILD sheet stated the pen reason
 	# (*"what it adds is only used on a penned herd"*) and requiring zero. Both the rule and the string
@@ -1443,19 +1349,11 @@ func _assert_the_greying_follows_the_animal() -> void:
 	pen["engage_rate"] = SourceForecast.NO_ENGAGEMENT_STAGE
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(pen)
-	h._compose_herd(pen, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
-	await h._settle()
-	var pen_sheet: Control = h._hud._drawercompose._compose_sheet
-	var pen_picker := Q.find_meta_node(pen_sheet, KitRoster.KIT_PICKER_META) as OptionButton
-	if pen_picker != null:
-		pen_picker.get_popup().position = Vector2i(
-			pen_picker.get_screen_position() + Vector2(0.0, pen_picker.size.y))
-		pen_picker.get_popup().popup()
+	job = h._job_herd(pen, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_kit_offer_sled_roster_pen")
-	if pen_picker != null:
-		pen_picker.get_popup().hide()
-	var pen_rows := _picker_entries(pen_sheet)
+	var pen_rows := JobReadout.kit_rows(job)
 	h._assert_hud("precondition: the corralled twin lists the same kits (%d)" % pen_rows.size(),
 		pen_rows.size() == SLED_ROSTER_HUNT_KITS)
 	# ⛔ **THIS BLOCK INVERTED AT §4.9 item 12b, and the old claim was that a corralled herd greys
@@ -1464,26 +1362,26 @@ func _assert_the_greying_follows_the_animal() -> void:
 	# bare-handed party at a pen is quoted nothing and paid nothing
 	# (`core_sim/tests/hunt_useful_crew_on_the_wire.rs`). **Containment solves the catching, weapons
 	# solve the killing** — and the picker has to say so before the crew is sent.
-	var pen_trapping := _picker_entry(pen_sheet, "Trapping kit")
+	var pen_trapping := JobReadout.kit_row(job, "Trapping kit")
 	h._assert_hud("a fence does not kill the boar: Trapping is greyed at the PEN too, for the WEAPON's reason — \"%s\""
-			% String(pen_trapping.get("text", "")),
+			% String(pen_trapping.get("hover", "")),
 		bool(pen_trapping.get("disabled", false))
-			and String(pen_trapping.get("text", "")).contains(
+			and String(pen_trapping.get("hover", "")).contains(
 				HudComposeVocab.KIT_WITHHELD_REASON_CANNOT_HURT % "Wild Boar"))
 	# **THE SPEAR LINE IS THE OTHER HALF OF THE CLAIM.** A rule that greyed everything on a pen would
 	# satisfy the line above on its own, and it would be the old defect pointing the other way.
-	var pen_stalking := _picker_entry(pen_sheet, "Stalking kit")
+	var pen_stalking := JobReadout.kit_row(job, "Stalking kit")
 	h._assert_hud("…while the spear line clears the same defence and stays selectable — \"%s\""
-			% String(pen_stalking.get("text", "")),
+			% String(pen_stalking.get("hover", "")),
 		not bool(pen_stalking.get("disabled", true)))
 	# **AND THE HANDLING KIT IS STILL OFFERED, on the BUILD axis rather than on the weapon.** It
 	# carries no weapon and could not bring the boar down, but this pen has a rung left to climb and
 	# the axis that speeds that climb is asked BEFORE the fight — a crook does not have to kill a beast
 	# to be the right thing to carry while you are gentling one. Out on the range the same kit on the
 	# same roster IS greyed (the wild twin above), because a wild boar offers no rung to build.
-	var pen_handling := _picker_entry(pen_sheet, HANDLING_KIT_LABEL)
+	var pen_handling := JobReadout.kit_row(job, HANDLING_KIT_LABEL)
 	h._assert_hud("…and the handling kit stays offered on the rung its gear can still speed — \"%s\""
-			% String(pen_handling.get("text", "")),
+			% String(pen_handling.get("hover", "")),
 		not bool(pen_handling.get("disabled", true))
 			and RungGates.hunt_rung_remains(pen, HudComposeVocab.BARE_FORECAST_PREFIX))
 	# ⛔ **THE PEN AND THE RANGE ARE PRICED ON ONE AXIS** (issue #543). This pair asserted the opposite
@@ -1507,19 +1405,11 @@ func _assert_the_greying_follows_the_animal() -> void:
 	pen_warren["engage_rate"] = SourceForecast.NO_ENGAGEMENT_STAGE
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(pen_warren)
-	h._compose_herd(pen_warren, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
-	await h._settle()
-	var warren_sheet: Control = h._hud._drawercompose._compose_sheet
-	var warren_picker := Q.find_meta_node(warren_sheet, KitRoster.KIT_PICKER_META) as OptionButton
-	if warren_picker != null:
-		warren_picker.get_popup().position = Vector2i(
-			warren_picker.get_screen_position() + Vector2(0.0, warren_picker.size.y))
-		warren_picker.get_popup().popup()
+	job = h._job_herd(pen_warren, OFFER_HUNTERS, SourceForecast.FLOOR_FOOD_PEAK)
+	h._hud._jobs.open_big(JobVocab.S_KIT)
 	await h._settle()
 	await h._save("herd_kit_offer_sled_roster_pen_warren")
-	if warren_picker != null:
-		warren_picker.get_popup().hide()
-	var warren_rows := _picker_entries(warren_sheet)
+	var warren_rows := JobReadout.kit_rows(job)
 	h._assert_hud("precondition: the penned warren lists the same kits (%d)" % warren_rows.size(),
 		warren_rows.size() == SLED_ROSTER_HUNT_KITS)
 	var warren_greyed := 0
@@ -1552,7 +1442,7 @@ func _assert_the_greying_follows_the_animal() -> void:
 ## one would mean re-adding the source parameter issue #543 deleted — which is the very change the
 ## claim was about. **If `tier_hint` ever takes a source again, this block is where the wild/penned
 ## equality has to be rebuilt**, and until then the arc's live pen claim is the PRICING one:
-## `_assert_a_pen_prices_on_the_hunters_carry` below drives `DrawerComposeController._hunt_priced_herd`,
+## `_assert_a_pen_prices_on_the_hunters_carry` below drives `JobReadsHunt.hunt_priced_herd`,
 ## which does take the herd, over `_corral_twin`'s pair.
 ##
 ## **DRIVEN OVER A LOCALLY-BUILT ROSTER, and it has to be**: the entry it stages is the SYNTHETIC
@@ -1666,7 +1556,7 @@ func _assert_the_appended_axes_read_the_band() -> void:
 ## in strictly under it at the pen exactly as it does in the wild. Equality without that pair would
 ## pass on a seam returning `src` untouched.
 ##
-## **DRIVEN THROUGH `DrawerComposeController._hunt_priced_herd`, the real seam**, for the reason the
+## **DRIVEN THROUGH `JobReadsHunt.hunt_priced_herd`, the real seam**, for the reason the
 ## kit-liveness block above records: the two deaths this feature has had were both in the FEED, and a
 ## direct `KitRoster` call exercises the arithmetic without ever reaching it. The roster is installed
 ## and restored around the block, so no frame after it renders a picker this block put there.
@@ -1681,20 +1571,20 @@ func _assert_a_pen_prices_on_the_hunters_carry() -> void:
 	var published := float(pen.get(SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	var kit_before: String = h._hud._compose.hunt_kit_id()
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_BIG_GAME)
-	var sled_in_the_wild := float(h._hud._drawercompose._hunt_priced_herd(wild, band).get(
+	var sled_in_the_wild := float(h._hud._drawercompose.hunt.hunt_priced_herd(wild, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
-	var sled_at_the_pen := float(h._hud._drawercompose._hunt_priced_herd(pen, band).get(
+	var sled_at_the_pen := float(h._hud._drawercompose.hunt.hunt_priced_herd(pen, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	h._hud._compose.set_hunt_kit_id(HANDLING_KIT_ID)
-	var handling_at_the_pen := float(h._hud._drawercompose._hunt_priced_herd(pen, band).get(
+	var handling_at_the_pen := float(h._hud._drawercompose.hunt.hunt_priced_herd(pen, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	# **THE BARE-HANDED PARTY IS THE CONTRAST.** The roster's own `none` hauls `KIT_HUNT_CARRY_BARE`
 	# against the reference's equipped tier, so it must come in strictly under — at the pen and in the
 	# wild alike. Without it, "the fence moves nothing" passes on a seam that has stopped repricing.
 	h._hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	var bare_in_the_wild := float(h._hud._drawercompose._hunt_priced_herd(wild, band).get(
+	var bare_in_the_wild := float(h._hud._drawercompose.hunt.hunt_priced_herd(wild, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
-	var bare_at_the_pen := float(h._hud._drawercompose._hunt_priced_herd(pen, band).get(
+	var bare_at_the_pen := float(h._hud._drawercompose.hunt.hunt_priced_herd(pen, band).get(
 		SourceForecast.FORECAST_PER_WORKER_KEY, 0.0))
 	h._hud._compose.set_hunt_kit_id(kit_before)
 	h._hud.update_kit_roster(kits_before, BandFx.KIT_DEFAULT_HUNT, BandFx.KIT_DEFAULT_FORAGE,

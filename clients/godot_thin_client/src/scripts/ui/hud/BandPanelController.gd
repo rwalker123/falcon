@@ -11,8 +11,8 @@ extends RefCounted
 ## Built on the LegendController / FactionReadouts / TurnOrbController / SelectionCardController /
 ## DrawerComposeController idiom: `HudLayer` holds one as `_bandpanel`, hands it the shared `RefCounted`
 ## state models BY REFERENCE (the SAME `HudBandLaborState` / `ComposeState` instances), keeps thin
-## delegators for the three methods reached BY NAME (`set_band_city_panel` / `cycle_panel_band` /
-## `focus_panel_band` — `Main._wire_band_city_panel` probes all three with `has_method`, and a failed
+## delegators for the two methods reached BY NAME (`set_band_city_panel` / `cycle_panel_band`,
+## `Main._wire_band_city_panel` probes both with `has_method`, and a failed
 ## probe fails SILENTLY), and RELAYS this controller's own five signals onto the `HudLayer` signals
 ## `Main` connects to. The controller never emits a `HudLayer` signal directly.
 ##
@@ -50,6 +50,13 @@ const KeyboardArbiter := preload("res://src/scripts/KeyboardArbiter.gd")
 
 # --- The controller's OWN signals (HudLayer connects + relays each; see the class header) ---
 # Standing work was cleared for a whole scope — relayed to HudLayer.cancel_order_requested.
+## A caller from outside wants something of `band_entity`'s work: `WANT_*`.
+signal work_wanted(band_entity: int, wanted: String)
+## The player is leaving the list's subject for another; what was opened over the old one closes.
+signal subject_left
+const WANT_FOOD := "food"
+const WANT_BUILDINGS := "buildings"
+const WANT_PLACE := "place:"
 signal cancel_order_requested(band: Dictionary, scope: String)
 # The band's KEEPING-POOL split was picked (`docs/plan_standing_upkeep.md` §2.5) — relayed to
 # HudLayer.upkeep_mode_requested. Its own signal for `cancel_order_requested`'s reason: this
@@ -88,6 +95,8 @@ signal diplomacy_command_requested(payload: Dictionary)
 # The warn-off work panel's form (this controller built as the panel's form host, `become_warn_form_host`): its draft changed
 # and it must be drawn again, or it was sent and the draft is cleared.
 signal warn_form_changed
+## The open Scout, Trade or Split form changed, opened or closed (`BandFormController` redraws it).
+signal form_changed
 ## The Peoples row or the waiting line asked for the "Shared sites" screen: the people, and a place `{}` or the dealing's.
 signal warn_places_requested(people: int, source: Dictionary)
 signal warn_form_sent
@@ -113,23 +122,6 @@ signal tribe_work_sheet_requested(tribe_id: int, x: int, y: int, branch: String)
 #
 # `{ faction, x, y }`, the pen's ANCHOR tile, which is the herd's own.
 signal extend_pen_requested(payload: Dictionary)
-# A worked row was given the player's own RANK (`docs/plan_standing_upkeep.md` §4.9 item 9b) — the
-# inspector strip's `Priority` picker, relayed to HudLayer.work_priority_requested and formatted by
-# `Main.format_work_priority`.
-#
-# **ITS OWN SIGNAL BECAUSE ITS OWN COMMAND AND ITS OWN SUBJECT.** `assign_labor` states a crew and a
-# floor; this states neither, and re-routing it through `_emit_work_assign` would restate a worker
-# count the player did not touch. `{ faction, band_id, x, y, herd_id, level }` — a BAND and a SOURCE,
-# because the ordering it feeds is a band's own (the shedding walk partitions that band's rows, the
-# pen-feed split serves that band's stores).
-#
-# It carries no `pending_entity`: the mark is captured LIVE off the allocation, so it arrives on this
-# command's own recapture and there is no optimistic copy to roll back (§4.9 item 9a's rule).
-signal work_priority_requested(payload: Dictionary)
-## A staffed row was STOPPED (#871) - the inspector's `Unassign`. Relayed to HudLayer.stop_labor_requested
-## and formatted by `Main.format_stop_labor`; payload `{ faction, band_id, x, y, herd_id, material,
-## branch, roadwork }`. No optimistic copy: the next snapshot carries the row's absence.
-signal stop_labor_requested(payload: Dictionary)
 # A build was DECLARED from a work row's `⌃` (`docs/plan_standing_upkeep.md` §4.7a ①) — relayed to
 # HudLayer.improvement_requested and formatted by `Main.format_improvement`, which is unchanged.
 #
@@ -159,11 +151,6 @@ signal recall_expedition_requested(payload: Dictionary)
 # **Its own signal, not a mode on the recall above**: a split makes a band where a recall dissolves a
 # party, and their grammars are separate closed verbs.
 signal split_band_requested(payload: Dictionary)
-# A road on the Roadwork roster was dropped (arc #532) — relayed to HudLayer.abandon_requested, the
-# SAME command path `DrawerComposeController.road_abandon_requested` already takes. The roster emits
-# its own signal rather than reaching that controller, this panel's rule: controllers never talk to
-# each other, and HudLayer is the one place the two emitters converge on `Main.format_abandon`.
-signal road_abandon_requested(payload: Dictionary)
 # Recenter + select a hex (a zone row / cycler jump) — relayed to HudLayer.alert_focus_requested.
 signal alert_focus_requested(x: int, y: int)
 # The Beliefs popover's `show ▸`: pan the map to a sacred-ground tile and shade the holder band's reach there.
@@ -223,39 +210,6 @@ var _panel: BandCityPanel = null
 ## source. A name is a fact about the source, not about the edit in flight. `Sort by yield` is still
 ## one pick away in the `⋯` menu, and `set_panel` adopts the player's persisted choice over this.
 var _work_sort: StringName = HudWorkVocab.WORK_SORT_NAME
-## Which Work-tab sections the player has folded (`HudWorkVocab.WORK_SECTION_*` → true). Zone MODE,
-## which is the player's, so it survives a band change — `_work_sort`'s reasoning.
-var _collapsed_sections: Dictionary = {}
-## The source key open in the work inspector ("" = none), and WHICH of its expansions is out.
-## One row at a time — the dialog shows ONE source, and opening a second re-targets it.
-##
-## ⛔ **IT COSTS THE PAGE NOTHING** (`docs/plan_standing_upkeep.md` §4.9 item 12d): the inspector is a
-## viewport-centred `WorkInspectorDialog`, so this key decides what a WINDOW shows and takes no room
-## from the zone.
-##
-## ⛔ **AND IT IS THE ONLY STATE THE INSPECTOR HAS.** `_work_picker_open` sat beside it and is retired
-## (`docs/plan_standing_upkeep.md` §4.9 item 12d, second pass) — the card draws POLICY, PRIORITY and
-## KITS as SECTIONS, all three at once, so there is nothing left to remember about which one is
-## showing. **The retired reasoning is quoted rather than deleted**: *"THE TWO PICKERS ARE MUTUALLY
-## EXCLUSIVE, AND THIS IS WHAT MAKES THEM SO. The strip offers a floor picker and a priority picker
-## one link apart; two bools would admit a fourth state — both open — that `_work_inspector_height`
-## would have to reserve for, growing the tallest state for a combination no reading needs."* True of
-## a strip that had to fit a 396px zone box and could afford exactly one expansion; the card competes
-## with no zone, so the exclusion bought nothing and cost a defect class — a picker left open when the
-## row changed.
-var _work_open_key: String = ""
-## The board model the work zone last resolved `_work_open_key` to, `{}` when none — written by the
-## fill and read by `_sync_work_inspector_dialog` one step later.
-##
-## **IT EXISTS BECAUSE THE FILL HAS EARLY RETURNS AND GDScript HAS NO `defer`.** The dialog must be
-## reconciled on EVERY path through the zone (an empty board, the expanded roster, the ordinary board),
-## and re-deriving the model at the reconcile point would mean filtering and sorting the sources a
-## second time — two derivations free to disagree about which row is open.
-var _work_inspected: Dictionary = {}
-## The inspector's own card, built on first use and reused (`docs/plan_standing_upkeep.md` §4.9 item
-## 12d). **IT IS A WINDOW-LIKE SURFACE AND SO IS NOT ZONE STATE**, exactly as `_rung_track` is not: it
-## holds a node that renders over the map and changes no zone's layout at all.
-var _work_inspector_dialog: WorkInspectorDialog = null
 ## The party (expedition entity, as a string) whose parties-zone inspector strip is open ("" = none),
 ## the parties twin of `_work_open_key`. One at a time — clicking a row body toggles it.
 var _party_open_key: String = ""
@@ -279,10 +233,6 @@ var _rung: RungCardController = null
 ## `KitRoster.resolve_selection` re-validates it against the live roster on every render, so a stale
 ## id from a rebuilt world falls back to the job default rather than naming a kit the command refuses.
 var _role_kit_ids: Dictionary = {}
-## The live work-zone column + its band, so `zones_resized` can RE-PAGE the board in place instead of
-## re-rendering all three zones.
-var _work_zone_host: VBoxContainer = null
-var _work_zone_band: Dictionary = {}
 var _army_zone_provider: Callable = Callable()
 ## The live "Peoples we know" content — the Peoples tab in the narrow shell, its section under Parties
 ## in the wide one — the band it lists, and what it was built from (the band's ties and the turn),
@@ -346,8 +296,7 @@ var _warn_their_leg: Dictionary = {}
 ## the faction page returns to the band the player was on rather than to the roster's first.
 var _panel_is_faction: bool = false
 ## Which row of the faction page's Work / Parties summaries is expanded, by the entity it is about
-## (`FACTION_ROW_NONE` for none). One key for BOTH tabs: the narrow shell shows one zone at a time and
-## the wide shell's two lists are about different things, so a row open in each cannot arise.
+## (`FACTION_ROW_NONE` for none). One key for both pages: one page shows at a time.
 var _faction_open_row: int = FACTION_ROW_NONE
 ## **THE PANEL'S SUBJECT IS A TRIBE'S PAGE** (`tribe_id`; `HudTribeVocab.NO_TRIBE` for none) - the faction
 ## page's twin: a fact about what this PANEL shows, re-resolved against the roster every snapshot, with
@@ -357,22 +306,16 @@ var _tribe_page_id: int = HudTribeVocab.NO_TRIBE
 ## (`HudTribeVocab.NO_CITY` for none). A city's bands ARE its tribe, but a lone chiefed band can be a city with no
 ## tribe behind it, so the page is keyed by the city, never by `tribe_id`.
 var _city_page_id: int = HudTribeVocab.NO_CITY
+## Set while a row of the list is being answered: that moves to hexes and bands, and leaves no subject.
+var _keeping_subject := false
 ## The band ids of the tribe the page last showed, so a tribe that dissolves under the page falls back to
 ## its first former member's own panel.
 var _tribe_former_members: Array[int] = []
 ## Open band lines on the tribe page: `"<tribe_id>:<band_id>" -> true` (`BandOrdersController._open_folds`' shape).
 var _tribe_open_folds: Dictionary = {}
-## **THE FACTION PAGE'S WORK ZONE STATE** (`FactionWorkView`): which view of the list is up (`HudFactionWorkVocab.MODE_*`), whether the
-## NEEDS YOU and BUILDING NOW sections are folded, and the row a jump highlights (`"<band_id>|<source tail>"`, `""` for none).
-## All of it is the player's, so it survives a snapshot; the highlight alone ends with a fold, a new jump or leaving the page.
-var _faction_work_mode: StringName = HudFactionWorkVocab.MODE_BY_BAND
-var _faction_needs_collapsed: bool = false
-var _faction_building_collapsed: bool = false
 var _faction_highlight_key: String = ""
 ## A jump asked for its target to be brought into view once the page it re-renders has laid out.
 var _faction_reveal_pending: bool = false
-## The band name `_build_site_crew_line` leads line two with while the By work list builds its rows (`""` = no tag).
-var _site_row_band_tag: String = ""
 
 ## A BBCode tag, for stripping a readout to the plain text a tooltip can show (`_plain_text`).
 const BBCODE_TAG_PATTERN := "\\[/?[^\\]]*\\]"
@@ -390,93 +333,34 @@ const FACTION_CYCLER_ENTRIES := 1
 const BAND_PAGE_KEY_FORMAT := "band:%d"
 const FACTION_PAGE_KEY := "faction"
 
-## **THE TWO SUBJECTS' BODIES, each naming its own zones, its own tab words and its own column
-## widths** (`BandCityPanel.set_zone_layout`). A band's page is three zones — who they are, what they
-## are doing, who is out; the faction page is those three one scale up plus a fourth, KNOWLEDGE, and
-## its first tab reads `Faction` because that is the scope its content is at.
-##
-## They live HERE rather than on the panel because the panel is a generic dockable shell: it owns the
-## zone KEYS (they index a persisted tab and a badge table) and the geometry, and the subject owns
-## everything that says what a zone IS. That is what replaced `set_tab_label`, a per-zone label
-## override that existed solely to rename one tab on one page.
-##
-## Written as `const` literals keyed by `BandCityPanel.ZONE_SPEC_*` — the field-name consts are what
-## keep a typo from passing silently, and a builder helper on the panel would be a cross-class static
-## CALL inside a `const` initializer, which evaluates at class load and is a load-order dependency
-## this file does not need.
-##
-## **EVERY ZONE DECLARES `ZONE_SPEC_FLOW`**: its builder returns a column of blocks, and the panel places them (a column-major
-## flow on a bottom dock, one vertical stack on a side dock).
+## **THE PAGES OF EACH SUBJECT**, named in the order drawn (`BandCityPanel.set_zone_layout`). The panel
+## owns the keys (they index the remembered page); the subject owns what a page is called.
 const BAND_ZONE_LAYOUT: Array[Dictionary] = [
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_BAND,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_BAND,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PARTIES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    # **STORES** (Logistics L1, #1075): a flank of its own on a bottom dock (rows flow in 410px columns), a badged tab on a side dock.
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_STORES,
-        BandCityPanel.ZONE_SPEC_LABEL: HudStoresVocab.ZONE_TAB,
-        BandCityPanel.ZONE_SPEC_MARK: HudStoresVocab.ZONE_MARK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_STORES_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
-        BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true},
-    # **TRADE IS NARROW-ONLY** (issue #731, option iii): a fourth tab on a side dock, and NO fourth
-    # flank on a wide shell — its content rides under Parties there (`build_parties_zone`), so the
-    # shell threshold stays the three flanks' 1190 rather than rising to 1569 and tabbing every laptop
-    # bottom dock between the two. The width is declared for completeness and summed by nothing.
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_TRADE,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_TRADE,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_TRADE,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
-        BandCityPanel.ZONE_SPEC_NARROW_ONLY: true},
-    # **PEOPLES IS NARROW-ONLY TOO** (issue #549), for Trade's reason: a fifth tab on a side dock, and
-    # on a wide shell a section under Parties after Trade's, so the threshold stays 1190.
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PEOPLES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
-        BandCityPanel.ZONE_SPEC_NARROW_ONLY: true},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_BAND},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_STORES, BandCityPanel.ZONE_SPEC_LABEL: HudStoresVocab.ZONE_TAB},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_TRADE, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_TRADE},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES},
 ]
 
-## **THE FACTION PAGE DECLARES THREE ZONES, THE SAME COUNT A BAND DOES.** It declared a fourth,
-## `knowledge`, until the knowledge screen took the craft tracks off this panel entirely
-## (`docs/plan_knowledge_screen.md` §4). What that zone held besides the tracks — SETTLING and
-## DISCOVERIES — is neither earned by practice nor unlocks a verb, so neither followed them out; both
-## are blocks of the `band` zone now, whose question ("who is this faction") is theirs.
-##
-## The shell threshold is a SUM over this list, so dropping a zone lowers the width at which the page
-## tabs — from 1569 to the 1190 a band's three cost. That is the derivation working: a page with less
-## to lay out needs less room to lay it out abreast.
 const FACTION_ZONE_LAYOUT: Array[Dictionary] = [
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_FACTION,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_FACTION,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PARTIES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_ARMY,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    # Beyond the tab threshold, so a fifth zone does not move the width at which this page tabs.
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_LEADERS,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_LEADERS,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_LEADERS,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
-        BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_FACTION},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PARTIES, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PARTIES},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_LEADERS, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_LEADERS},
 ]
+const HOVER_PARTIES := ["1 party", "%d parties"]
+const HOVER_PARTIES_AWAITING := ["1 party, awaiting orders", "%d parties, some awaiting orders"]
+const HOVER_TRADE := ["1 trade waiting", "%d trades waiting"]
+const HOVER_TRADE_ANSWER := ["1 trade to answer", "%d trades to answer"]
+const HOVER_TREATIES := ["1 proposal to answer", "%d proposals to answer"]
+const HOVER_TIES := "%s known"
+const HOVER_SHORT_GOODS := ["1 good short", "%d goods short"]
+const HOVER_SHORT_CAMPS := ["1 camp short of weapons", "%d camps short of weapons"]
+const HOVER_PEOPLE := ["1 person", "%d people"]
+
 ## --- THE SHIPMENT MANIFEST'S OWN HANDLES (arc #527, see `_fill_trade_compose_sheet`) -------------
 ## The food row's key in `_trade_cargo_rows`. It is a MANIFEST-ROW handle, not a store key: the food
 ## row's identity has to be distinguishable from every material batch key, and the batch keys are
@@ -519,7 +403,9 @@ var _rerender_drawer_fn: Callable
 ## The split's ONE input. Kept beside `_send_expedition_count` rather than reusing it: the two are
 ## bounded by different pools (a party comes out of IDLE workers, a split out of ALL of them), so
 ## sharing the field would clamp one of them against the other's ceiling.
-var _split_workers: int = 1
+## `SPLIT_UNSET` until the form settles, which opens it at the fewest a new band may start with.
+const SPLIT_UNSET := 0
+var _split_workers: int = SPLIT_UNSET
 ## The Trade sheet's DESTINATION — the durable `band_id` of a tied band pre-selected on the map while
 ## the sheet is open, `HudConst.NO_BAND_ID` when none is. Optional: with none, the send arms the pick.
 ## Reset with the verb (`_reset_verb_state`).
@@ -583,16 +469,10 @@ var _trade_cargo_zones_rebuilding: bool = false
 # resident band's per-snapshot allocation-panel re-renders.
 var _send_expedition_count: int = HudConst.WORKER_STEP
 
-## **THE TRADE TAB'S OWN CONTROLLER** (issue #731) — it owns the zone's content, its list popover
-## and its hover card; this controller asks it for the content and pushes the band. `_trade_wide` is
-## which shell the last render authored it for: the content MOVES between shells (a zone of its own
-## narrow, a section under Parties wide), so a flip is a re-render rather than a re-page.
+## **THE TRADE PAGE'S OWN CONTROLLER** (issue #731) — it owns the page's content, its list popover and its
+## hover card; this controller asks it for the content and pushes the band.
 var _trade: TradeZoneController = null
-var _trade_wide: bool = false
 
-## The Trade tab's controller, for the harness and for nothing that decides anything.
-func trade_zone() -> TradeZoneController:
-    return _trade
 
 ## **THE BAND ORDERS DOOR** (#860), injected by `HudLayer`: the sends, the row lookups and the order
 ## sheet request. `null` in a harness that builds no orders.
@@ -729,8 +609,9 @@ func _faction_army_zone_column() -> Control:
 
 ## The FACTION page's band zone: every block of `FactionRollup.build_band_zone`, which are the zone's blocks as they stand.
 func _faction_band_zone_column() -> VBoxContainer:
-    return FactionRollup.build_band_zone(_band_labor, _disclosures, _faction_settling(),
+    var col := FactionRollup.build_band_zone(_band_labor, _disclosures, _faction_settling(),
         _faction_mobility(), _faction_discoveries(), _faction_policy(), _emit_hospitality)
+    return col
 
 # ---- Typed adapters over the two injected HudLayer helpers -------------------------------------
 
@@ -763,23 +644,11 @@ func _herd_label_for_id(herd_id: String) -> String:
 func has_panel() -> bool:
     return _panel != null
 
-## The Band panel's CARD rect, READ-ONLY, or a zero rect while the panel is absent or hidden. The rect the
-## chief's order sheet floats beside (`DrawerComposeController.open_order_sheet`): an order has no tile
-## subject, so without it the sheet fell back to the viewport's top-left corner - over a left-docked panel.
-func card_rect_if_shown() -> Rect2:
-    if _panel == null or not _panel.visible:
-        return Rect2()
-    return _panel.card_rect()
 
-## Push a registered ACTION's pip count through to the panel. A thin delegator because **the panel
-## handle is private to this controller** — `HudLayer` holds no node — and because the pip's producer
-## (`KnowledgePanelController.unspent_count`) is nothing this controller knows about. It is the
-## `set_tab_badge` shape one seam out: the caller owns the NUMBER, the panel owns the DRAWING, and
-## this owns the handle between them.
-func set_action_pip(id: StringName, count: int) -> void:
-    if _panel == null:
-        return
-    _panel.set_action_pip(id, count)
+## How many discoveries the foot's `Knowledge` says are new. A delegator: the panel is this controller's.
+func set_knowledge_new(count: int) -> void:
+    if _panel != null:
+        _panel.set_knowledge_new(count)
 
 ## **SHOW THE ACTING BAND'S WORK TAB** — the far end of the compose sheet's `Work tab` link
 ## (`docs/plan_standing_upkeep.md` §4.7a ①), relayed here by `HudLayer` because a compose sheet must
@@ -815,9 +684,7 @@ func set_action_pip(id: StringName, count: int) -> void:
 ## resolve, and letting that swallow the whole interaction would leave a pressed link doing nothing
 ## visible at all — the tab switch is the half that is always right.
 ##
-## **A NO-OP WITHOUT A PANEL, and harmless in the WIDE shell** — `set_active_tab` guards on the zone
-## key and returns early when the tab is already current, and the wide shell shows every zone at once.
-## Nothing here asks which shell is up: the panel owns that question and answers it once.
+## **A NO-OP WITHOUT A PANEL**; `set_active_tab` returns early when the page is already current.
 ##
 ## **WHAT IT STILL DOES NOT DO IS FOCUS THE SOURCE'S ROW** on that board. The band is asserted now, so
 ## the row could be — it needs a public focus seam on the board keyed by the source, which is a
@@ -825,16 +692,89 @@ func set_action_pip(id: StringName, count: int) -> void:
 ##
 ## `open_section` (optional) unfolds that Work section on arrival -- the vitals issue card's "<rack> · saves X"
 ## button lands on GROUNDWORK with the rack's row showing (`WORK_SECTION_GROUNDWORK`, folded by the player).
-func show_work_tab(band_entity: int, open_section: StringName = &"") -> void:
+func show_work_tab(band_entity: int, wanted: String = "") -> void:
     if _panel == null:
         return
-    if band_entity >= 0 and (_is_aggregate_page() \
-            or int(_band_labor.panel_band().get("entity", -1)) != band_entity):
+    if band_entity >= 0:
         jump_to_band_entity(band_entity)
     _panel.set_active_tab(BandCityPanel.ZONE_WORK)
-    if open_section != &"" and _collapsed_sections.has(open_section):
-        _collapsed_sections.erase(open_section)
-        _repage_work_zone()
+    if wanted != "":
+        work_wanted.emit(band_entity, wanted)
+
+## The Work page's place among the zones; `WorkListController` draws the page itself.
+func _work_stub() -> Control:
+    return Control.new()
+
+func _leave_subject() -> void:
+    if not _keeping_subject:
+        subject_left.emit()
+
+## Run what answers a row of the list, which keeps its subject: whatever `action` picks on the map, the
+## panel is left on the page the row was pressed on.
+func keeping_subject(action: Callable) -> void:
+    var faction := _panel_is_faction
+    var tribe := _tribe_page_id
+    var city := _city_page_id
+    var entity := int(_band_labor.panel_band().get("entity", -1))
+    var was := _keeping_subject
+    _keeping_subject = true
+    action.call()
+    _keeping_subject = was
+    if faction:
+        if not _panel_is_faction:
+            render_faction()
+    elif tribe != HudTribeVocab.NO_TRIBE:
+        if _tribe_page_id != tribe:
+            render_tribe(tribe)
+    elif city != HudTribeVocab.NO_CITY:
+        if _city_page_id != city:
+            render_city(city)
+    elif _is_aggregate_page() or int(_band_labor.panel_band().get("entity", -1)) != entity:
+        render_band(_band_labor.player_band_by_entity(entity))
+
+## Whom the list is about, as the Work page reads it: `{key, bands, group, noun, faction}`.
+func list_subject() -> Dictionary:
+    if _panel_is_faction:
+        return {"key": FACTION_PAGE_KEY, "bands": _band_labor.player_bands(), "group": true, "faction": true,
+            "noun": _noun_of(_band_labor.player_bands())}
+    if _city_page_id != HudTribeVocab.NO_CITY:
+        return {"key": "city:%d" % _city_page_id, "group": true, "noun": HudWorkListVocab.WARDS,
+            "bands": TribeRoster.wards(_band_labor.player_bands(), _city_page_id)}
+    if _tribe_page_id != HudTribeVocab.NO_TRIBE:
+        return {"key": "tribe:%d" % _tribe_page_id, "group": true, "noun": HudWorkListVocab.BANDS,
+            "bands": TribeRoster.members(_band_labor.player_bands(), _tribe_page_id)}
+    var band := _band_labor.panel_band()
+    return {"key": BAND_PAGE_KEY_FORMAT % int(band.get("entity", -1)), "bands": [] if band.is_empty() else [band]}
+
+func panel() -> BandCityPanel:
+    return _panel
+
+func send_unqueue_road(band: Dictionary, x: int, y: int) -> void:
+    _emit_unqueue(band, {"kind": HudConst.LABOR_KIND_ROADWORK, "x": x, "y": y, "herd_id": "",
+        "material": "", "road": true})
+
+func morale_causes(band: Dictionary) -> Array:
+    return _banddetail.morale_causes(band) if _banddetail != null else []
+
+func confirm_unassign_all(band: Dictionary, count: int) -> void:
+    _on_work_unassign_all_pressed(band, count)
+
+func send_ward_focus(band: Dictionary, token: String) -> void:
+    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
+
+## `tribe_rename` for the people or city `members` are.
+func send_rename(members: Array, new_name: String) -> void:
+    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
+        HudTribeVocab.RENAME_KEY: new_name}, members)
+
+func send_upkeep_mode(band: Dictionary, mode: String) -> void:
+    _emit_upkeep_mode(band, mode)
+
+func send_build_improvement(band: Dictionary, branch: String) -> void:
+    _emit_assign_labor(band, HudConst.LABOR_KIND_BAND, 0, -1, -1, "", SourceForecast.FLOOR_UNNAMED, branch)
+
+func send_stop_improvement(band: Dictionary, branch: String) -> void:
+    _emit_band_improvement_unqueue(band, branch)
 
 ## **A VITALS ISSUE CARD'S BUTTON** (#1008), relayed by `HudLayer` off `DisclosureController.issue_action_requested`
 ## for the band whose popover held the card. `knowledge` is `HudLayer`'s (the knowledge screen is its cluster).
@@ -844,9 +784,9 @@ func handle_issue_action(action: StringName, band_entity: int) -> void:
         band = _band_labor.panel_band()
     match action:
         HudVitalsVocab.ACTION_WORK_TAB:
-            show_work_tab(band_entity)
+            show_work_tab(band_entity, WANT_FOOD)
         HudVitalsVocab.ACTION_WORK_TAB_GROUNDWORK:
-            show_work_tab(band_entity, HudWorkVocab.WORK_SECTION_GROUNDWORK)
+            show_work_tab(band_entity, WANT_BUILDINGS)
         HudVitalsVocab.ACTION_MOVE:
             dispatch_verb(HudComposeVocab.VERB_MISSION_MOVE, band)
         HudVitalsVocab.ACTION_SPLIT:
@@ -902,9 +842,8 @@ func _make_alloc_block() -> VBoxContainer:
 ## (`_build_allocation_panel`, the no-dock ui_preview fallback) simply stacks the
 ## same three VBoxes — ONE set of builders, never a second layout.
 ##
-## NO ZONE SCROLLS. Each builder returns a column of BLOCKS (rows are blocks, a list is never one block) and the panel places them
-## along the dock's long axis: stacked in ONE vertical scroll on a side dock, flowed column-major across the strip in ONE
-## horizontal scroll on a bottom dock. `BandCityPanel.zone_size` is the strip a flow column is laid out at.
+## NO ZONE SCROLLS. Each builder returns a column of BLOCKS (rows are blocks, a list is never one block) and the panel stacks
+## them in the page's one scroll. `BandCityPanel.zone_size` is the room a page has.
 ## ============================================================================
 
 ## The interior box a zone's content may fill, in canvas px. The panel answers it from its FIXED
@@ -942,8 +881,7 @@ func _confirm_destructive(body: String, ok_text: String, on_confirm: Callable) -
 
 ## **THE BAND ZONE, AS BLOCKS.** Zone `band`: the occupied banner, the leader, the tribe line, the next stage, the vitals,
 ## the PEOPLE bar (+ its idle card), the food outlook and the roles. The returned column's top-level children ARE the
-## blocks, in that order, and nothing is authored into columns: the bottom dock flows them column-major at the strip's
-## height (`FlowColumns`) and the side dock stacks them in the page's one scroll. The zone owns no scroll.
+## blocks, in that order, stacked in the page's one scroll. The zone owns no scroll.
 ## `with_vitals` is false for the legacy flat host, whose Occupants card already renders the very same
 ## Food/Morale/Position rows in its own `%OccupantDetail` drawer above this.
 func build_band_zone(band: Dictionary, with_vitals: bool = true) -> VBoxContainer:
@@ -992,8 +930,7 @@ func refresh_connections() -> void:
     if source == _connections_block_source:
         return
     if not is_instance_valid(_connections_block) or _connections_block.is_queued_for_deletion():
-        # On the bottom dock the section's rows are blocks of the page's flow (`HudWidgets.add_flow`), so there is no block to
-        # refill: the page is redrawn (and keeps its one scroll offset). A frame that left the ties alone never gets here.
+        # No block left to refill: the page is redrawn (and keeps its one scroll offset). A frame that left the ties alone never gets here.
         if _panel != null and not _is_aggregate_page():
             rerender()
         return
@@ -1010,9 +947,10 @@ func _push_peoples_badge(band_id: int) -> void:
     var treaty := DealingsRoster.treaty_badge(band_id, _band_labor)
     # With a tribe the answers wait on its page, not on one band's.
     if bool(treaty["hot"]) and not _band_labor.has_tribe():
-        _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, String(treaty["text"]), true)
+        _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, _counted(HOVER_TREATIES, int(String(treaty["text"]))))
         return
-    _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, ConnectionsRoster.badge_text(band_id, _band_labor), false)
+    var ties := ConnectionsRoster.badge_text(band_id, _band_labor)
+    _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, HOVER_TIES % ties if ties != "" else "")
 
 ## **REFRESH THE TRADE TAB'S TWO LISTS** when `dealings` or `trade_history` moves
 ## (`HudLayer.update_dealings` / `update_trade_history`). The sections move on a command (an answer
@@ -1054,7 +992,8 @@ func _push_trade_badge(band_id: int) -> void:
     if _panel == null or _is_aggregate_page():
         return
     var badge := DealingsRoster.badge(band_id, _band_labor)
-    _panel.set_tab_badge(BandCityPanel.ZONE_TRADE, String(badge["text"]), bool(badge["hot"]))
+    _panel.set_tab_badge(BandCityPanel.ZONE_TRADE,
+        _counted(HOVER_TRADE_ANSWER if bool(badge["hot"]) else HOVER_TRADE, int(String(badge["text"]))))
 
 func _track_trade_block(block: Control, band: Dictionary) -> void:
     var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
@@ -1070,8 +1009,7 @@ func _trade_source(band_id: int) -> Array:
         _band_labor.current_turn(), bool(_faction_policy().get("accept_own_gifts", true))]
 
 ## **THE ORB'S "A PEOPLE AWAITS YOUR ANSWER" LANDS HERE**: bring `band_id`'s page forward on the tab the
-## answer waits on -- the Trade tab for a trade item, the Peoples tab for a treaty proposal (on a wide
-## shell both are sections under the Parties flank).
+## answer waits on -- the Trade page for a trade item, the Peoples page for a treaty proposal.
 func focus_dealings(band_id: int) -> void:
     var band := _band_labor.player_band_by_band_id(band_id)
     if band.is_empty() or _panel == null:
@@ -1086,8 +1024,7 @@ func focus_dealings(band_id: int) -> void:
         return
     if _is_aggregate_page() or int(_band_labor.panel_band().get("band_id", HudConst.NO_BAND_ID)) != band_id:
         jump_to_band_entity(int(band.get("entity", -1)))
-    _panel.set_active_tab(BandCityPanel.ZONE_PARTIES if _panel.is_wide_shell() \
-        else (BandCityPanel.ZONE_PEOPLES if treaty_only else BandCityPanel.ZONE_TRADE))
+    _panel.set_active_tab(BandCityPanel.ZONE_PEOPLES if treaty_only else BandCityPanel.ZONE_TRADE)
 
 ## Bring forward the page the answers for `band` wait on: its own city or tribe's, or -- for a lone band of a people that has a tribe --
 ## the nearest tribe's or city's, nearest by the hexes between the two bands.
@@ -1535,86 +1472,6 @@ func _build_role_card_row() -> HBoxContainer:
     row.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
     return row
 
-## **HOW THIS BAND SPLITS A KEEPING POOL IT CANNOT STRETCH** (`docs/plan_standing_upkeep.md` §2.5) —
-## a two-way pick under the keeping cards, `spread` or `priority`, emitting `upkeep_mode`.
-##
-## **IT RENDERS ONLY WHERE THERE IS SOMETHING TO FUND**, i.e. where either web demands work this
-## turn. A band holding nothing on either ladder has no split to choose, and offering the control
-## there would read as a setting the player had forgotten to make.
-##
-## **BOTH MODES ARE ALWAYS PRESSABLE, INCLUDING THE ONE ALREADY ACTIVE.** The active mode is drawn
-## `primary` and the other `ghost`, the work-board filter chip's treatment — a disabled active mode
-## would leave the player unable to tell "this is selected" from "this is unavailable" on a control
-## whose whole content is two words.
-##
-## **THE LINE BENEATH STATES THE POOL'S OWN ARITHMETIC, in both directions.** When the pools cover
-## everything it says so; when they do not it names the shortfall against the demand, so the mode
-## reads as an answer to a live question. Both figures are summed from the wire's per-source fields
-## and neither is derived from the other (`upkeep_pool_state`).
-func _build_upkeep_mode_row(band: Dictionary, road_pool: Dictionary) -> VBoxContainer:
-    # **ONLY THE ROAD BILL IS SPLIT NOW** (`docs/plan_site_crews.md` §2.4). A patch, a herd and a
-    # working are kept by their own crews, so the one pool whose hands are spread across several
-    # holdings is `roadwork`, and the pick renders only where the band owes it anything.
-    var demand := float(road_pool.get("demand", SourceForecast.NO_UPKEEP_DEMAND))
-    if demand < SourceForecast.UPKEEP_WORK_MIN:
-        return null
-    var block := HudWidgets.make_zone_block()
-    block.set_meta(UPKEEP_MODE_BLOCK_META, true)
-    var mode := _band_labor.upkeep_fund_mode(band)
-    # **THE ROW IS THE TWO BUTTONS AND NOTHING ELSE.** It was a `Short of keepers` head over the pair
-    # over an arithmetic line; the head went first (a label over a control whose whole content is two
-    # words), and the line went with the per-web marks — it SUMMED both webs, so it could not name the
-    # one that was short, and its covered form announced that nothing was wrong in a noun no control in
-    # the game uses. Each pool card carries its own shortfall now, on its own hover.
-    #
-    # **IT IS A QUIET LINE UNDER THE ROAD CREW ROW**, in that row's line-two indent and the quiet type,
-    # so it reads as the pool's own setting rather than as a section-level control.
-    var margin := MarginContainer.new()
-    margin.add_theme_constant_override("margin_left", HudWorkVocab.WORK_ROW_ACCOUNTS_INDENT)
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudWorkVocab.ROLE_CARD_SEPARATION)
-    row.alignment = BoxContainer.ALIGNMENT_BEGIN
-    row.add_child(_build_upkeep_mode_button(band, HudConst.UPKEEP_FUND_MODE_SPREAD,
-        HudWorkVocab.UPKEEP_MODE_SPREAD_LABEL, HudWorkVocab.UPKEEP_MODE_SPREAD_HINT, mode))
-    row.add_child(_build_upkeep_mode_button(band, HudConst.UPKEEP_FUND_MODE_PRIORITY,
-        HudWorkVocab.UPKEEP_MODE_PRIORITY_LABEL, HudWorkVocab.UPKEEP_MODE_PRIORITY_HINT, mode))
-    margin.add_child(row)
-    block.add_child(margin)
-    block.custom_minimum_size = Vector2(0.0, HudWorkVocab.UPKEEP_MODE_ROW_HEIGHT)
-    return block
-
-## One mode's button. The press emits unconditionally — including on the active mode — because the
-## command is idempotent and a press that silently did nothing is indistinguishable from a broken one.
-func _build_upkeep_mode_button(band: Dictionary, mode: String, label: String, hint: String,
-        active_mode: String) -> Button:
-    var button := Button.new()
-    button.text = label
-    button.focus_mode = Control.FOCUS_NONE
-    button.set_meta(UPKEEP_MODE_BUTTON_META, mode)
-    # **CONTENT WIDTH, NOT HALF THE BLOCK.** The pair shares its row with the shortfall line now
-    # (§4.7), so a button that expanded would take the width that line has to state a number in.
-    button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-    HudStyle.apply_button(button, "primary" if mode == active_mode else "ghost")
-    HudWidgets.compact(button, HudWorkVocab.ALLOC_SECTION_FONT_SIZE, HudWorkVocab.WORK_CHIP_PADDING_V)
-    button.tooltip_text = hint
-    button.pressed.connect(func() -> void: _emit_upkeep_mode(band, mode))
-    return button
-
-## The fund-mode block and its two buttons (value = the mode each sends) as `Control` metas — the
-## harnesses assert this control by ABSENCE as well as by presence, a band with nothing to keep
-## rendering no row at all. **`UPKEEP_MODE_NOTE_META` retired with the arithmetic line it tagged.**
-const UPKEEP_MODE_BLOCK_META := "upkeep_mode_block"
-const UPKEEP_MODE_BUTTON_META := "upkeep_mode_button"
-
-## …and whether a POOL CARD is flying its `⚠`. The mark is a Label beside the title and the reasons are
-## on a `tooltip_text`, neither of which a harness can assert without re-spelling the vocabulary; this is
-## the card's own answer to *is anything wrong with this pool*, so the claim is made against what the
-## builder DECIDED rather than against a substring of what it drew.
-##
-## **IT MEANS "THE `⚠` IS FLYING", WHICH IS A WORK SHORTFALL ALONE** (issue #716). A tool shortfall
-## on a pool that covers its work flies the info mark instead and leaves this `false`; the tool reason
-## is on its own meta (`HudWorkVocab.POOL_CARD_TOOL_SHORT_META`), whichever mark it rides under.
-const POOL_CARD_SHORT_META := "pool_card_short"
 
 ## Emit the band's fund-mode pick. Its own signal rather than a Callable into HudLayer, for
 ## `cancel_order_requested`'s reason: this controller is its only emitter, and the band is named by
@@ -1730,13 +1587,15 @@ func _build_role_card(band: Dictionary, role_name: String, hint: String, kind: S
         range_value.set_meta(HudWorkVocab.SCOUT_RANGE_VALUE_META, true)
         stepper.add_child(range_value)
     elif is_scout:
-        range_value = HudWidgets.add_range_stepper(stepper, workers, HudBandLaborState.scouting_range_max(band),
+        range_value = HudWidgets.add_range_stepper(stepper, "range:%s" % band.get("band_id", HudConst.NO_BAND_ID),
+            workers, HudBandLaborState.scouting_range_max(band),
             func(n: int) -> void:
                 _emit_assign_labor(
                     band, kind, n, -1, -1, "", SourceForecast.DEFAULT_HARVEST_FLOOR,
                     "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id))
     else:
-        HudWidgets.add_stepper_controls(stepper, workers, idle > 0,
+        HudWidgets.add_stepper_controls(stepper, "role:%s:%s" % [band.get("band_id", HudConst.NO_BAND_ID), kind],
+        workers, workers + maxi(idle, 0),
         # A BAND-WIDE ROLE (scout / warrior) works no source, so it has no escapement floor to set.
         # The sim ignores the token on those branches; the default is the honest thing to send.
         # **THE KIT RIDES THE PRESS**: `_kit_token` omits it when it equals the job default, so a
@@ -1806,7 +1665,8 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
     stepper.name = "MilitiaStepper"
     stepper.alignment = BoxContainer.ALIGNMENT_CENTER
     stepper.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    var value_label := HudWidgets.add_stepper_controls(stepper, count, count < cap, set_militia, false, {},
+    var step_key := "militia:%s" % band.get("band_id", HudConst.NO_BAND_ID)
+    var value_label := HudWidgets.add_stepper_controls(stepper, step_key, count, cap, set_militia, false, {},
         HudWorkVocab.STEPPER_NO_IDLE_REASON)
     var slot := value_label.get_index()
     stepper.remove_child(value_label)
@@ -1814,6 +1674,8 @@ func _build_militia_card(band: Dictionary) -> PanelContainer:
     var number := _build_militia_number(count, cap, set_militia)
     stepper.add_child(number)
     stepper.move_child(number, slot)
+    HudWidgets.bind_count(stepper.get_child(slot - 1) as Button, stepper.get_child(slot + 1) as Button, step_key,
+        number, count, 0, cap, set_militia)
     col.add_child(stepper)
     col.add_child(_build_militia_answer(band))
     if held:
@@ -2150,14 +2012,6 @@ func _on_role_kit_picked(band: Dictionary, kind: String, kit_id: String, workers
 
 ## Zone `work`: the head, then the four sections' heads and rows, each a block of the returned column. The column keeps a
 ## reference to itself so a fold or a sort can refill this zone in place rather than re-render the whole panel.
-func build_work_zone(band: Dictionary) -> VBoxContainer:
-    var col := HudWidgets.make_zone_column()
-    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-    _work_zone_host = col
-    _work_zone_band = band
-    _fill_work_zone(col, band)
-    return col
-
 ## The panel's `zones_resized` handler: the strip's geometry moved (a dock, a window, a collapse), and what the zones drew
 ## answers to it - the food chart's height is taken from the strip - so the zones are redrawn. A page that did not move its
 ## strip never gets here, and the page's one scroll keeps its offset across the redraw.
@@ -2173,624 +2027,13 @@ func _on_zones_resized() -> void:
 ## inspector card, anchored to a board the player has just tabbed away from and left floating over the
 ## map until the next snapshot. `_sync_work_inspector_dialog` is the same reconcile every fill ends
 ## on, so the card comes down (and comes back on the tab back) by exactly one rule.
+## The panel's `shown_zone_changed` handler.
 func _on_shown_zone_changed() -> void:
-    _sync_work_inspector_dialog(_work_zone_band)
-    # …and the Trade tab's list popover and hover card, which are the other surfaces drawn OUTSIDE
-    # the panel: a list open over the map for a tab the player has left has nothing behind it.
+    # The Trade tab's list popover and hover card are drawn OUTSIDE the panel: a list open over the map
+    # for a tab the player has left has nothing behind it.
     if not _trade_zone_is_on_screen():
         _trade.dismiss()
 
-## Refill the live work zone in place (a fold, a sort, a stepper press): only this zone's blocks are rebuilt. The blocks live
-## where the panel put them - the zone's `FlowColumns` on the bottom dock, the zone's own column on the side dock.
-func _repage_work_zone() -> void:
-    # The faction page's opened band boxes carry the band's own rows, whose presses end here; there is no one zone host to
-    # refill, so the page itself is redrawn (it keeps its one scroll offset by page key).
-    if _panel_is_faction:
-        rerender()
-        return
-    if _work_zone_host == null or not is_instance_valid(_work_zone_host) or _work_zone_band.is_empty():
-        return
-    var host: Control = _work_zone_host
-    if _panel != null:
-        host = _panel.block_host(BandCityPanel.ZONE_WORK, _work_zone_host)
-    HudWidgets.clear_children(host)
-    _fill_work_zone(host, _work_zone_band)
-
-## The work zone's fill, plus the one thing that is no longer IN the zone: the inspector dialog.
-##
-## ⛔ **THE RECONCILE IS HERE RATHER THAN INSIDE THE COLUMN BUILDER, and that is what makes it total.**
-## `_fill_work_zone_column` has three exits (an empty board, the expanded roster, the ordinary path)
-## and a dialog left up over a board that no longer lists its row is the worst outcome available. So
-## the column builder records what it resolved (`_work_inspected`) and this function — the ONE door
-## every fill goes through — mounts or dismisses on the way out.
-func _fill_work_zone(col: Control, band: Dictionary) -> void:
-    _work_inspected = {}
-    _fill_work_zone_column(col, band)
-    _sync_work_inspector_dialog(band)
-
-## **THE WORK ZONE IS FOUR COLLAPSIBLE SECTIONS IN ONE SCROLLING LIST** (`docs/plan_site_crews.md` §3):
-## AGRICULTURE (every harvest row), HUSBANDRY (every hunt row), ROADWORK (its pool line and the roads it
-## keeps) and GROUNDWORK (every extract row). The sections ARE the filter — the Gathering chips are
-## retired — and each head's chevron folds its section away. The ROADWORK section lists EVERY road the
-## band keeps.
-##
-## ⛔ **ONE SPINNER PER SITE.** A site's crew keeps it before it collects, and builds on it, so a patch,
-## a herd and a working are staffed on their OWN row and nowhere else; the Agriculture, Husbandry and
-## Groundwork pool cards are retired with the pools. Roadwork is the one band-wide pool left, and it is
-## ONE LINE at the top of its own section.
-##
-## **THE LIST IS BLOCKS OF THE PAGE.** Every item (a section head with its first row, then each row) is a
-## block of the zone's column: the bottom dock flows them column-major at the strip's height, the side
-## dock stacks them down the page's one scroll. Nothing here declares a height, a column count or a
-## scroll, and no row is left out for want of room.
-func _fill_work_zone_column(col: Control, band: Dictionary) -> void:
-    # **THE DESTINATION TRACK IS DISMISSED BY ANY RE-FILL** (`docs/plan_standing_upkeep.md` §2.8): the
-    # card is anchored to a row this pass is about to free.
-    _rung.dismiss()
-    var idle := _band_labor.effective_idle(band)
-    var models := _work_source_models(band)
-    var extract_models := _extract_source_models(band)
-    var tile_models := _tile_source_models(band)
-    tile_models.append_array(_band_improvement_models(band))
-    col.add_child(_build_work_head(band, models,
-        _work_component_sum(models, "rate"),
-        _work_component_sum(models, "fodder_rate")))
-    var roster_models := _roadwork_roster_models(band)
-    var roster_unseen := _roadwork_roster_unseen(band, roster_models.size())
-    _sort_work_models(models)
-    # Drop an inspector pinned to a source that has left the board.
-    # A GROUNDWORK row opens the same card, so the search spans its models too.
-    var inspected := _find_work_model(models + extract_models + roster_models, _work_open_key)
-    if inspected.is_empty():
-        _work_open_key = ""
-    _work_inspected = inspected
-    _add_work_blocks(col, _work_section_items(band, models, extract_models,
-        roster_models, roster_unseen, tile_models))
-
-## One placeable ITEM of the sections list: a control, the height it reserves, and whether it must
-## stay in the same column as the item after it (a section's gap and head ride with its first row).
-const WORK_ITEM_NODE := "node"
-const WORK_ITEM_KEEP := "keep_with_next"
-
-func _work_item(node: Control, keep_with_next: bool = false) -> Dictionary:
-    return {WORK_ITEM_NODE: node, WORK_ITEM_KEEP: keep_with_next}
-
-## **THE FOUR SECTIONS, AS PLACEABLE ITEMS, IN THE SPEC'S ORDER.** There is no build section: a
-## declared build is worked by its own site's crew and is drawn on that site's row. ROADWORK draws where the band has roads to keep (`_roadwork_section_shows`); AGRICULTURE, HUSBANDRY
-## and GROUNDWORK draw only where the band has a row on that web. A band working nothing also gets the
-## board's own empty hint, after the sections.
-func _work_section_items(band: Dictionary, models: Array, extract_models: Array,
-        roster_models: Array, roster_unseen: bool, tile_models: Array = []) -> Array:
-    var items: Array = []
-    _attach_muster_sources(band, models, extract_models)
-    # **THE CHIEF'S ORDERS GROUP COMES FIRST** (#860), and takes the rows it lists, plus the player's
-    # rows of an ordered kind (under `Yours`), out of today's sections. A leaderless band skips it whole.
-    var orders_part := _orders_items(band, models, extract_models)
-    items.append_array(orders_part["items"])
-    models = orders_part["models"]
-    extract_models = orders_part["extract_models"]
-    var forage: Array = models.filter(func(m): return String(m["kind"]) \
-        == SourceForecast.LABOR_KIND_FORAGE)
-    var hunt: Array = models.filter(func(m): return String(m["kind"]) \
-        == SourceForecast.LABOR_KIND_HUNT)
-    for spec in [[HudWorkVocab.WORK_SECTION_AGRICULTURE, forage],
-            [HudWorkVocab.WORK_SECTION_HUSBANDRY, hunt]]:
-        var rows: Array = spec[1]
-        if rows.is_empty():
-            continue
-        var nodes: Array = []
-        for model in rows:
-            nodes.append(_tag_row(_build_work_row(band, model as Dictionary), band, model as Dictionary))
-        _append_work_section(items, spec[0], _build_work_section_head(spec[0], rows), nodes)
-    var roadwork := int(_band_labor.effective_role_workers(
-        band, HudConst.LABOR_KIND_ROADWORK).get("workers", 0))
-    if _roadwork_section_shows(roster_models, roster_unseen, roadwork):
-        _append_work_section(items, HudWorkVocab.WORK_SECTION_ROADWORK,
-            _build_work_section_head(HudWorkVocab.WORK_SECTION_ROADWORK),
-            [_build_roadwork_block(band, roster_models, roster_unseen)])
-    if not extract_models.is_empty() or not tile_models.is_empty():
-        var nodes: Array = []
-        for model in extract_models:
-            nodes.append(_tag_row(_build_extract_row(band, model as Dictionary), band, model as Dictionary))
-        # Tile crews are site crews like a working's, so they ride the same section.
-        for model in tile_models:
-            if String((model as Dictionary).get("kind", "")) == HudConst.LABOR_KIND_BAND:
-                nodes.append(_tag_row(_build_band_improvement_row(band, model as Dictionary), band, model as Dictionary))
-            else:
-                nodes.append(_tag_row(_build_tile_row(band, model as Dictionary), band, model as Dictionary))
-        _append_work_section(items, HudWorkVocab.WORK_SECTION_GROUNDWORK,
-            _build_work_section_head(HudWorkVocab.WORK_SECTION_GROUNDWORK), nodes)
-    if items.is_empty() and models.is_empty() and extract_models.is_empty() and tile_models.is_empty():
-        var hint := HudWidgets.alloc_hint_label(HudWorkVocab.WORK_EMPTY_HINT)
-        hint.custom_minimum_size = Vector2(0.0, HudWorkVocab.WORK_ROW_HEIGHT)
-        items.append(_work_item(hint))
-    return items
-
-## **THE ORDERS GROUP AND ITS TWO COMPANION SECTIONS** (#860). Partitions the forage / hunt / extract
-## models three ways through `BandOrdersController.side_of`: the chief's rows (drawn under their order
-## line, unchanged), the player's rows of an ordered kind (`Yours`), and everything else (returned to
-## today's sections). Returns `{items, models, extract_models}`.
-func _orders_items(band: Dictionary, models: Array, extract_models: Array) -> Dictionary:
-    var result := {"items": [], "models": models, "extract_models": extract_models}
-    if _orders == null or HudOrdersVocab.shown_orders(band).is_empty():
-        return result
-    var rows_by_kind: Dictionary = {}
-    var also_by_kind: Dictionary = {}
-    var yours: Array = []
-    var keep_models: Array = []
-    var keep_extract: Array = []
-    var kit_by_kind: Dictionary = {}
-    var shown_kinds: Array = []
-    for order in HudOrdersVocab.chief_orders(HudOrdersVocab.shown_orders(band)):
-        shown_kinds.append(String(order.get("kind", "")))
-    for pair in [[models, keep_models], [extract_models, keep_extract]]:
-        for model_variant in pair[0]:
-            var model: Dictionary = model_variant
-            var side := _orders.side_of(band, model)
-            var node: Control = null
-            match String(side["side"]):
-                BandOrdersController.SIDE_ORDER:
-                    var kind := String(side["kind"])
-                    model["order_kind"] = kind
-                    node = _build_extract_row(band, model) \
-                        if String(model.get("kind", "")) == HudConst.LABOR_KIND_EXTRACT \
-                        else _build_work_row(band, model)
-                    _tag_row(node, band, model)
-                    if not rows_by_kind.has(kind):
-                        rows_by_kind[kind] = []
-                    (rows_by_kind[kind] as Array).append({
-                        BandOrdersView.ROW_NODE: node,
-                        BandOrdersView.ROW_STAFFED: int(model.get("workers", 0)) > 0})
-                    _note_also_lines(band, model, kind, shown_kinds, also_by_kind)
-                    _note_kit_short(band, model, kind, kit_by_kind)
-                BandOrdersController.SIDE_YOURS:
-                    node = _build_extract_row(band, model) \
-                        if String(model.get("kind", "")) == HudConst.LABOR_KIND_EXTRACT \
-                        else _build_work_row(band, model)
-                    yours.append(_tag_row(node, band, model))
-                _:
-                    pair[1].append(model)
-    var items: Array = []
-    var group := BandOrdersView.build_group(band, _orders, rows_by_kind, also_by_kind, kit_by_kind,
-        _item_display_names)
-    items.append(_work_item(group))
-    var by_products := BandOrdersView.by_product_lines(band)
-    if not by_products.is_empty():
-        _append_work_section(items, HudWorkVocab.WORK_SECTION_BY_PRODUCTS,
-            _build_work_section_head(HudWorkVocab.WORK_SECTION_BY_PRODUCTS), by_products)
-    if not yours.is_empty():
-        _append_work_section(items, HudWorkVocab.WORK_SECTION_YOURS,
-            _build_work_section_head(HudWorkVocab.WORK_SECTION_YOURS), yours)
-    result["items"] = items
-    result["models"] = keep_models
-    result["extract_models"] = keep_extract
-    return result
-
-## What this chief row is short of (its `kit_toe`, in the roster's on-screen item words), noted for its order's
-## line: `kit_by_kind[kind]` gains `{name, short}` where the row is short of anything.
-func _note_kit_short(band: Dictionary, model: Dictionary, kind: String, kit_by_kind: Dictionary) -> void:
-    var assignment := _orders.assignment_of_model(band, model)
-    var short := HudOrdersVocab.row_kit_short(
-        assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array, _item_display_names)
-    if short.is_empty():
-        return
-    if not kit_by_kind.has(kind):
-        kit_by_kind[kind] = []
-    (kit_by_kind[kind] as Array).append({"name": String(model.get("name", model.get("label", ""))), "short": short})
-
-## One `↳ Also +0.24 food from Hay Meadow (70, 19) · listed under Fodder` line for each OTHER shown order
-## this chief row brought product in for last turn (food and fodder cross-fill; a material never does).
-func _note_also_lines(band: Dictionary, model: Dictionary, listed_under: String,
-        shown_kinds: Array, also_by_kind: Dictionary) -> void:
-    var assignment := _orders.assignment_of_model(band, model)
-    for kind in [HudOrdersVocab.KIND_FOOD, HudOrdersVocab.KIND_FODDER]:
-        if kind == listed_under or not shown_kinds.has(kind):
-            continue
-        var amount := HudOrdersVocab.product_of(assignment, kind)
-        if not SourceForecast.has_component(amount):
-            continue
-        var word := HudOrdersVocab.ALSO_FOOD_WORD if kind == HudOrdersVocab.KIND_FOOD \
-            else HudOrdersVocab.ALSO_FODDER_WORD
-        if not also_by_kind.has(kind):
-            also_by_kind[kind] = []
-        (also_by_kind[kind] as Array).append({
-            "text": HudOrdersVocab.ALSO_FORMAT % [HudOrdersVocab.ALSO_AMOUNT_FORMAT % amount, word,
-                String(model.get("label", model.get("name", "")))],
-            "under": HudOrdersVocab.ALSO_UNDER_FORMAT % HudOrdersVocab.order_name(listed_under)})
-
-## **DOES THE ROADWORK SECTION DRAW?** Where the band holds a road (a kept road it can see, or road
-## keeping it owes out of sight) — a road crew with nothing to keep is a
-## control with no subject. **And where the road crew still has hands on it**, so a band whose last road
-## went never strands workers on a stepper it cannot reach to take them off.
-func _roadwork_section_shows(roster_models: Array, roster_unseen: bool, road_crew: int) -> bool:
-    return not roster_models.is_empty() or roster_unseen or road_crew > 0
-
-## Append one section: its head with the collapse chevron installed, and
-## its body unless the section is folded. The head keeps with what follows it, so a column never ends on a bare head.
-func _append_work_section(items: Array, key: StringName, head: HBoxContainer,
-        body: Array) -> void:
-    var collapsed := _collapsed_sections.has(key)
-    _install_work_section_chevron(head, key, collapsed)
-    head.custom_minimum_size.y = maxf(head.custom_minimum_size.y,
-        HudWorkVocab.WORK_SECTION_HEAD_HEIGHT)
-    items.append(_work_item(head, not collapsed and not body.is_empty()))
-    if collapsed:
-        return
-    for node in body:
-        items.append(_work_item(node as Control))
-
-## A section's head — the fold triangle (installed by `_append_work_section`) and the section's NAME,
-## nothing else. ⛔ **THE `N on work` READOUT IS RETIRED**: the hands a section spends are on its own
-## steppers one row down, and a count beside the name read as one more thing to reconcile.
-func _build_work_section_head(key: StringName, rows: Array = []) -> HBoxContainer:
-    # HUNTING BY NEED: a Hunting section holding a need row states how many hands are out, or that the
-    # band hunts when it needs meat.
-    var readout := ""
-    if key == HudWorkVocab.WORK_SECTION_HUSBANDRY:
-        var crew := 0
-        var has_need_row := false
-        for row in rows:
-            if bool((row as Dictionary).get("need_row", false)):
-                has_need_row = true
-                crew += int((row as Dictionary).get("muster_crew", 0))
-        if has_need_row:
-            readout = HudWorkVocab.need_count_text(crew)
-    return HudWidgets.zone_head(String(HudWorkVocab.WORK_SECTION_TITLES[key]), readout)
-
-## HUNTING BY NEED: fill each crew-out need row's "From idle 2 · Woodcutting 3" line. The sources are
-## the cohort's idle hands first, then every row of the band that lends hands next turn, in board
-## order (forage rows, hunt rows, then workings) — so it is called after the board is sorted.
-func _attach_muster_sources(band: Dictionary, models: Array, extract_models: Array) -> void:
-    var sources: Array = []
-    for kind in [SourceForecast.LABOR_KIND_FORAGE, SourceForecast.LABOR_KIND_HUNT]:
-        for model in models:
-            if String((model as Dictionary).get("kind", "")) == kind \
-                    and int((model as Dictionary).get("lent_to_hunt", 0)) > 0:
-                sources.append({"name": String((model as Dictionary).get("label", "")),
-                    "count": int((model as Dictionary).get("lent_to_hunt", 0))})
-    for model in extract_models:
-        if int((model as Dictionary).get("lent_to_hunt", 0)) > 0:
-            sources.append({"name": String((model as Dictionary).get("name", "")),
-                "count": int((model as Dictionary).get("lent_to_hunt", 0))})
-    var from_line := HudWorkVocab.need_from_line(int(band.get(HudWorkVocab.COHORT_IDLE_MUSTERED_KEY, 0)),
-        sources)
-    for model in models:
-        if bool((model as Dictionary).get("need_row", false)):
-            (model as Dictionary)["need_from"] = from_line
-
-## **THE COLLAPSE CHEVRON, THE HEAD'S FIRST CHILD.** A `Button`, so it consumes its own press.
-## It fires on the RELEASE (`BaseButton`'s default), because the toggle rebuilds the zone and a
-## rebuild on the press kills any gesture that could start under it (PR #574's autopsy).
-func _install_work_section_chevron(head: HBoxContainer, key: StringName, collapsed: bool) -> void:
-    var chevron := Button.new()
-    chevron.tooltip_text = HudWorkVocab.WORK_SECTION_CHEVRON_CLOSED_TOOLTIP if collapsed \
-        else HudWorkVocab.WORK_SECTION_CHEVRON_OPEN_TOOLTIP
-    chevron.focus_mode = Control.FOCUS_NONE
-    chevron.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    chevron.custom_minimum_size = Vector2(HudWorkVocab.WORK_SECTION_CHEVRON_WIDTH,
-        HudWorkVocab.WORK_SECTION_CHEVRON_HEIGHT)
-    HudStyle.apply_button(chevron, "ghost")
-    HudWidgets.compact(chevron, HudWorkVocab.WORK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    # **THE TRIANGLE IS DRAWN, NOT TYPED** (`DisclosureTriangle`): laid over the button full-rect and
-    # centred in it by geometry, so it sits dead centre at every interface scale.
-    var triangle := DisclosureTriangle.new()
-    triangle.side = HudWorkVocab.WORK_SECTION_TRIANGLE_SIDE
-    triangle.expanded = not collapsed
-    triangle.color = HudStyle.INK_DIM
-    triangle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    triangle.set_meta(HudWorkVocab.WORK_SECTION_TRIANGLE_META, not collapsed)
-    chevron.add_child(triangle)
-    chevron.set_meta(HudWorkVocab.WORK_SECTION_CHEVRON_META, key)
-    chevron.pressed.connect(func() -> void: _toggle_work_section(key))
-    head.add_child(chevron)
-    head.move_child(chevron, 0)
-    head.set_meta(HudWorkVocab.WORK_SECTION_HEAD_META, key)
-    head.set_meta(HudWorkVocab.WORK_SECTION_COLLAPSED_META, collapsed)
-
-## Fold or unfold one section. **Zone MODE, which is the player's**, so it is not reset on a band
-## change — `_work_sort`'s reasoning.
-func _toggle_work_section(key: StringName) -> void:
-    if _collapsed_sections.has(key):
-        _collapsed_sections.erase(key)
-    else:
-        _collapsed_sections[key] = true
-    _repage_work_zone()
-
-## **THE ITEMS AS BLOCKS OF THE ZONE'S COLUMN.** Each item is one block (see `_item_blocks`); the bottom dock flows them
-## column-major at the strip's height, the side dock stacks them in the page's one scroll. Nothing is declared: no height, no
-## column count, no scroll.
-func _add_work_blocks(col: Control, items: Array) -> void:
-    for item in items:
-        var item_dict: Dictionary = item
-        for block in _item_blocks(item_dict[WORK_ITEM_NODE] as Control, bool(item_dict[WORK_ITEM_KEEP])):
-            col.add_child(block)
-
-## The zone's head row: WORK · n sources · the band's total rate(s) · the `⋯` section menu.
-func _build_work_head(band: Dictionary, models: Array, income: float,
-        fodder_income: float) -> HBoxContainer:
-    # The two sorts are a mutually exclusive SET, so they carry the radio mark and `Unassign all` — an
-    # action, not a member — does not. Without it the menu offered two sorts and stated neither, which
-    # is what made the board's default order unreadable. `_repage_work_zone` rebuilds this head, so a
-    # pick refreshes the mark with no extra wiring.
-    var menu := HudWidgets.build_section_menu([
-        {"label": HudWorkVocab.WORK_MENU_SORT_YIELD,
-            HudWidgets.MENU_ENTRY_CHECKED: _work_sort == HudWorkVocab.WORK_SORT_YIELD,
-            "on_pick": func() -> void: _set_work_sort(HudWorkVocab.WORK_SORT_YIELD)},
-        {"label": HudWorkVocab.WORK_MENU_SORT_NAME,
-            HudWidgets.MENU_ENTRY_CHECKED: _work_sort == HudWorkVocab.WORK_SORT_NAME,
-            "on_pick": func() -> void: _set_work_sort(HudWorkVocab.WORK_SORT_NAME)},
-        {"label": HudWorkVocab.WORK_MENU_UNASSIGN_FORMAT % models.size(), "disabled": models.is_empty(),
-            "on_pick": func() -> void: _on_work_unassign_all_pressed(band, models.size())},
-    ], HudWorkVocab.WORK_MENU_TOOLTIP)
-    var head := HudWidgets.zone_head(HudWorkVocab.ZONE_HEADER_WORK, HudWorkVocab.WORK_SOURCES_FORMAT % models.size(), menu)
-    # The total sits between the count and the menu, tinted like the Food line's net rate.
-    var total := Label.new()
-    total.text = SourceForecast.format_yield(income)
-    total.add_theme_font_size_override("font_size", HudWorkVocab.ZONE_HEAD_FONT_SIZE)
-    total.add_theme_color_override("font_color", HudStyle.HEALTHY if income > 0.0 else HudStyle.INK_DIM)
-    HudWidgets.set_label_tooltip(total, HudWorkVocab.WORK_TOTAL_TOOLTIP)
-    head.add_child(total)
-    head.move_child(total, head.get_child_count() - 2)
-    # **THE TRADE TOTAL IS RETIRED** (arc #527) with the account it summed. Its argument survives in
-    # the fodder total below, which is the same argument in the account that remains.
-    # THE FODDER TOTAL IS A SIBLING, NEVER A SUMMAND (issue #449). The food figure beside it is
-    # `actual_yield`-denominated because that is the sim's larder identity, and fodder credits the
-    # band's FODDER store and never the larder, so folding it in would break exactly that identity.
-    # But leaving it out entirely made the header visibly not add up on a band working a sown hay
-    # Field: its one source paid feed every turn and the head read as if it produced nothing.
-    # Rendered only when non-zero, so a band growing no feed renders exactly as it did before — and
-    # the word rather than a glyph, fodder having none.
-    if SourceForecast.has_component(fodder_income):
-        var fodder_total := Label.new()
-        fodder_total.text = SourceForecast.PICKER_FODDER_PRODUCT_FORMAT % SourceForecast.format_signed(fodder_income)
-        fodder_total.add_theme_font_size_override("font_size", HudWorkVocab.ZONE_HEAD_FONT_SIZE)
-        fodder_total.add_theme_color_override("font_color", HudStyle.HEALTHY)
-        HudWidgets.set_label_tooltip(fodder_total, HudWorkVocab.WORK_FODDER_TOTAL_TOOLTIP_FORMAT % SourceForecast.format_signed(fodder_income))
-        head.add_child(fodder_total)
-        head.move_child(fodder_total, head.get_child_count() - 2)
-    # THE OUTPUT ITEM — a THIRD sibling, and it qualifies the two beside it rather than adding to
-    # them: `output_multiplier` is the discontent modifier every rate on this board is already scaled
-    # by, so it belongs where its consequence is visible and not as a row of the height-capped band
-    # zone. Same gate the vitals row carried — only BELOW full output — because a head item
-    # permanently reading `Output 100%` is noise on a row that is otherwise live summary. It trails
-    # the rates deliberately: it is a note ABOUT them.
-    var output: float = float(band.get("output_multiplier", SourceForecast.OUTPUT_FULL))
-    if output < SourceForecast.OUTPUT_FULL:
-        var output_item := Label.new()
-        output_item.text = HudWorkVocab.WORK_OUTPUT_FORMAT % int(round(output * 100.0))
-        output_item.add_theme_font_size_override("font_size", HudWorkVocab.ZONE_HEAD_FONT_SIZE)
-        output_item.add_theme_color_override("font_color", BandFoodStatus.color_for_output(output))
-        HudWidgets.set_label_tooltip(output_item, HudWorkVocab.WORK_OUTPUT_TOOLTIP_FORMAT % int(round(output * 100.0)))
-        head.add_child(output_item)
-        head.move_child(output_item, head.get_child_count() - 2)
-    return head
-
-## **THE ROADWORK SECTION'S BODY** — the pool's own line, the Spread/Priority pick where the pool owes
-## anything, the unseen line where it owes roads the band cannot see, and the roads it keeps.
-##
-## ⛔ **ROADWORK IS STILL A POOL, AND IT IS THE ONLY KEEPING POOL LEFT** (`docs/plan_site_crews.md`
-## §2.4). A road is band-wide infrastructure with no crew of its own to put on it, so its keeping stays
-## one band-wide stepper; the fund mode is its split, and it renders only where the road bill is live.
-func _build_roadwork_block(band: Dictionary, models: Array, unseen: bool) -> VBoxContainer:
-    var block := VBoxContainer.new()
-    block.set_meta(HudWorkVocab.ROADWORK_ROSTER_BLOCK_META, models.size())
-    block.add_theme_constant_override("separation", 0)
-    block.add_child(_build_roadwork_pool_line(band, unseen))
-    for model in models:
-        block.add_child(_build_roadwork_roster_row(band, model as Dictionary))
-    return block
-
-## **THE ROADWORK LINE** — the band's one remaining keeping pool, with the cohort's own published
-## `{supplied, demand, shortfall}` as its cover (the road rows are fog-filtered, so summing them would
-## understate a bill the band certainly owes).
-func _build_roadwork_pool_line(band: Dictionary, unseen: bool = false) -> PanelContainer:
-    var road_pool := _band_labor.roadwork_pool_state(band)
-    # **THE FUND-MODE PICK AND THE UNSEEN LINE ARE THE POOL'S OWN LINES**, so they hang under its row in
-    # its indent rather than flush-left in the section.
-    var extras: Array = []
-    var fund_mode := _build_upkeep_mode_row(band, road_pool)
-    if fund_mode != null:
-        extras.append(fund_mode)
-    if unseen:
-        extras.append(_build_roadwork_unseen_line())
-    var cover := {
-        HudWorkVocab.POOL_COVERAGE_SUPPLY_KEY: float(road_pool.get("supplied",
-            SourceForecast.NO_UPKEEP_DEMAND)),
-        HudWorkVocab.POOL_COVERAGE_ASKED_KEY: float(road_pool.get("demand",
-            SourceForecast.NO_UPKEEP_DEMAND)),
-        HudWorkVocab.POOL_COVERAGE_SHORTFALL_KEY: float(road_pool.get("shortfall",
-            SourceForecast.NO_UPKEEP_DEMAND)),
-    }
-    return _build_pool_line(band, HudWorkVocab.ROLE_NAME_ROADWORK, HudWorkVocab.ROADWORK_ROLE_HINT,
-        HudConst.LABOR_KIND_ROADWORK,
-        _band_labor.effective_role_workers(band, HudConst.LABOR_KIND_ROADWORK), cover,
-        HudWorkVocab.POOL_ICON_ROAD_CREW, HudWorkVocab.ROAD_CREW_POOL_SUBLINE, "", extras,
-        HudWorkVocab.ROAD_MARK)
-
-## The road crew owes keeping on roads the band cannot see — the honesty rule's case 2, a quiet line
-## under the pool row in its indent.
-func _build_roadwork_unseen_line() -> MarginContainer:
-    var margin := MarginContainer.new()
-    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    margin.add_theme_constant_override("margin_left", HudWorkVocab.WORK_ROW_ACCOUNTS_INDENT)
-    margin.custom_minimum_size = Vector2(0.0, HudWorkVocab.WORK_INSPECTOR_NOTE_LINE_HEIGHT)
-    var line := HudWidgets.alloc_hint_label(HudWorkVocab.ROADWORK_ROSTER_UNSEEN_LINE)
-    line.set_meta(HudWorkVocab.ROADWORK_ROSTER_UNSEEN_META, true)
-    margin.add_child(line)
-    return margin
-
-## **ONE POOL, ONE SITE-SHAPED ROW** — the retired pool CARD's reading drawn exactly like a site row:
-## its icon, its name, the one-slot mark and the stepper on line one, what its hands do (and an optional
-## quiet detail) on the muted line two, with the role's description, the coverage sentence, the tool
-## sentence and the idle reading on the row's hover.
-##
-## **THE MARK KEEPS THE CARD'S ONE-SLOT RULE** (issues #715, #716): `⚠` in WARN when the pool does not
-## cover what it is asked for, else the `ⓘ` in `INK_DIM` when its tools came up short or a worker is
-## spare, else nothing. The three metas the cards carried ride the line under the same handles, so a
-## probe reads the same states off the same names.
-##
-## **THE STEPPER SENDS NO `kit` TOKEN**, `_build_role_card`'s expression: the roadwork pool names no
-## kit, so its command carries `NO_KIT_ID` and the sim resolves its own default.
-func _build_pool_line(band: Dictionary, role_name: String, hint: String, kind: String,
-        effective: Dictionary, cover: Dictionary, icon: String, subline: String,
-        detail: String = "", extras: Array = [], mark: String = "") -> PanelContainer:
-    var workers := int(effective.get("workers", 0))
-    var pending := bool(effective.get("pending", false))
-    var coverage_line := HudWorkVocab.upkeep_pool_coverage_line(cover)
-    var is_short := HudWorkVocab.upkeep_pool_is_short(cover)
-    var tool_line := _pool_tools_short_line(band, kind, effective, is_short)
-    var idle_line := _pool_idle_line(band, kind, effective,
-        bool(cover.get(HudWorkVocab.POOL_COVERAGE_SETTLED_SHORT_KEY, false)))
-    var wants_idle_mark := not is_short and idle_line != ""
-    var wants_info_mark := not is_short and (tool_line != "" or idle_line != "")
-    # **A SITE ROW'S SHELL** — the backing, the stripe column and the two-line column a harvest row
-    # draws in, so the pool's icon, title and stepper land in the site rows' own columns.
-    var shell := _site_row_shell(HudWorkVocab.WORK_POOL_LINE_HEIGHT, false,
-        HudStyle.WARN if is_short else (HudStyle.SIGNAL if pending else Color(0.0, 0.0, 0.0, 0.0)))
-    var row: PanelContainer = shell[SITE_ROW_SHELL_ROW]
-    var line: HBoxContainer = shell[SITE_ROW_SHELL_LINE]
-    row.set_meta(HudWorkVocab.WORK_POOL_LINE_META, kind)
-    row.set_meta(POOL_CARD_SHORT_META, is_short)
-    row.set_meta(HudWorkVocab.POOL_CARD_TOOL_SHORT_META, tool_line)
-    row.set_meta(HudWorkVocab.POOL_CARD_IDLE_META, idle_line if wants_idle_mark else "")
-    row.tooltip_text = HudFormat.join_tooltip_lines([hint, coverage_line, tool_line, idle_line])
-    row.mouse_filter = Control.MOUSE_FILTER_PASS
-    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(mark), icon, HudWorkVocab.WORK_ROW_ICON_WIDTH,
-        HudWorkVocab.WORK_ROW_FONT_SIZE))
-    var title := Label.new()
-    title.text = role_name
-    title.clip_text = true
-    title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    # A PENDING edit and a SHORT pool are both WARN news; the info mark leaves the title calm, because
-    # the amber has to keep meaning *something is being lost*.
-    title.add_theme_color_override("font_color",
-        HudStyle.WARN if pending or is_short else HudStyle.INK)
-    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_child(title)
-    if is_short:
-        line.add_child(_pool_card_mark(HudWorkVocab.UPKEEP_POOL_SHORT_MARK, HudStyle.WARN))
-    elif wants_info_mark:
-        line.add_child(_pool_card_mark(HudWorkVocab.UPKEEP_POOL_IDLE_MARK, HudStyle.INK_DIM))
-    var commanded_kit_id := _role_kit_id(band, kind) if _role_states_a_kit(kind) \
-        else KitRoster.NO_KIT_ID
-    # **ROADWORK IS A STAFFED ROW** (#871): the sim fills it from the road keeping's bill, so it draws the
-    # read-only crew number and the crew bar where Builders, Scout and Warrior keep a stepper.
-    var roadwork_row: Dictionary = {}
-    if kind == HudConst.LABOR_KIND_ROADWORK:
-        roadwork_row = _band_labor.effective_worker_map(band).get(
-            _band_labor.pending_key(kind, -1, -1, ""), {})
-        line.add_child(HudWidgets.build_crew_number(workers))
-    else:
-        HudWidgets.add_stepper_controls(line, workers, _band_labor.orderable_hands(band) > 0,
-            func(n: int) -> void: _emit_assign_labor(
-                band, kind, n, -1, -1, "", SourceForecast.DEFAULT_HARVEST_FLOOR,
-                "", SourceForecast.IMPROVEMENT_NONE, commanded_kit_id), true, {},
-            HudWorkVocab.STEPPER_NO_IDLE_REASON)
-    # **LINE TWO SAYS WHAT THE HANDS DO**, in the rung line's quiet register — and the builders' kit
-    # face after it, where the retired one-line form had it beside the title.
-    var second := subline if detail == "" \
-        else HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR.join(PackedStringArray([subline, detail]))
-    (shell[SITE_ROW_SHELL_COLUMN] as VBoxContainer).add_child(
-        _build_site_crew_line(second, HudWorkVocab.WORK_POOL_SUBLINE_META,
-            _crew_bar_for_model(roadwork_row) if kind == HudConst.LABOR_KIND_ROADWORK else null))
-    # **AND ANY LINE THAT BELONGS TO THE POOL ITSELF** (the road crew's fund-mode pick and its unseen
-    # line) hangs under line two in the same indent, each charged to the row's reservation.
-    for extra in extras:
-        (shell[SITE_ROW_SHELL_COLUMN] as VBoxContainer).add_child(extra as Control)
-        row.custom_minimum_size.y += (extra as Control).custom_minimum_size.y \
-            + float(HudWorkVocab.TWO_LINE_STEPPER_SEPARATION)
-    return row
-
-## The keys of `_site_row_shell`'s answer.
-const SITE_ROW_SHELL_ROW := "row"
-const SITE_ROW_SHELL_COLUMN := "column"
-const SITE_ROW_SHELL_LINE := "line"
-const SITE_ROW_SHELL_BODY := "body"
-
-## **A SITE ROW'S SHELL** — the `PanelContainer` with the work-row backing, the full-height severity
-## stripe, the two-line column, and line one inside it — `_build_work_row`'s own frame, for the rows
-## that must line up with it (the pool rows and the GROUNDWORK rows).
-func _site_row_shell(height: float, open: bool, stripe_color: Color) -> Dictionary:
-    var row := PanelContainer.new()
-    row.custom_minimum_size = Vector2(0.0, height)
-    row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    row.add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(open))
-    var body := HBoxContainer.new()
-    body.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    body.mouse_filter = Control.MOUSE_FILTER_PASS
-    row.add_child(body)
-    var stripe := ColorRect.new()
-    stripe.custom_minimum_size = Vector2(HudWorkVocab.WORK_ROW_STRIPE_WIDTH, 0.0)
-    stripe.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    stripe.color = stripe_color
-    stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    body.add_child(stripe)
-    var col := VBoxContainer.new()
-    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    col.add_theme_constant_override("separation", HudWorkVocab.TWO_LINE_STEPPER_SEPARATION)
-    col.mouse_filter = Control.MOUSE_FILTER_PASS
-    body.add_child(col)
-    var line := HBoxContainer.new()
-    line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    line.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    line.mouse_filter = Control.MOUSE_FILTER_PASS
-    col.add_child(line)
-    return {SITE_ROW_SHELL_ROW: row, SITE_ROW_SHELL_COLUMN: col, SITE_ROW_SHELL_LINE: line,
-        SITE_ROW_SHELL_BODY: body}
-
-## **WHICH ROADS THIS BAND IS PAYING FOR** — one entry per kept road it can see, nearest first.
-##
-## ⛔ **`has_keeper` IS READ BEFORE `keeper_band_id`, and the order is the whole filter.** `0` is a
-## real `BandId` (`native/src/dict/routes.rs` says so at the field), so the bool is the field that
-## answers *does anybody keep this*; testing the id first would hand every unkept road in the world
-## to band 0, which on the free floor is most of the map.
-##
-## **THE LOCATOR IS THE ROW'S NAME because a road has none of its own.** Distance plus an 8-point
-## bearing from the band's own camp is what makes three dirt roads three distinguishable rows; the
-## rung is the VALUE, one cell over.
-##
-## Sorted by distance ascending and tie-broken by TILE, so the order is stable frame to frame — a
-## roster that reshuffled under an unstable sort would move the `✕` a player was aiming at.
-func _roadwork_roster_models(band: Dictionary) -> Array:
-    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
-    var camp := SourceForecast.band_tile(band)
-    var models: Array = []
-    for road_variant in _band_labor.roads():
-        if not (road_variant is Dictionary):
-            continue
-        var road: Dictionary = road_variant
-        if not HudRouteVocab.has_keeper(road):
-            continue
-        if HudRouteVocab.keeper_band_id_of(road) != band_id:
-            continue
-        var tile := HudRouteVocab.tile_of(road)
-        if tile.x < 0 or tile.y < 0:
-            continue
-        var distance := SourceForecast.hex_distance_wrapped(camp.x, camp.y, tile.x, tile.y,
-            _band_labor.grid_width(), _band_labor.wrap_horizontal())
-        models.append({
-            "road": road,
-            "tile": tile,
-            "distance": distance,
-            "locator": _roadwork_roster_locator(distance, camp, tile),
-            # The work inspector's handles — the road opens the same card a harvest row does.
-            "kind": HudConst.LABOR_KIND_ROADWORK,
-            "key": _band_labor.pending_key(HudConst.LABOR_KIND_ROADWORK, tile.x, tile.y, ""),
-            "x": tile.x,
-            "y": tile.y,
-        })
-    models.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-        if int(a["distance"]) != int(b["distance"]):
-            return int(a["distance"]) < int(b["distance"])
-        var ta: Vector2i = a["tile"]
-        var tb: Vector2i = b["tile"]
-        if ta.y != tb.y:
-            return ta.y < tb.y
-        return ta.x < tb.x)
-    return models
 
 ## `4 tiles E` — the row's name cell. **`SourceForecast.HEX_DISTANCE_UNKNOWN` is a MEANING rather
 ## than a distance**, so a road the client cannot place says so instead of claiming a bearing: the
@@ -2809,82 +2052,6 @@ func _roadwork_roster_locator(distance: int, camp: Vector2i, tile: Vector2i) -> 
         return HudWorkVocab.ROADWORK_ROSTER_LOCATOR_ONE % bearing
     return HudWorkVocab.ROADWORK_ROSTER_LOCATOR_FORMAT % [distance, bearing]
 
-## Does this band owe roadwork it cannot show a row for? — **case 2 of the honesty rule**, and the
-## one that must not be got wrong. The demand is the cohort's own published figure, which is summed
-## sim-side precisely because the fog-filtered rows would understate it.
-func _roadwork_roster_unseen(band: Dictionary, visible: int) -> bool:
-    if visible > 0:
-        return false
-    return SourceForecast.has_upkeep(_band_labor.roadwork_pool_state(band))
-
-## **ONE ROAD'S ROW — a site row** (`_site_row_shell`): the road's mark in the icon column, its
-## locator as the title (`2 tiles SE`, one ink); line two its rung and state; and the build crew chip
-## only while a road build is declared on it — a road has no take crew, so no stepper and no `Priority`.
-## **A click on the row opens its INSPECTOR** (`_build_road_inspector`), which carries `Jump to source`
-## and the put-down — so the row carries no `✕`, every site row's rule.
-##
-## ⛔ **LINE TWO IS `HudRouteVocab.road_row_value`, VERBATIM.** It already composes
-## `Dirt road · 25% to paved · ⚠ washing out` for the tile card and the map's own readout, so the three
-## surfaces cannot disagree about a road's state — one composer, one answer. Its ink forks on the same
-## keeping-short answer, DANGER, and the row's stripe with it.
-func _build_roadwork_roster_row(band: Dictionary, model: Dictionary) -> PanelContainer:
-    var tile: Vector2i = model["tile"]
-    var road: Dictionary = model["road"]
-    var short := HudRouteVocab.is_keeping_short(road)
-    var key := _band_labor.pending_key(HudConst.LABOR_KIND_ROADWORK, tile.x, tile.y, "")
-    var declared := SourceForecast.build_is_declared(road, SourceForecast.BARE_SOURCE_PREFIX)
-    var shell := _site_row_shell(HudWorkVocab.ROADWORK_ROSTER_ROW_HEIGHT,
-        String(model.get("key", "")) == _work_open_key,
-        HudStyle.DANGER if short else Color(0.0, 0.0, 0.0, 0.0))
-    var row: PanelContainer = shell[SITE_ROW_SHELL_ROW]
-    var col: VBoxContainer = shell[SITE_ROW_SHELL_COLUMN]
-    var line: HBoxContainer = shell[SITE_ROW_SHELL_LINE]
-    row.set_meta(HudWorkVocab.ROADWORK_ROSTER_ROW_META, tile)
-    row.mouse_filter = Control.MOUSE_FILTER_STOP
-    row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    row.gui_input.connect(func(event: InputEvent) -> void:
-        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-            _toggle_work_inspector(String(model.get("key", ""))))
-    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudWorkVocab.ROAD_MARK),
-        HudWorkVocab.ROADWORK_ROSTER_ICON,
-        HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
-    var title := Label.new()
-    title.text = String(model["locator"])
-    title.clip_text = true
-    title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    title.add_theme_color_override("font_color", HudStyle.INK)
-    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    title.set_meta(HudWorkVocab.ROADWORK_ROSTER_NAME_META, title.text)
-    line.add_child(title)
-    # **THE ROAD'S BUILD CREW CHIP** - a road has no labor row, so the chip rides its own road row's
-    # builders (`RouteState.builders_*`); it is the same control a patch's work row carries.
-    if declared:
-        var road_model := {"kind": HudConst.LABOR_KIND_ROADWORK, "x": tile.x, "y": tile.y,
-            "herd_id": "", "material": "", "road": true}
-        var road_staffed := SourceForecast.build_crew_staffed(road, SourceForecast.BARE_SOURCE_PREFIX)
-        var road_short := DetailFormat.build_toe_is_short(road, SourceForecast.BARE_SOURCE_PREFIX)
-        var road_warn := road_staffed <= SourceForecast.BUILD_CREW_NONE or road_short
-        line.add_child(_build_stop_chip(band, road_model, road,
-            HudWorkVocab.ROADWORK_CHIP_WARN_FACE if road_warn else HudWorkVocab.ROADWORK_CHIP_FACE,
-            HudStyle.WARN if road_warn else HudStyle.SIGNAL_DEEP))
-    col.add_child(_build_working_yield_line(
-        HudRouteVocab.road_row_value(road, _band_labor.road_queue_tiles()),
-        HudStyle.DANGER if short else HudStyle.INK_DIM, HudWorkVocab.ROADWORK_ROSTER_VALUE_META))
-    return row
-
-## **PUT A ROAD DOWN — the same `abandon <faction> road <x> <y>` the road ladder's own button sends**,
-## through `road_abandon_requested`, and no second command path. ⛔ The ROAD form names the road alone:
-## it drops this band's keeping of that road and nothing else on the hex, so the hover is the ladder's
-## own drop sentence and states no second consequence.
-func _emit_road_abandon(band: Dictionary, tile: Vector2i) -> void:
-    emit_signal("road_abandon_requested", {
-        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
-        "x": tile.x,
-        "y": tile.y,
-        "road": true,
-    })
 
 ## **WHICH WORKINGS THIS BAND IS HOLDING** — one entry per working it can see and has a crew row on,
 ## nearest first (arc #583). The roadwork roster's twin, and every rule there applies unchanged.
@@ -2935,35 +2102,6 @@ func _workings_roster_models(band: Dictionary) -> Array:
         return String(a["material"]) < String(b["material"]))
     return models
 
-## **THE ROSTER ROW'S HOVER** — `HudDepositVocab.deposit_roster_tooltip`, then, on a FAR working, the
-## same party block a far forage or hunt row draws on the work board (`HudWorkVocab.party_block_lines`)
-## and what arrives home, in the working's own MATERIAL. There is nothing special about a far wood or
-## quarry: it is the same caravan, read through the same `SourceForecast.party_readout`.
-##
-## **ON THE HOVER RATHER THAN THE ROW** because a roster row is ONE fixed-height line whose value cell
-## states the ground, and the block's height is reserved in the Work zone's own arithmetic
-## (`workings_roster_height`) — a multi-line party block there would move every reservation beside it.
-func _workings_roster_tooltip(band: Dictionary, model: Dictionary, cutters: int) -> String:
-    var deposit: Dictionary = model["deposit"]
-    var tip := HudDepositVocab.deposit_roster_tooltip(deposit, cutters)
-    var tile: Vector2i = model["tile"]
-    var material := String(model["material"])
-    var party := SourceForecast.party_readout(
-        _band_labor.extract_assignment_of(band, tile.x, tile.y, material))
-    if not SourceForecast.party_is_posted(party):
-        return tip
-    var lines: Array[String] = HudWorkVocab.party_block_lines(party,
-        HudDepositVocab.crew_noun(HudDepositVocab.branch_of(deposit)).to_lower(),
-        HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_WORKING)
-    var load_line := HudWorkVocab.row_homeward_line(
-        _band_labor.extract_assignment_of(band, tile.x, tile.y, material))
-    if load_line != "":
-        lines.append(load_line)
-    lines.append(HudWorkVocab.WORK_ROW_PARTY_RATE_HOME_FORMAT % [
-        SourceForecast.format_signed(float(party[SourceForecast.ASSIGNMENT_NET_RATE_HOME_KEY])),
-        material])
-    var party_text := "\n".join(PackedStringArray(lines))
-    return party_text if tip == "" else tip + "\n" + party_text
 
 ## **THE GROUNDWORK SECTION'S MODELS** — the workings this band holds a crew row on, nearest first,
 ## each with its crew, the ceiling that crew is measured against, and the site crew's keeping figures.
@@ -3034,257 +2172,6 @@ func _put_staffed_fields(model: Dictionary, merged: Dictionary, assignment: Dict
     model["kit_names"] = HudWorkVocab.toe_item_names(
         assignment.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []) as Array, _item_display_names)
 
-## **THE TILE CREW ROWS THIS BAND HOLDS** (issue #175) -- one model per `tile` labor row, nearest
-## first. Empty until a band crews a tile improvement; a branch added to the config renders with no edit
-## here. **Everything a row says comes off the catalog**: the branch's name from
-## `ladder_branches`, the rung it stands on from `ladder_rungs`, and the standing bill and tools from the
-## `tile_improvements` row, which carries the keys a deposit's does. A branch or rung the catalog does
-## not carry reads as its humanised id, never blank.
-func _tile_source_models(band: Dictionary) -> Array:
-    var models: Array = []
-    for assignment_variant in _band_labor.tile_assignments_of(band):
-        var assignment: Dictionary = assignment_variant
-        models.append(_tile_model(band, int(assignment.get("target_x", -1)),
-            int(assignment.get("target_y", -1)), String(assignment.get("branch", "")), assignment))
-    models.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-        if int(a["distance"]) != int(b["distance"]):
-            return int(a["distance"]) < int(b["distance"])
-        var ta: Vector2i = a["tile"]
-        var tb: Vector2i = b["tile"]
-        if ta.y != tb.y:
-            return ta.y < tb.y
-        if ta.x != tb.x:
-            return ta.x < tb.x
-        return String(a["branch"]) < String(b["branch"]))
-    return models
-
-## **ONE TILE CREW'S MODEL** -- the row `_tile_source_models` lists for a held `tile` labor row, and (with
-## an empty `assignment`) the same shape for a tile the band does NOT crew, so the tile card's crew sheet
-## draws its strip from one producer with the Work tab's row.
-func _tile_model(band: Dictionary, x: int, y: int, branch: String, assignment: Dictionary) -> Dictionary:
-    var camp := SourceForecast.band_tile(band)
-    var branches: Array = _topbar.ladder_branches() if _topbar != null else []
-    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
-    var row := _band_labor.tile_improvement_at(x, y, branch)
-    var rung_key := String(row.get("current_rung", ""))
-    var distance := SourceForecast.hex_distance_wrapped(camp.x, camp.y, x, y,
-        _band_labor.grid_width(), _band_labor.wrap_horizontal())
-    var key := _band_labor.pending_key(HudConst.LABOR_KIND_TILE, x, y, "", branch)
-    var model := {
-        "kind": HudConst.LABOR_KIND_TILE,
-        "key": key, "x": x, "y": y, "herd_id": "", "branch": branch,
-        "tile": Vector2i(x, y),
-        "tile_row": row,
-        "assignment": assignment,
-        "distance": distance,
-        "workers": _band_labor.effective_worker_map(band).get(key, {}).get(
-            "workers", int(assignment.get("workers", 0))),
-        "name": HudWorkVocab.WORKINGS_ROSTER_NAME_FORMAT % [
-            HudRouteVocab.branch_name(branches, branch),
-            _roadwork_roster_locator(distance, camp, Vector2i(x, y))],
-        "rung_name": HudRouteVocab.rung_name_in(catalog, rung_key) \
-            if rung_key != "" else HudRouteVocab.branch_root_name(catalog, branch),
-    }
-    if HudStorageVocab.is_store_branch(band, branch):
-        # A STORE ROW NAMES WHAT IS BUILT (`Storage pit · in camp`) and its subline says the build's state.
-        var place := _roadwork_roster_locator(distance, camp, Vector2i(x, y))
-        var store_row := HudStorageVocab.tile_store_row(row, HudStorageVocab.store_rung_key(band, branch),
-            HudRouteVocab.branch_root_key(catalog, branch))
-        var state: int = store_row["state"]
-        model["name"] = HudWorkVocab.WORKINGS_ROSTER_NAME_FORMAT % [
-            HudRouteVocab.rung_name_in(catalog, String(store_row["rung_key"])),
-            HudStorageVocab.STORE_IN_CAMP if place == HudWorkVocab.ROADWORK_ROSTER_HERE else place]
-        model["rung_name"] = HudStorageVocab.state_line(state,
-            float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)),
-            # `held_stores` is scoped to the tile the band keeps, so only the camp tile's row reads its shelf life.
-            HudStorageVocab.held_rows_of(band, branch) if distance == 0 else [],
-            SourceForecast.build_is_repair(row, SourceForecast.BARE_SOURCE_PREFIX))
-    _put_staffed_fields(model, _band_labor.effective_worker_map(band).get(key, {}), assignment, band)
-    return model
-
-## **THE TILE CREW SHEET'S STRIP ROW** -- `{row, ...}` for one `(tile, branch)` whether or not this band crews
-## it: the Work tab's own strip row (`_tile_strip_row`), ladder chip included, so the sheet's chip and the
-## board row's cannot disagree. A band that does not crew the tile reads at a crew of zero; the rung card
-## the chip opens is what names the missing crew.
-func tile_strip_row(band: Dictionary, x: int, y: int, branch: String) -> Dictionary:
-    var model := {}
-    for candidate in _tile_source_models(band):
-        if (candidate as Dictionary)["tile"] == Vector2i(x, y) \
-                and String((candidate as Dictionary)["branch"]) == branch:
-            model = candidate
-    if model.is_empty():
-        model = _tile_model(band, x, y, branch, {})
-    var sheet_row := _tile_strip_row(model, model["tile_row"], Vector2i(x, y), branch)
-    # Only the crew sheet's strip names its chip's rung (the sheet has the width); the Work tab row does not.
-    sheet_row["chip_named"] = true
-    return sheet_row
-
-## **THE BAND IMPROVEMENT CREW ROWS THIS BAND HOLDS** (a drying rack): one model per `band` labor row.
-## Staffed like a tile row (the sim strikes the crew; the Max lives on a sheet), but the improvement is
-## the band's own, so the row has no tile - it names its branch alone. Listed with the tile crews, after
-## them, and drawn by `_build_band_improvement_row`.
-func _band_improvement_models(band: Dictionary) -> Array:
-    var models: Array = []
-    var branches: Array = _topbar.ladder_branches() if _topbar != null else []
-    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
-    for assignment_variant in _band_labor.band_improvement_assignments_of(band):
-        var assignment: Dictionary = assignment_variant
-        var branch := String(assignment.get("branch", ""))
-        var key := _band_labor.pending_key(HudConst.LABOR_KIND_BAND, -1, -1, "", branch)
-        var merged: Dictionary = _band_labor.effective_worker_map(band).get(key, {})
-        models.append({
-            "kind": HudConst.LABOR_KIND_BAND,
-            "key": key, "x": -1, "y": -1, "herd_id": "", "branch": branch,
-            "tile": Vector2i(-1, -1),
-            "assignment": assignment,
-            "distance": 0,
-            "workers": merged.get("workers", int(assignment.get("workers", 0))),
-            "name": HudRouteVocab.branch_name(branches, branch),
-            "rung_name": HudRouteVocab.branch_root_name(catalog, branch),
-        })
-        _put_staffed_fields(models[models.size() - 1], merged, assignment, band)
-        _name_band_store(models[models.size() - 1], band, catalog)
-    # A store the band knows how to raise gets its row before any crew is on it: the row IS the offer.
-    for save_variant in band.get(HudStorageVocab.STORAGE_SAVES_KEY, []):
-        if not (save_variant is Dictionary):
-            continue
-        var store_branch := HudStorageVocab.rung_branch(String((save_variant as Dictionary).get(
-            HudStorageVocab.RUNG_KEY, "")))
-        if not HudStorageVocab.is_known_unheld_band_store(band, store_branch):
-            continue
-        var crewed := false
-        for existing in models:
-            if String((existing as Dictionary).get("branch", "")) == store_branch:
-                crewed = true
-        if crewed:
-            continue
-        var placeholder := {
-            "kind": HudConst.LABOR_KIND_BAND, "branch": store_branch, "workers": 0,
-            "placeholder": true,
-        }
-        _name_band_store(placeholder, band, catalog)
-        models.append(placeholder)
-    return models
-
-## A band store's row words: the rung it raises as the title, its build state as the subline.
-func _name_band_store(model: Dictionary, band: Dictionary, catalog: Array) -> void:
-    var branch := String(model.get("branch", ""))
-    if not HudStorageVocab.is_store_branch(band, branch):
-        return
-    # A Stop pressed this turn withdraws the declaration before the snapshot says so: the row reads as
-    # not building (and offers Build) on the press frame, off the same overlay a site row's chip uses.
-    var stopped := _band_labor.pending_unqueues_for(int(band.get("entity", -1))).has(
-        _band_labor.pending_key(HudConst.LABOR_KIND_BAND, -1, -1, "", branch))
-    var state: int = HudStorageVocab.band_store_state(band, branch)
-    if stopped and state == HudStorageVocab.StoreState.BUILDING:
-        state = HudStorageVocab.StoreState.NOT_BUILT
-    model["name"] = HudRouteVocab.rung_name_in(catalog, HudStorageVocab.store_rung_key(band, branch))
-    model["rung_name"] = HudStorageVocab.state_line(state,
-        HudStorageVocab.band_build_fraction(band, branch), HudStorageVocab.held_rows_of(band, branch))
-    model["offer_build"] = HudStorageVocab.offers_build(band, branch) \
-        or (stopped and HudStorageVocab.is_known_unheld_band_store(band, branch))
-    model["building"] = state == HudStorageVocab.StoreState.BUILDING
-    # A materials-blocked build says what it is waiting on, in amber, where `building, N%` would sit.
-    if state == HudStorageVocab.StoreState.BUILDING \
-            and HudStorageVocab.band_blocked_on_materials(band, branch):
-        model["rung_name"] = HudStorageVocab.materials_line(HudStorageVocab.save_of(band, branch))
-        model["rung_warn"] = true
-    # While the rack is being built its crew is the builders (it has no keepers yet): the strip's count
-    # is keepers + builders, the tile and deposit rows' own reading.
-    if state == HudStorageVocab.StoreState.BUILDING:
-        model[WorkStrip.ROW_BUILDERS_KEY] = HudStorageVocab.band_builders_staffed(band, branch)
-
-func _build_band_improvement_row(band: Dictionary, model: Dictionary) -> PanelContainer:
-    var shell := _site_row_shell(HudWorkVocab.EXTRACT_ROW_HEIGHT, false, Color(0.0, 0.0, 0.0, 0.0))
-    var row: PanelContainer = shell[SITE_ROW_SHELL_ROW]
-    var col: VBoxContainer = shell[SITE_ROW_SHELL_COLUMN]
-    var line: HBoxContainer = shell[SITE_ROW_SHELL_LINE]
-    row.set_meta(HudWorkVocab.BAND_IMPROVEMENT_ROW_META, String(model["branch"]))
-    row.mouse_filter = Control.MOUSE_FILTER_PASS
-    line.add_child(HudWidgets.build_marker_icon(null, "", HudWorkVocab.WORK_ROW_ICON_WIDTH,
-        HudWorkVocab.WORK_ROW_FONT_SIZE))
-    var title := Label.new()
-    title.text = String(model["name"])
-    title.clip_text = true
-    title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    title.add_theme_color_override("font_color", HudStyle.INK)
-    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_child(title)
-    _add_for_tribe_mark(line, band, model)
-    col.add_child(_build_site_crew_line(HudWorkVocab.site_crew_line(String(model["rung_name"])),
-        HudWorkVocab.SITE_CREW_LINE_META, null,
-        HudStyle.WARN if bool(model.get("rung_warn", false)) else HudStyle.INK_DIM))
-    var body: HBoxContainer = shell[SITE_ROW_SHELL_BODY]
-    var branch := String(model["branch"])
-    # The Build / Stop slot: Stop while a build is declared on the branch (blocked on wood counts), Build
-    # where one is offered. Both ride the crewed row as well as the placeholder, since an unqueue keeps the crew.
-    if bool(model.get("building", false)):
-        body.add_child(_build_band_improvement_stop_button(band, branch))
-    elif bool(model.get("offer_build", false)):
-        var build := Button.new()
-        build.text = HudStorageVocab.BUILD_BUTTON_LABEL
-        build.focus_mode = Control.FOCUS_NONE
-        build.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-        build.set_meta(HudStorageVocab.BUILD_BUTTON_META, branch)
-        HudStyle.apply_button(build, "primary")
-        build.pressed.connect(func() -> void:
-            _emit_assign_labor(band, HudConst.LABOR_KIND_BAND, 0, -1, -1, "",
-                SourceForecast.FLOOR_UNNAMED, branch))
-        body.add_child(build)
-    if bool(model.get("placeholder", false)):
-        # No crew row yet: the row is the offer, and its Build declares the branch's first build.
-        return row
-    # A READ-ONLY crew (the sim's), on the same strip every other work row wears.
-    body.add_child(_build_row_strip(band, model))
-    return row
-
-## **THE `for the tribe` MARK** - a row whose crew the tribe levied (`for_tribe` on its labor row), marked
-## beside its name on every Band panel: a member's own Work tab and the tribe page's opened lines alike.
-func _add_for_tribe_mark(line: HBoxContainer, band: Dictionary, model: Dictionary) -> void:
-    if not _row_is_for_tribe(band, model):
-        return
-    var mark := Label.new()
-    var ward := TribeRoster.is_ward(band)
-    mark.text = HudTribeVocab.CITY_FOR_MARK if ward else HudTribeVocab.FOR_TRIBE_MARK
-    mark.tooltip_text = HudTribeVocab.CITY_FOR_TOOLTIP if ward else HudTribeVocab.FOR_TRIBE_TOOLTIP
-    mark.mouse_filter = Control.MOUSE_FILTER_PASS
-    mark.add_theme_font_size_override("font_size", HudTribeVocab.MARK_FONT_SIZE)
-    mark.add_theme_color_override("font_color", HudStyle.SIGNAL_DEEP)
-    mark.set_meta(HudTribeVocab.FOR_TRIBE_MARK_META, true)
-    line.add_child(mark)
-
-func _row_is_for_tribe(band: Dictionary, model: Dictionary) -> bool:
-    var assignment: Dictionary = {}
-    var x := int(model.get("x", -1))
-    var y := int(model.get("y", -1))
-    match String(model.get("kind", "")):
-        SourceForecast.LABOR_KIND_FORAGE:
-            assignment = _band_labor.forage_assignment_of(band, x, y)
-        SourceForecast.LABOR_KIND_HUNT:
-            assignment = _band_labor.hunt_assignment_of(band, String(model.get("herd_id", "")))
-        HudConst.LABOR_KIND_EXTRACT:
-            assignment = _band_labor.extract_assignment_of(band, x, y, String(model.get("material", "")))
-        HudConst.LABOR_KIND_TILE, HudConst.LABOR_KIND_BAND:
-            var held: Variant = model.get("assignment", {})
-            assignment = held if held is Dictionary else {}
-    return bool(assignment.get(HudTribeVocab.ROW_FOR_TRIBE, false))
-
-## **THE STOP BUTTON OF A BAND IMPROVEMENT'S BUILD** - the Build button's slot while a build is declared.
-## Ghost chrome in DANGER ink, like the panel's other destructive controls; no confirm, since `unqueue`
-## keeps the meter and the crew.
-func _build_band_improvement_stop_button(band: Dictionary, branch: String) -> Button:
-    var stop := Button.new()
-    stop.text = HudStorageVocab.STOP_BUTTON_LABEL
-    stop.tooltip_text = HudStorageVocab.STOP_BUTTON_TOOLTIP
-    stop.focus_mode = Control.FOCUS_NONE
-    stop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-    stop.set_meta(HudStorageVocab.STOP_BUTTON_META, branch)
-    HudStyle.apply_button(stop, "ghost")
-    stop.add_theme_color_override("font_color", HudStyle.DANGER)
-    stop.pressed.connect(func() -> void: _emit_band_improvement_unqueue(band, branch))
-    return stop
 
 ## `unqueue <faction> <band_id> branch=<id>`: a band improvement is addressed by its band and branch, no
 ## tile. `material` carries the branch into the overlay's `pending_key` (the slot a band row keys on); the
@@ -3299,223 +2186,6 @@ func _emit_band_improvement_unqueue(band: Dictionary, branch: String) -> void:
         "pending_entity": int(band.get("entity", -1)),
     })
 
-## **ONE TILE CREW'S ROW** -- a site row's shell (`_site_row_shell`) carrying the catalog's name for the
-## branch and its rung, the keeping mark off the standing bill, the crew count and, on a far posting, the
-## party block a deposit crew draws, and the strip's ladder chip, which opens the tile branch's step card
-## (`RungCardController.open_tile_track`). No stepper and no inspector: the crew is set from the tile card's
-## `Assign crew ▸` sheet.
-func _build_tile_row(band: Dictionary, model: Dictionary) -> PanelContainer:
-    var tile: Vector2i = model["tile"]
-    var branch := String(model["branch"])
-    var improvement: Dictionary = model["tile_row"]
-    var assignment: Dictionary = model["assignment"]
-    var shell := _site_row_shell(HudWorkVocab.EXTRACT_ROW_HEIGHT, false, Color(0.0, 0.0, 0.0, 0.0))
-    var row: PanelContainer = shell[SITE_ROW_SHELL_ROW]
-    var col: VBoxContainer = shell[SITE_ROW_SHELL_COLUMN]
-    var line: HBoxContainer = shell[SITE_ROW_SHELL_LINE]
-    row.set_meta(HudWorkVocab.TILE_ROW_META, "%d,%d:%s" % [tile.x, tile.y, branch])
-    # A click goes to the hex and opens the branch's sheet, as a harvest or working row's does; the strip's own
-    # buttons (the ladder chip) stop their press before it reaches here.
-    row.mouse_filter = Control.MOUSE_FILTER_STOP
-    row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    row.gui_input.connect(func(event: InputEvent) -> void:
-        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-            _open_source_sheet(model))
-    # The icon slot wears the mark of the branch's built rung (read off the catalog); a branch whose rung has
-    # no art keeps an empty slot so the name stays in the site rows' column.
-    var row_ladder := HudTileVocab.tile_ladder(_topbar.ladder_rungs() if _topbar != null else [])
-    var row_mark := HudTileVocab.branch_mark(row_ladder, branch)
-    var row_icon := HudWidgets.build_marker_icon(HudSprites.for_mark(row_mark), "",
-        HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE)
-    row_icon.set_meta(HudWorkVocab.TILE_ROW_MARK_META, row_mark)
-    line.add_child(row_icon)
-    var title := Label.new()
-    title.text = String(model["name"])
-    title.clip_text = true
-    title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    title.add_theme_color_override("font_color", HudStyle.INK)
-    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_child(title)
-    _add_for_tribe_mark(line, band, model)
-    col.add_child(_build_site_crew_line(HudWorkVocab.site_crew_line(String(model["rung_name"]))))
-    # Line three of a built store: what the pit holds (the row's pill-line slot is free on a tile row).
-    var stored := HudWorkVocab.stored_line(improvement)
-    if stored != "":
-        var stored_line := _build_working_yield_line(stored,
-            HudStyle.WARN if HudWorkVocab.stored_line_is_warn(improvement) else HudStyle.INK_DIM,
-            HudWorkVocab.WORK_ROW_STORED_META)
-        (stored_line.get_child(0) as Label).tooltip_text = HudWorkVocab.stored_line_tooltip(improvement,
-            _band_labor.band_label_for_id(int(improvement.get("store_owner_band", HudConst.NO_BAND_ID))),
-            _item_display_names)
-        col.add_child(stored_line)
-    var party := SourceForecast.party_readout(assignment)
-    if SourceForecast.party_is_posted(party):
-        var lines: Array[String] = HudWorkVocab.party_block_lines(party, HudWorkVocab.TILE_CREW_NOUN,
-            HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_TILE)
-        var tile_load_line := HudWorkVocab.row_homeward_line(assignment)
-        if tile_load_line != "":
-            lines.append(tile_load_line)
-        for party_line in lines:
-            col.add_child(_build_working_yield_line(party_line, HudStyle.INK_DIM,
-                HudWorkVocab.WORK_ROW_PARTY_META))
-    var strip_row := _tile_strip_row(model, improvement, tile, branch)
-    (shell[SITE_ROW_SHELL_BODY] as HBoxContainer).add_child(_build_row_strip(band, strip_row))
-    return row
-
-## The strip row of a tile crew's row (and of the crew sheet): the keeping mark off the standing bill and
-## the crew, and the ladder chip (`_put_tile_ladder_chip`). A tile crew has no floor, so that part draws nothing.
-func _tile_strip_row(model: Dictionary, improvement: Dictionary, tile: Vector2i, branch: String) -> Dictionary:
-    var kept := float(improvement.get("upkeep_supplied", SourceForecast.NO_UPKEEP_DEMAND))
-    var demand := float(improvement.get("upkeep_demand", SourceForecast.NO_UPKEEP_DEMAND))
-    var tools_short := SourceForecast.upkeep_tools_short(improvement,
-        HudComposeVocab.BARE_FORECAST_PREFIX)
-    var strip_row := model.duplicate()
-    strip_row["keep_kept"] = kept
-    strip_row["keep_demand"] = demand
-    strip_row["keep_tools_short"] = tools_short
-    strip_row["keep_tools_named"] = _site_short_tool_names(improvement) if tools_short else ""
-    strip_row["tending"] = HudWorkVocab.tending_of(improvement,
-        HudComposeVocab.BARE_FORECAST_PREFIX, "")
-    _put_tile_standing_mark(strip_row, improvement, tile, branch)
-    _put_tile_ladder_chip(strip_row, improvement, tile, branch, int(model.get("workers", 0)))
-    return strip_row
-
-## **THE TILE ROW'S STANDING-RUNG MARK** -- the harvest rows' twin (`_work_source_rung`): the rung the tile
-## STANDS on, in the strip's rung slot, when it is a built rung above the branch root and carries art in
-## `HudTileVocab.RUNG_MARKS`. At the root rung (nothing built) the row has none, as a wild source has none.
-func _put_tile_standing_mark(strip_row: Dictionary, improvement: Dictionary, tile: Vector2i,
-        branch: String) -> void:
-    var ladder := HudTileVocab.tile_ladder(_topbar.ladder_rungs() if _topbar != null else [])
-    if ladder.is_empty():
-        return
-    var site := HudTileVocab.site_of(improvement, ladder, branch, tile.x, tile.y)
-    var rows := HudDepositVocab.branch_ladder(ladder, branch)
-    var held := String(site.get("rung", ""))
-    if HudDepositVocab.ladder_order_of(rows, held) <= HudDepositVocab.catalog_order(
-            HudTileVocab.root_entry(ladder, branch)):
-        return
-    for entry in rows:
-        if HudDepositVocab.catalog_rung_key(entry) != held:
-            continue
-        var mark := HudTileVocab.rung_mark(entry)
-        if mark == "":
-            return
-        strip_row["rung_glyph"] = FoodIcons.for_policy(HudDepositVocab.catalog_verb(entry))
-        strip_row["rung_sprite"] = mark
-        strip_row["rung_tooltip"] = HudWorkVocab.WORK_ROW_RUNG_TILE_TOOLTIP_FORMAT \
-            % HudDepositVocab.ladder_rung_name(ladder, held)
-        return
-
-## **THE TILE ROW'S LADDER CHIP** -- the deposit row's twin, off the tile branch's catalog rows: a build
-## declared on the improvement shows the verb being raised, otherwise the rung a press could land right now
-## is offered (a missing crew is forgiven: the card the chip opens is what names it).
-func _put_tile_ladder_chip(strip_row: Dictionary, improvement: Dictionary, tile: Vector2i,
-        branch: String, crew: int) -> void:
-    var ladder := HudTileVocab.tile_ladder(_topbar.ladder_rungs() if _topbar != null else [])
-    if ladder.is_empty():
-        return
-    var site := HudTileVocab.site_of(improvement, ladder, branch, tile.x, tile.y)
-    var next_entry := HudDepositVocab.ladder_next_entry(ladder, site)
-    if HudDepositVocab.is_queued(site) and not next_entry.is_empty():
-        var verb := HudDepositVocab.catalog_verb(next_entry)
-        strip_row["building_glyph"] = FoodIcons.for_policy(verb)
-        strip_row["building_sprite"] = _rung_or_verb_mark(next_entry, verb)
-        strip_row["building_name"] = HudDepositVocab.catalog_display_name(next_entry)
-        strip_row["building_policy"] = verb
-        strip_row["building_progress"] = HudDepositVocab.build_fraction_of(site)
-        strip_row[WorkStrip.ROW_REPAIR_KEY] = SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX)
-        strip_row[WorkStrip.ROW_DECLARED_KEY] = SourceForecast.build_is_declared(improvement, SourceForecast.BARE_SOURCE_PREFIX)
-        strip_row[WorkStrip.ROW_BUILDERS_KEY] = SourceForecast.build_crew_staffed(improvement,
-            SourceForecast.BARE_SOURCE_PREFIX)
-        strip_row[WorkStrip.ROW_BUILD_TIP_KEY] = DetailFormat.build_crew_tooltip(improvement,
-            SourceForecast.BARE_SOURCE_PREFIX, _item_display_names, false)
-        return
-    var tile_info := {"x": tile.x, "y": tile.y, "belief": _band_labor.tile_belief_at(tile.x, tile.y)}
-    var ready := RungGates.tile_rung_ready(site, ladder, _player_knowledge(),
-        _topbar.knowledge_labels() if _topbar != null else {}, crew, tile_info)
-    if not ready.is_empty():
-        strip_row["ready_glyph"] = FoodIcons.for_policy(HudDepositVocab.catalog_verb(ready))
-        strip_row["ready_sprite"] = _rung_or_verb_mark(ready, HudDepositVocab.catalog_verb(ready))
-        strip_row["ready_name"] = HudDepositVocab.catalog_display_name(ready)
-
-## **ONE WORKING'S ROW — a harvest or hunt row's shape** (the site rows' shell, `_site_row_shell`).
-## Line one is the icon (the MATERIAL's mark), the name (`Wood · 2 tiles SE`, one ink — it names the
-## working, the rung is line two's) and the work strip at the row's trailing end (`_extract_strip_row`
-## through `_build_row_strip`: the ladder chip, the `⚠`, the crew number over its bar); line two is the
-## rung it stands on; line three its YIELD (`_working_yield_text`), or the loan / dig-load line; line four
-## the `Priority` pill.
-##
-## **A CLICK ON THE ROW OPENS THE WORKING'S COMPOSE SHEET** (`_open_source_sheet`), as a harvest row's
-## does; the sheet's `Stop working here` is where the working is put down, so the row carries no `✕`
-## and no stepper. The strip's own buttons stop the press and open the rung card.
-func _build_extract_row(band: Dictionary, model: Dictionary) -> PanelContainer:
-    var tile: Vector2i = model["tile"]
-    var deposit: Dictionary = model["deposit"]
-    var material := String(model["material"])
-    var ladder := _deposit_ladder()
-    var cutters := int(model.get("workers", 0))
-    var useful := _workings_roster_max_useful(band, model)
-    var row_floor := _band_labor.floor_for_extract(band, tile.x, tile.y, material) \
-        if HudDepositVocab.renews(deposit) else SourceForecast.FLOOR_UNNAMED
-    var value_ink := HudDepositVocab.deposit_value_color(deposit, ladder, cutters, useful, row_floor)
-    var dig_assignment := _band_labor.extract_assignment_of(band, tile.x, tile.y, material)
-    var load_line := HudWorkVocab.dig_load_line(dig_assignment, material)
-    var shell := _site_row_shell(HudWorkVocab.EXTRACT_ROW_HEIGHT - _chief_row_pill_saving(model) \
-        + (HudWorkVocab.WORK_ROW_PARTY_LINE_HEIGHT if load_line != "" else 0.0),
-        false,
-        HudStyle.WARN if value_ink == HudStyle.WARN else Color(0.0, 0.0, 0.0, 0.0))
-    var row: PanelContainer = shell[SITE_ROW_SHELL_ROW]
-    var col: VBoxContainer = shell[SITE_ROW_SHELL_COLUMN]
-    var line: HBoxContainer = shell[SITE_ROW_SHELL_LINE]
-    row.set_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META, "%d,%d:%s" % [tile.x, tile.y, material])
-    row.mouse_filter = Control.MOUSE_FILTER_STOP
-    row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    row.tooltip_text = _workings_roster_tooltip(band, model, cutters)
-    # A click opens the working's sheet, as a forage or hunt row's does (issue #877).
-    row.gui_input.connect(func(event: InputEvent) -> void:
-        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-            _open_source_sheet(model))
-    # The material's bundled art (`hud/wood.png`, `hud/stone.png`, the one the order lines draw), sized as the
-    # forage and hunt rows size theirs; the emoji is only the fallback when the texture does not load.
-    line.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(material), FoodIcons.for_material(material),
-        HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
-    var title := Label.new()
-    title.text = String(model["name"])
-    title.clip_text = true
-    title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    title.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    title.add_theme_color_override("font_color", HudStyle.INK)
-    title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    title.set_meta(HudWorkVocab.WORKINGS_ROW_NAME_META, title.text)
-    line.add_child(title)
-    _add_for_tribe_mark(line, band, model)
-    var rung_name := HudDepositVocab.ladder_rung_name(ladder, HudDepositVocab.rung_of(deposit))
-    var floor := row_floor
-    col.add_child(_build_site_crew_line(HudWorkVocab.site_crew_line(
-        rung_name if rung_name != "" else HudWorkVocab.SITE_CREW_RUNG_WILD)))
-    var extract_lent := int(model.get("lent_to_hunt", 0))
-    if extract_lent > 0:
-        # A donor working: line three is the loan, in warn ink, in place of the yield it is not making.
-        var lent_line := _build_working_yield_line(
-            HudWorkVocab.WORK_ROW_LENT_LINE_FORMAT % extract_lent, HudStyle.WARN,
-            HudWorkVocab.WORK_ROW_LENT_LINE_META)
-        col.add_child(lent_line)
-    else:
-        col.add_child(_build_working_yield_line(_working_yield_text(band, model, deposit, ladder,
-            cutters, useful, floor), value_ink))
-    if load_line != "":
-        var load_node := _build_working_yield_line(load_line, HudStyle.INK_DIM,
-            HudWorkVocab.DIG_LOAD_LINE_META)
-        col.add_child(load_node)
-    # A chief's row drops its own Priority chip: the order's Priority governs.
-    if HudOrdersVocab.row_order_kind(model) == "":
-        col.add_child(_build_pill_line(band, model, true))
-    (shell[SITE_ROW_SHELL_BODY] as HBoxContainer).add_child(_build_row_strip(band,
-        _extract_strip_row(model, deposit, ladder, cutters), deposit))
-    return row
 
 ## **A WORKING'S STRIP ROW** — the work-row vocabulary the strip reads, filled from the `deposits` row and
 ## the catalog: the next rung on offer (`⌃` + its verb glyph), the build in flight on this working, and
@@ -3562,197 +2232,9 @@ func _extract_strip_row(model: Dictionary, deposit: Dictionary, ladder: Array[Di
 static func _verb_mark(verb: String) -> String:
     return verb.strip_edges().to_lower() if HudSprites.for_policy(verb) != null else ""
 
-## A tile-branch rung's own mark where it has one (`storage_pit`, `monument`), else its verb's.
-static func _rung_or_verb_mark(entry: Dictionary, verb: String) -> String:
-    var mark := HudTileVocab.rung_mark(entry)
-    return mark if mark != "" else _verb_mark(verb)
-
-## **THE GROUNDWORK ROW'S YIELD LINE** — what this band's crew takes (`+0.30 wood /turn`, off the band's
-## own `extract` row through `SourceForecast.source_yield_readout`, the harvest row's accounts
-## composer), then every clause the working's value states after its rung
-## (`HudDepositVocab.deposit_row_qualifiers` — the build in flight, idle, over-cut or runway, the
-## hazard), then the floor where the ground renews. The rung itself is line two's.
-func _working_yield_text(band: Dictionary, model: Dictionary, deposit: Dictionary,
-        ladder: Array[Dictionary], cutters: int, useful: int, floor: float) -> String:
-    var tile: Vector2i = model["tile"]
-    var assignment := _band_labor.extract_assignment_of(band, tile.x, tile.y,
-        String(model["material"]))
-    var parts: Array[String] = []
-    if bool(assignment.get("has_yield", false)):
-        var yld := SourceForecast.source_yield_readout(assignment, HudConst.LABOR_KIND_EXTRACT,
-            HudDepositVocab.published_useful_cutters(assignment))
-        var accounts := SourceForecast.yield_components(0.0, 0.0,
-            SourceForecast.row_zero_account(assignment, HudConst.LABOR_KIND_EXTRACT),
-            yld.get("material_rows", []))
-        # A material term carries no rate suffix of its own (`+0.30 wood`); this line is a RATE, so it
-        # takes the food headline's ` /turn`.
-        if accounts != "":
-            parts.append(accounts + SourceForecast.YIELD_PER_TURN_SUFFIX)
-    parts.append_array(HudDepositVocab.deposit_row_qualifiers(deposit, ladder, cutters, useful, floor))
-    if floor != SourceForecast.FLOOR_UNNAMED:
-        # The EFFECTIVE floor: a rung that cannot reach below its own floor fraction leaves that much
-        # standing whatever the dial says (`HudDepositVocab.composed_floor`).
-        parts.append(HudComposeVocab.FLOOR_VALUE_FORMAT % SourceForecast.floor_percent(
-            HudDepositVocab.composed_floor(deposit, floor)))
-    return HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR.join(parts)
-
-## The yield line itself — the accounts line's indent and quiet type, its ink the working value's own
-## (`deposit_value_color`: WARN where it carries a hazard). It elides and states its whole self on its
-## hover; PASS, so the row's own click still reaches the row.
-func _build_working_yield_line(text: String, ink: Color,
-        meta: StringName = HudWorkVocab.WORK_ROW_ACCOUNTS_META) -> MarginContainer:
-    var margin := MarginContainer.new()
-    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    margin.add_theme_constant_override("margin_left", HudWorkVocab.WORK_ROW_ACCOUNTS_INDENT)
-    var label := Label.new()
-    label.text = text
-    label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    label.add_theme_color_override("font_color", ink)
-    label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    HudWidgets.set_label_tooltip(label, text)
-    label.mouse_filter = Control.MOUSE_FILTER_PASS
-    label.set_meta(meta, text)
-    margin.add_child(label)
-    return margin
-
-## **THE ROW'S PRIORITY MARK** (`docs/plan_site_crews.md` §2.4 as amended): `Priority` where the row
-## has a crew to rank (a harvest, hunt or working row — never a road). It CYCLES and sends the site's own
-## address (`Main.site_address`); a declared build ranks by this same one mark.
-func _add_priority_pills(line: Container, band: Dictionary, model: Dictionary,
-        with_priority: bool) -> void:
-    if with_priority:
-        line.add_child(_build_priority_pill(HudWorkVocab.WORK_ROW_PRIORITY_PILL_FORMAT,
-            String(model.get("priority", HudWorkVocab.WORK_PRIORITY_NORMAL)),
-            HudWorkVocab.WORK_ROW_PRIORITY_PILL_META, HudWorkVocab.WORK_ROW_PRIORITY_PILL_TOOLTIP,
-            func(level: String) -> void: _commit_work_priority(band, model, level)))
-        # **A STATIC `Max N` CHIP** (#871), only while the player set a Max - a label, not a control.
-        if int(model.get("max_workers", 0)) > 0:
-            line.add_child(HudWidgets.build_max_chip(int(model.get("max_workers", 0))))
-
-## **THE ROW'S PILL LINE** — `Priority` on a line of its own under the row, so the pill takes no width
-## from a line of text above it.
-func _build_pill_line(band: Dictionary, model: Dictionary, with_priority: bool) -> MarginContainer:
-    var margin := MarginContainer.new()
-    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    margin.add_theme_constant_override("margin_left", HudWorkVocab.WORK_ROW_ACCOUNTS_INDENT)
-    margin.set_meta(HudWorkVocab.WORK_ROW_PILL_LINE_META, true)
-    # **A FLOW, NOT A ROW — THE PILLS WRAP RATHER THAN SET THE ROW'S MINIMUM WIDTH.** An HBox reported the
-    # sum of its pills (`Priority` + `Max N`, ~150px) as the left column's minimum, which the
-    # strip then sat beside: the whole row asked for more than the zone and every right-hand control
-    # (strip, crew bar, `⋮`) was clipped. A flow's minimum is its widest single pill.
-    var line := HFlowContainer.new()
-    line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_theme_constant_override("h_separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    line.add_theme_constant_override("v_separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    margin.add_child(line)
-    _add_priority_pills(line, band, model, with_priority)
-    return margin
-
-
-## **THE ROW'S RUNG LINE** — the rung the site stands on, indented onto the name's column in the
-## accounts' quiet register. It ELIDES and states its whole self on its hover.
-func _build_site_crew_line(text: String,
-        meta: StringName = HudWorkVocab.SITE_CREW_LINE_META, split: Control = null,
-        ink: Color = HudStyle.INK_DIM) -> MarginContainer:
-    var margin := MarginContainer.new()
-    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    margin.add_theme_constant_override("margin_left", HudWorkVocab.WORK_ROW_ACCOUNTS_INDENT)
-    var line := HBoxContainer.new()
-    line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    margin.add_child(line)
-    # **THE FACTION PAGE'S BY WORK LIST TAGS EACH ROW WITH ITS BAND**, in READY ink leading line two (`Stagmoor · Wild`).
-    # Empty everywhere else, so the band and tribe pages draw exactly what they did.
-    if _site_row_band_tag != "":
-        var tag := Label.new()
-        tag.text = HudFactionWorkVocab.BAND_TAG_FORMAT % _site_row_band_tag
-        tag.add_theme_color_override("font_color", HudStyle.READY)
-        tag.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-        tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        tag.set_meta(HudFactionWorkVocab.BAND_TAG_META, _site_row_band_tag)
-        line.add_child(tag)
-    var label := Label.new()
-    label.text = text
-    label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    label.add_theme_color_override("font_color", ink)
-    label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    HudWidgets.set_label_tooltip(label, text)
-    label.mouse_filter = Control.MOUSE_FILTER_PASS
-    label.set_meta(meta, text)
-    line.add_child(label)
-    # **THE CREW SPLIT RIDES THE END OF THIS LINE, under the stepper above it** — one mark per worker,
-    # the tending share off the row's own `keep_hands`. It shares the line with the rung word rather than
-    # taking a line of its own, so the row's reserved height does not move; both halves expand, the
-    # marks fitting themselves to the width they are given (`CrewSplitMarks`).
-    if split != null:
-        split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        line.add_child(split)
-    return margin
-
-## **THE CREW BAR FOR A WORK-TAB ROW** (#871) - keepers / with gear / bare, the three counts the sim
-## struck for the row (`keepers_staffed` / `kitted_staffed` / `bare_staffed`), or `null` on a row with no
-## crew to draw (a need row, an empty crew). The hover words are `HudWorkVocab.crew_bar_words`.
-func _crew_bar_for_model(model: Dictionary) -> Control:
-    if bool(model.get("need_row", false)):
-        return null
-    return _crew_bar(int(model.get("keepers_staffed", 0)), int(model.get("kitted_staffed", 0)),
-        int(model.get("bare_staffed", 0)), String(model.get("kit_names", "")),
-        int(model.get("hold_crew", 0)))
-
-## The bar itself. A crew of zero still draws no marks but states `Nobody here this turn` on its hover,
-## so the row never goes silent about why it is empty.
-func _crew_bar(keepers: int, kitted: int, bare: int, kit_names: String, hold_crew: int) -> Control:
-    return CrewSplitMarks.build(keepers, kitted, bare, kit_names, hold_crew, false)
-
 
 # ---- the work strip: ONE control on every row with a crew and on the same source's sheet ------------
 
-## The strip for one row model. `deposit` is the `deposits` row of a working, whose ladder opens the
-## deposit track instead of the plant / animal one.
-func _build_row_strip(band: Dictionary, row: Dictionary, deposit: Dictionary = {}) -> Control:
-    var strip := WorkStrip.build(
-        WorkStrip.model_from_row(row), strip_handlers(band, row, deposit))
-    strip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    var hands_line := WorkStrip.build_hands_line(WorkStrip.model_from_row(row))
-    if hands_line == null:
-        return strip
-    # The sentence rides its own line under the strip; only a row that has one is wrapped.
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 0)
-    column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-    column.add_child(strip)
-    column.add_child(hands_line)
-    return column
-
-## What the strip's two buttons do: both open the SAME rung card, from a row or from a sheet.
-func strip_handlers(band: Dictionary, row: Dictionary, deposit: Dictionary = {},
-        wire_source: Dictionary = {}, tribe: Dictionary = {}) -> Dictionary:
-    var source := _bare_patch_of(wire_source) \
-        if String(row.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE else wire_source
-    if String(row.get("kind", "")) == HudConst.LABOR_KIND_TILE:
-        var tile_x := int(row.get("x", -1))
-        var tile_y := int(row.get("y", -1))
-        var tile_branch := String(row.get("branch", ""))
-        return {
-            "on_ladder": func(anchor: Control) -> void:
-                _rung.open_tile_track(band, {"x": tile_x, "y": tile_y}, tile_branch,
-                    _band_labor.tile_rows_held(tile_x, tile_y, tile_branch), anchor, tribe),
-            "on_ring": func(_anchor: Control) -> void: pass,
-        }
-    return {
-        "on_ladder": func(anchor: Control) -> void:
-            if deposit.is_empty():
-                _rung.open_track(band, row, anchor, source)
-            else:
-                _rung.open_deposit_track(band, deposit, int(row.get("workers", 0)), anchor),
-        "on_ring": func(anchor: Control) -> void: _rung.open_ring_card(band, row, anchor, source),
-    }
 
 ## **A SOURCE'S WORK-STRIP ROW, FOR THE SHEET** — `{row, deposit}`: the row dictionary the Work tab
 ## would draw for this source, in the vocabulary `WorkStrip.model_from_row` reads. Both a worked source
@@ -3824,6 +2306,9 @@ func show_source_on_map(kind: String, x: int, y: int, herd_id: String) -> void:
 ## **A CLICK ON A SOURCE'S ROW OPENS ITS SHEET** (issue #877): select the source exactly as `Jump to
 ## source` does, then ask the HUD to open the compose sheet on it. The sheet is a different surface
 ## from this controller's, so the request leaves as a signal and `Hud` relays it.
+func open_source(model: Dictionary) -> void:
+    _open_source_sheet(model)
+
 func _open_source_sheet(model: Dictionary) -> void:
     _focus_work_source(model)
     var kind := String(model.get("kind", ""))
@@ -3833,23 +2318,6 @@ func _open_source_sheet(model: Dictionary) -> void:
     source_sheet_requested.emit(kind, int(model.get("x", -1)),
         int(model.get("y", -1)), String(model.get("herd_id", "")), slot)
 
-## **ONE PRIORITY PILL** — `Priority: High` / `Build: Normal`, a text-only ghost button that CYCLES the
-## level on a press. No optimistic write: both marks are captured live, so the new level arrives on the
-## command's own recapture.
-func _build_priority_pill(format: String, level: String, meta: StringName, tooltip: String,
-        on_pick: Callable) -> Button:
-    var pill := Button.new()
-    pill.text = HudWorkVocab.work_priority_pill_text(format, level)
-    pill.set_meta(meta, HudWorkVocab.work_priority_of(level))
-    pill.tooltip_text = tooltip
-    pill.focus_mode = Control.FOCUS_NONE
-    pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    HudStyle.apply_button(pill, "ghost")
-    HudWidgets.compact(pill, HudWorkVocab.ALLOC_SECTION_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V,
-        HudWorkVocab.WORK_ROW_PILL_PADDING_H)
-    pill.add_theme_color_override("font_color", HudWorkVocab.work_priority_ink(level))
-    pill.pressed.connect(func() -> void: on_pick.call(HudWorkVocab.next_work_priority(level)))
-    return pill
 
 ## ⛔ **THE TAKE CREW ON ONE WORKING — the CREW gate's whole input, and the one thing the `deposits`
 ## row cannot state.** A working publishes no crew; it is held by whichever band has an `extract` row
@@ -3865,22 +2333,6 @@ func _workings_roster_cutters(band: Dictionary, model: Dictionary) -> int:
     var tile: Vector2i = model["tile"]
     return _band_labor.effective_extract_workers(band, tile.x, tile.y, String(model["material"]))
 
-## ⛔ **THE MOST CUTTERS THIS BAND'S ROW CAN USE, GEAR INCLUDED** — the other half of the roster's
-## waste question, and the reason it is asked here rather than inside the composer: a working
-## publishes no crew AND no band's kit or floor, so the cap comes off the band's own `extract` row or
-## not at all. It is the sim's `usefulCutters` (`HudDepositVocab.published_useful_cutters`), the rule
-## the compose sheet's `+` caps at — never a client quotient over the bare `perWorkerBiomass`, which a
-## geared crew out-cuts. A band with no row here reads `CUTTERS_UNCAPPED`.
-func _workings_roster_max_useful(band: Dictionary, model: Dictionary) -> int:
-    var tile: Vector2i = model["tile"]
-    # ⛔ **NEVER `workers_needed` HERE.** On an `extract` row that field is the take INVERTED
-    # (`workers_needed_for_take`, clamped into `[1, crew]`), so it can never exceed the crew already
-    # standing — a `+` gated on it is dead the moment the crew takes anything. That is what greyed a
-    # one-forester deadfall's `+` beside a sheet offering two. `useful_cutters` is the working's
-    # "most hands that still help" (`docs/plan_site_crews.md` §4), the compose sheet reads it on the
-    # row's own composition, and the map's band source list reads it too.
-    return HudDepositVocab.published_useful_cutters(_band_labor.extract_assignment_of(
-        band, tile.x, tile.y, String(model["material"])))
 
 ## **THE DEPOSIT BRANCHES' CATALOG, as ordered rows** — `SubsistenceSection.ladderRungs`, per world.
 ## `[]` before any snapshot has arrived, which every consumer renders as *no ladder to show* rather
@@ -3888,68 +2340,6 @@ func _workings_roster_max_useful(band: Dictionary, model: Dictionary) -> int:
 func _deposit_ladder() -> Array[Dictionary]:
     return _rung.deposit_ladder()
 
-
-
-
-
-
-## One mark beside a pool card's name, at the name's own size. Shared so the states cannot be drawn
-## at different sizes on one row.
-##
-## **THE INK IS AN ARGUMENT BECAUSE THE SLOT CARRIES THREE STATES** (issues #715, #716): a WORK
-## shortfall wears the WARN amber, and the info mark (tools short on a covered pool, or a spare hand)
-## wears `HudStyle.INK_DIM` — ordinary secondary ink,
-## claiming no severity — so it cannot be mistaken for something being lost. Not `SIGNAL`, whose
-## documented meaning is *calm, nothing needs you* and which is cream on cream against `INK` on the
-## `ember` `DEFAULT_THEME`. Passed in rather than derived from the glyph, which would make the colour a
-## second lookup free to disagree with the caller's own fork.
-##
-## **IT WEARS `WORK_ROW_MARKS_META`, the work row's own handle**, because it is the same kind of node
-## answering the same question — *which marks is this thing flying* — and a harness must identify it
-## by handle rather than by text: the glyph is what is under test, so matching on it would assert the
-## string the caller just passed in.
-func _pool_card_mark(glyph: String, ink: Color) -> Control:
-    # The hazard glyph wears the bundled `warn` art (tinted `ink`) — the meta still carries the GLYPH,
-    # which is what a harness reads, so the model's needle is unchanged.
-    if glyph == SymbolSprites.WARN_GLYPH:
-        var art := SymbolSprites.warn_rect(HudWorkVocab.WORK_ROW_FONT_SIZE, ink)
-        if art != null:
-            art.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, glyph)
-            return art
-    var mark := Label.new()
-    mark.text = glyph
-    mark.set_meta(HudWorkVocab.WORK_ROW_MARKS_META, glyph)
-    mark.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    mark.add_theme_color_override("font_color", ink)
-    mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    return mark
-
-## **WHETHER THIS POOL'S TOOLS CAME UP SHORT, IN THE FORM ITS MARK TAKES** — `Short of tools.` under
-## the `⚠` (`work_short`), the INFO form under the info mark, or `""` (issue #716). The card
-## never names or counts a tool; see `HudWorkVocab.pool_tools_short_line`.
-##
-## > #### ⛔ RETIRED — `_pool_kit_short_line`, WHICH READ THE POOL ROW'S OWN KIT COVERAGE
-## >
-## > It was `_work_row_kit_note(HudBandLaborState.role_assignment_of(band, kind))` — the WORK ROW's own
-## > producer with no special case, on the reasoning that *"every gate it already carries is the gate a
-## > pool needs"*: silence on `kit_workers_holding == workers`, silence on a kit the roster cannot
-## > name, silence on an unstaffed pool with no row at all.
-## >
-## > **`docs/plan_pool_toe.md` §4 left it with nothing to fire on.** A pool row publishes `kitId` `""`
-## > and `kitWorkersHolding == workers` — the *nothing to be short of* reading, deliberately, so no
-## > existing reader reports a shortfall on a pool — so every one of those gates now answers silence
-## > for every pool in the game, and a pool short of its tools said so nowhere. The reason it cannot
-## > simply be repaired is the model rather than the field: a pool's tools are derived per SITE at that
-## > site's rung, and a Roadwork pool keeping a dirt road and a paved road wants TWO tools where one kit
-## > id has room for one.
-##
-## ⛔ **PENDING IS STILL A GATE, AND IT IS `_pool_toe_settled_rows`' NOW** — the card's sentence and the
-## work row's remedy both read the TOE through it, so neither can answer for a staffing the turn has
-## not resolved while the other answers for the one it has.
-func _pool_tools_short_line(band: Dictionary, kind: String, effective: Dictionary,
-        work_short: bool) -> String:
-    return HudWorkVocab.pool_tools_short_line(_pool_toe_settled_rows(band, kind, effective),
-        work_short, kind, _item_display_names)
 
 ## `{item_id: display_name}` off the equipment roster, pushed by `HudLayer` with the roster. The kit
 ## and tool lines name the short ITEMS by these.
@@ -3973,437 +2363,6 @@ func item_display_names() -> Dictionary:
 func _site_short_tool_names(source: Dictionary) -> String:
     return HudWorkVocab.toe_short_item_names(
         SourceForecast.upkeep_toe(source, HudComposeVocab.BARE_FORECAST_PREFIX), _item_display_names)
-
-## **WHAT THIS POOL'S BILL DID NOT USE — the wire's figure, ADJUSTED BY WHAT THE PLAYER HAS JUST
-## DONE THAT THE SIM HAS NOT SEEN** (issue #715).
-##
-## **THE FIGURE IS THE WIRE'S.** `PopulationCohortState.poolCrew` states each keeping pool's idle
-## keepers, struck AFTER the sim has put leftover hands back bare onto sites still carrying a
-## deficit, so it means *these people did nothing at all this turn*. With nothing changed since the
-## turn resolved — no stepper edit — it is read WHOLE and nothing is computed; see
-## `HudBandLaborState.pool_crew_for` for why a client cannot honestly compute the absolute, and
-## `_projected_pool_idle` for the one commitment the sim's figure provably does not know about.
-##
-## ⛔ **ONE PENDING TRANSITION IS STILL SILENCED, AND IT IS A NARROW GATE RATHER THAN THE OLD WIDE
-## ONE.** Where the pool was SHORT at the settled staffing and the edit COVERS it, the reading says
-## nothing. **The reason is not *pending is unknowable* — that was the over-application Ray reported
-## — it is that the ABSORBED REMAINDER is unknowable across this one transition.** The projection's
-## `+` branch rests on the sim having proved that whatever it published as idle had nowhere to go;
-## on a short pool the published figure is `0` because every hand went into the deficit, so a hand
-## added there goes into the deficit too — and how MUCH of it the shortfall swallowed is exactly what
-## this client cannot price. A pool short by 0.5 of a hand's work, stepped up by one, honestly has
-## half a worker spare and the projection would claim a whole one: a mark whose promise is *you can
-## step this pool down by one* telling the player to undo the `+` that just fixed their shortfall.
-##
-## ⛔ **AND THE REMAINDER IS NOT SUBTRACTED FROM THE COVER DICT INSTEAD.** `supply` there is the
-## notional-kit projection this whole reading was moved off the wire to stop consulting, so pricing
-## the absorbed part with it would trade a bounded over-claim for an unbounded wrong one. Silence is
-## what this codebase answers where it cannot answer honestly — and it is **one frame, one
-## transition**, self-correcting the moment the turn resolves and the wire states the settlement.
-##
-## **A POOL THAT IS STILL SHORT AFTER THE EDIT NEEDS NO GATE** — the card's own `is_short` takes the
-## slot there — so this test is the SETTLED half alone.
-##
-## ⛔ **AND THE GATE STAYS PENDING-ONLY WHILE THE PROJECTION'S QUEUED TERM WENT UNCONDITIONAL.** They
-## are not the same question: the term adjusts for a commitment the wire has not seen, which is true
-## on any frame, while the gate guards the short→covered TRANSITION — a change in the pool's own
-## coverage that only a stepper edit can cause. With nothing pending there is no transition and the
-## settled figure is the sim's own settlement, so gating a calm frame would silence a reading that
-## has nothing unknowable in it.
-func _pool_idle_line(band: Dictionary, kind: String, effective: Dictionary,
-        settled_short: bool) -> String:
-    if bool(effective.get("pending", false)) and settled_short:
-        return ""
-    return HudWorkVocab.upkeep_pool_idle_line(_projected_pool_idle(band, kind, effective))
-
-## **THE POOL'S SPARE KEEPERS AS THEY STAND *THIS FRAME*** — the wire's figure plus the stepper edit
-## the player has made.
-##
-## ```
-## projected = max(0, idleKeepers + (current_head_count - keepers))
-## ```
-##
-## ⛔ **BOTH TERMS OF THE DELTA COME OFF THE WIRE'S OWN PAIR, AND ANCHORING IT ON THE BAND'S LABOR
-## ROW IS THE DEFECT THIS FUNCTION WAS REPORTED FOR TWICE.** The delta read
-## `effective.workers - workers_for_role(band, kind)` — the pending-aware count less the band's
-## published row — which is non-zero only while the client's optimistic overlay is ahead of that
-## row. It never is: the server applies `assign_labor` to the row IMMEDIATELY, outside the turn, so
-## by the time the card next draws both sides of that subtraction have moved to the new count, the
-## delta is `0`, and the projection collapses to a stale `idleKeepers` struck against a staffing the
-## player has already changed. Live, on turn 1: three keepers put on `agriculture` with no sources at
-## all, and the card said nothing. `PoolCrewLine.keepers` is the head count the sim struck
-## `idleKeepers` against — the two are written at one seam when the TURN settles — so it is the one
-## honest basis for *how much has changed since*, and the pending overlay is not part of the
-## subtraction at all.
-##
-## ⛔ **PENDING WAS A GATE AND THE GATE OVER-APPLIED ITS OWN REASON.** It answered `""` on any pending
-## row, because the crew account is the settlement the turn RESOLVED and a `+` just pressed must not
-## be answered with the idleness of the staffing left behind — which would tell the player to step
-## down a pool they have just stepped up. **That reason bites in one direction only.** Answering with
-## a STALE figure is wrong; answering with NOTHING is also wrong, and it is what a player hit: two
-## Agriculture workers assigned on turn 1, and no mark until turn 2 resolved. The adjustment answers
-## both halves — it never quotes the staffing left behind, and it never falls silent.
-##
-## ⛔ **AND IT IS AN ADJUSTMENT, NEVER A RE-DERIVATION FROM `{supply, asked}`.** That projection
-## prices hands at a NOTIONAL kit off the band's roster and is blind both to the tools the settlement
-## actually handed this pool and to the sim's step-5 top-up — which is the whole reason this reading
-## was moved onto the wire. **What makes the adjustment legitimate where a re-derivation is not:** a
-## hand added by a stepper press is a **BARE** hand (`docs/plan_pool_toe.md` §2.3 step 5 fixes that a
-## top-up hand claims no tool), so the marginal hand's rate is the bare rate — the same unit the sim
-## counts its leftover in. The client can price the CHANGE correctly even though it cannot price the
-## ABSOLUTE.
-##
-## **THE TWO BRANCHES OF THE `+`/`−` ASYMMETRY.** Removing hands shrinks the leftover 1:1 down to
-## none. Adding them is sound because the sim already proved that whatever it published as idle had
-## nowhere to go, so a further hand is idle too.
-##
-## **THE ADJUSTMENT IS UNCONDITIONAL.** It is a change in the head count since the turn settled it, and
-## that is exactly as legitimate on a calm frame as on a pending one.
-##
-## **`delta` IS NATURALLY ZERO ON A SETTLED FRAME** — the turn stamps the crew line and the labor
-## row from the same staffing — so there is no branch and no pending test: one expression serves the
-## calm frame and the edited one. **That is why the pending FLAG plays no part here**: what the
-## reading turns on is whether the head count has moved since the turn settled it, which the two
-## published numbers answer between them, and an overlay dropped early (or never recorded) would
-## otherwise take a real change back to zero.
-##
-## **`max(0, …)` IS A FLOOR AND NOT A FUDGE**: the reading is *how many keepers are doing nothing*,
-## and that cannot go below none.
-func _projected_pool_idle(band: Dictionary, kind: String, effective: Dictionary) -> float:
-    var crew := HudBandLaborState.pool_crew_for(band, kind)
-    if crew.is_empty():
-        return HudWorkVocab.UPKEEP_POOL_IDLE_KEEPERS_NONE
-    var delta := float(effective.get("workers", 0)) \
-        - float(crew.get(HudBandLaborState.POOL_CREW_KEEPERS_KEY, 0.0))
-    return maxf(float(crew.get(HudBandLaborState.POOL_CREW_IDLE_KEY, 0.0)) + delta,
-        HudWorkVocab.UPKEEP_POOL_IDLE_KEEPERS_NONE)
-
-## ⛔ **THIS POOL'S TOE ROWS, OR NOTHING WHILE A ROLE EDIT IS PENDING** — the ONE gated reading of
-## `HudBandLaborState.pool_toe_for`, and the seam that makes *the card and the row answer from one
-## test* structural rather than a discipline two call sites have to keep.
-##
-## **THE GATE IS WHY IT EXISTS.** The TOE is the settlement the turn RESOLVED, so a `+` the player just
-## pressed would be answered with the requirement of the staffing they have left behind. The work
-## BOARD gets that free on a SOURCE (`effective_worker_map` drops the key on a pending source) and a
-## POOL has no such merge — so a work row's tool arm, which joins on a pool rather than on its own
-## source, needs the same gate the pool card applies.
-##
-## ⛔ **AND UNGATING EITHER CALLER PUTS THE TWO SURFACES BACK INTO DISAGREEMENT.** With the row's arm
-## ungated, pressing `+` on a tool-short Agriculture pool dropped the card's tool line and its mark,
-## while every under-kept plant row simultaneously switched to *"Agriculture needs tools, not hands"*:
-## the card and the remedy contradicting each other on one screen, which is the defect the shared
-## predicate was introduced to close.
-##
-## **AN EMPTY ARRAY IS THE GATED ANSWER, never a second sentinel**: `pool_tools_short_line` answers `""`
-## and `pool_toe_is_short` answers `false` for it, which is exactly *nothing to be short of* — the same
-## reading a pool with no TOE row at all gets.
-func _pool_toe_settled_rows(band: Dictionary, kind: String, effective: Dictionary) -> Array:
-    if bool(effective.get("pending", false)):
-        return []
-    return HudBandLaborState.pool_toe_for(band, kind)
-
-
-
-
-
-
-## The rung catalog's builder caps - what the "Take it to..." card reads "up to N builders at once" from.
-func _max_builders_by_rung() -> Dictionary:
-    return RungLadder.max_builders_by_rung(_topbar.ladder_rungs() if _topbar != null else [])
-
-## **THE BUILD CREW CHIP** - the in-flight control of a declared build, on every site row that carries
-## one (a patch, a herd, a working, a road). Its face is the rung's glyph and how far in, or a `⚠` when the
-## build is stalled, has no spare hands or is short of its own tools; its hover is the crew
-## (`DetailFormat.build_crew_tooltip`); a press STOPS the build (`unqueue`).
-func _build_stop_chip(band: Dictionary, model: Dictionary, src: Dictionary, face: String,
-        ink: Color) -> Button:
-    var chip := Button.new()
-    chip.text = face
-    # A face that LEADS with the hazard glyph wears the art as the button's icon, the glyph dropped.
-    var warn_led := face.begins_with(SymbolSprites.WARN_GLYPH) \
-        and SymbolSprites.apply_button_icon(chip, HudWorkVocab.WORK_ROW_FONT_SIZE, ink)
-    if warn_led:
-        chip.text = face.trim_prefix(SymbolSprites.WARN_GLYPH)
-    chip.focus_mode = Control.FOCUS_NONE
-    chip.tooltip_text = DetailFormat.build_crew_tooltip(src, SourceForecast.BARE_SOURCE_PREFIX,
-        _item_display_names)
-    HudStyle.apply_button(chip, "ghost")
-    HudWidgets.compact(chip, HudWorkVocab.WORK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    chip.add_theme_color_override("font_color", ink)
-    chip.set_meta(HudWorkVocab.WORK_ROW_STOP_CHIP_META, true)
-    chip.mouse_filter = Control.MOUSE_FILTER_STOP
-    chip.pressed.connect(func() -> void: _emit_unqueue(band, model))
-    return chip
-
-func _emit_unqueue(band: Dictionary, model: Dictionary) -> void:
-    emit_signal("unqueue_requested", {
-        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
-        "x": int(model.get("x", -1)),
-        "y": int(model.get("y", -1)),
-        "herd_id": String(model.get("herd_id", "")),
-        # **THE SITE'S ADDRESS HALVES** (`Main.site_address`): a working carries its material and a road
-        # says it is a road, or the server reads the bare tile as the PATCH on that hex.
-        "material": String(model.get("material", "")),
-        "road": bool(model.get("road", false)),
-        # **THE OPTIMISTIC HALF'S TWO KEYS, AND NEITHER IS A COMMAND TOKEN**
-        # (`docs/plan_standing_upkeep.md` §4.7b ④). `kind` keys the withdrawal in the overlay
-        # (`pending_key`'s own shape) and `pending_entity` is the client-local handle a FAILED send
-        # hands back to `drop_pending_unqueue` — `assign_labor`'s rollback shape, exactly. The relay
-        # records the withdrawal BEFORE emitting, which is that shape's whole precondition.
-        # `Main.format_unqueue` reads neither.
-        "kind": String(model.get("kind", "")),
-        "pending_entity": int(band.get("entity", -1)),
-    })
-
-## Σ of ONE yield component over a model set — the zone's single summing primitive, so the head's
-## three totals and every chip's three totals are added up the same way over the same rows and cannot
-## drift. `key` names a model's yield component (`"rate"` = food, `"fodder_rate"`), never a rate
-## itself.
-func _work_component_sum(models: Array, key: String) -> float:
-    var total := 0.0
-    for m in models:
-        total += float((m as Dictionary).get(key, 0.0))
-    return total
-
-## TWO-LINE source row. **Line one is IDENTITY AND CONTROLS** — severity stripe · glyph · name ·
-## SOURCE-RUNG mark · the rung-on-offer slot · policy/⚠ marks · the −/+ stepper. **Line two is the
-## ACCOUNTS**, full width, indented onto the name's own column. Clicking anywhere but the stepper and
-## the rung-track button opens the row in the inspector strip.
-##
-## **THE ACCOUNTS LEFT LINE ONE BECAUSE 356px DOES NOT HOLD BOTH.** The row carries a name, a
-## VARIABLE-LENGTH account list, four affordances and a stepper, and everything but the name is
-## fixed-width — so the accounts' fixed 46px slot could state one material and count the rest
-## (`+0.24 fibre +3`) while the name it was taking pixels from ellipsised on any species longer than
-## `Hunt Red Deer`. On its own full-width line the list is stated IN FULL and the name column roughly
-## doubles, which is what puts `Hunt Woolly Mammoth` on the board whole. The elide survives on both
-## labels as a FLOOR — a `Label` with no overrun behaviour reports its whole text as its minimum
-## width, which lays every row out past its column — but it should not be reachable in normal play.
-##
-## The rung mark and the policy marks are TWO AXES and both are needed: the rung says what the source
-## IS (wild / Tended Patch / Field, wild / pastoral / penned), the marks say what is being done to it
-## right now. A Tended Patch on Sustain and a Tended Patch on Deplete are different situations.
-## The height a chief's row gives back by drawing no Priority pill line.
-func _chief_row_pill_saving(model: Dictionary) -> float:
-    return HudWorkVocab.WORK_ROW_PILL_LINE_COST if HudOrdersVocab.row_order_kind(model) != "" else 0.0
-
-func _build_work_row(band: Dictionary, model: Dictionary) -> PanelContainer:
-    var row := PanelContainer.new()
-    # **THE ROW GROWS BY ITS PARTY BLOCK, and it is reserved at exactly what it draws at**, so the
-    # flow never places a row shorter than its lines.
-    row.custom_minimum_size = Vector2(0.0,
-        HudWorkVocab.site_row_height(_work_row_party_lines(model)) - _chief_row_pill_saving(model))
-    row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    row.mouse_filter = Control.MOUSE_FILTER_STOP
-    row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    row.tooltip_text = String(model.get("tooltip", ""))
-    row.add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(false))
-    # **A CLICK ON THE ROW OPENS THE SOURCE'S SHEET** (issue #877): the source is selected exactly as
-    # `Jump to source` selects it, then its compose sheet floats beside the selection card. The strip's
-    # own buttons are STOP, so a press on one never reaches here.
-    row.gui_input.connect(func(event: InputEvent) -> void:
-        if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-            _open_source_sheet(model))
-    # **THE STRIPE IS OUTSIDE BOTH LINES, which is what keeps it the ROW's mark.** It is an
-    # `EXPAND_FILL` sibling of the text column rather than a child of line one, so it runs the full
-    # height of the row; inside line one it would paint the top 28px of a 44px row and read as a mark
-    # on the name rather than on the source.
-    var body := HBoxContainer.new()
-    body.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    row.add_child(body)
-    # Severity stripe: WARN when the source is overdrawing or overstaffed, SIGNAL while an edit is
-    # still pending, transparent otherwise — so the eye finds trouble without reading a word.
-    var stripe := ColorRect.new()
-    stripe.custom_minimum_size = Vector2(HudWorkVocab.WORK_ROW_STRIPE_WIDTH, 0.0)
-    stripe.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    stripe.color = _work_row_stripe_color(model)
-    stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    body.add_child(stripe)
-    # The text column, stacked. `TWO_LINE_STEPPER_SEPARATION` is the gap `WORK_ROW_TWO_LINE_HEIGHT`
-    # reserves, so what the row draws at and what the capacity arithmetic paid for are one expression.
-    var col := VBoxContainer.new()
-    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    col.add_theme_constant_override("separation", HudWorkVocab.TWO_LINE_STEPPER_SEPARATION)
-    body.add_child(col)
-    var line := HBoxContainer.new()
-    line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    line.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    col.add_child(line)
-    # The SOURCE mark: bundled art where the client has it, the emoji where it does not. The column
-    # is the same fixed `WORK_ROW_ICON_WIDTH` either way, so a board mixing art and emoji rows still
-    # lines up down the icon column (issue #439).
-    line.add_child(HudWidgets.build_marker_icon(
-        model.get("icon_texture") as Texture2D, String(model.get("icon", "")),
-        HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
-    var label := Label.new()
-    label.text = String(model.get("label", ""))
-    label.clip_text = true
-    # A label too long even for the widened column ELLIPSISES rather than hard-cutting: `Hunt Woolly
-    # Mamm…` reads as a truncation, `Forage (73, 20` reads as a wrong coordinate.
-    label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    label.add_theme_color_override("font_color",
-        HudStyle.WARN if bool(model.get("pending", false)) else HudStyle.INK)
-    label.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_child(label)
-    _add_for_tribe_mark(line, band, model)
-    # **LINE TWO NAMES THE RUNG THE SITE STANDS ON**, and nothing else: covered keeping says nothing,
-    # a short one is the strip's `⚠`, and the accounts line below says what the take produces.
-    col.add_child(_build_site_crew_line(HudWorkVocab.site_crew_line(
-        String(model.get("rung_word", HudWorkVocab.SITE_CREW_RUNG_WILD)))))
-    col.add_child(_build_work_row_accounts(band, model))
-    # **THE PRIORITY MARK, ON ITS OWN LINE UNDER THE ROW** (`docs/plan_site_crews.md` §2.4). A line of
-    # its own, so neither the rung line nor the accounts line is cut short to seat it; it ranks the site
-    # crew's claim on scarce tools and goods and is on every row.
-    if HudOrdersVocab.row_order_kind(model) == "":
-        col.add_child(_build_pill_line(band, model, true))
-    # **THE WORK STRIP, AT THE RIGHT OF LINES ONE AND TWO** — the rung mark, the ladder slot, the floor,
-    # `⚠`, and the crew number over the crew bar. The sheet of the same source mounts the same control.
-    body.add_child(_build_row_strip(band, model))
-    return row
-
-## LINE TWO — every account this source pays, in full, then the floor, indented onto the name's column.
-##
-## **IT CARRIES WHAT THE INSPECTOR'S RETIRED SENTENCE CARRIED**, through `_work_row_summary_text`:
-## the strip existed because the row could not show everything, and these are the parts it no longer
-## has to borrow. See that function for why the FLOOR came with the accounts rather than the accounts
-## moving alone.
-##
-## **IT STATES EVERY ACCOUNT, where the retired 46px slot fell through food → fodder → materials to
-## pick ONE.** The fall-through was a width compromise, not a reading: a hay meadow paying meat AND
-## feed had to pick, and a four-crop patch could name one material and count three. A full-width line
-## has no such choice to make, so it makes none.
-##
-## **THE ELIDE IS A FLOOR AND SHOULD NOT BE REACHABLE.** A `Label` with autowrap off reports its whole
-## text as its minimum width, and this zone's content fills its column — so one long line clamps the entire tab's column up to its own width and pushes
-## the right edge of every row's stepper out of it. `OVERRUN_TRIM_ELLIPSIS` drops that minimum to a pixel; what
-## keeps it from being SEEN is the width, which is now the whole row rather than 46px of it.
-##
-## **THE WHOLE LINE RIDES ITS OWN HOVER, and that is what keeps the elide honest.** The floor's ONLY
-## home is this line now — the inspector's sentence is retired and `HudFormat.floor_hint` carries the
-## zone's prose rather than the percentage — so a cut that reaches the trailing clause would put a
-## number nowhere else on the panel out of reach, which is the one thing an elide may not do. Measured:
-## the four-cash-crop worst case asks **332px of a 322px line** and the trim lands on the floor. Every
-## other elided line in this zone takes the same treatment (`HudWidgets.build_status_part(…, elide)`
-## → `set_label_tooltip`); what is different here is only that the hover is set unconditionally rather
-## than on a shortened-string test, since the row cannot know its own allocated width at build time.
-##
-## **PASS, not the STOP `set_label_tooltip` leaves behind** — the rung slot's rule: the whole row is a
-## click target, and STOP across the row's widest control would punch a full-width dead hole in it.
-## PASS shows the tooltip AND lets the press bubble to the row's `gui_input`. It does shadow the ROW's
-## own tooltip over this line, which is the accepted cost: line one is the row's identity and most of
-## its height, and a hover on the accounts that spells the accounts out is coherent on its own terms.
-func _build_work_row_accounts(band: Dictionary, model: Dictionary) -> MarginContainer:
-    var margin := MarginContainer.new()
-    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    margin.add_theme_constant_override("margin_left", HudWorkVocab.WORK_ROW_ACCOUNTS_INDENT)
-    # The two parts share one row. Zero separation — the prefix carries the sentence separator in its
-    # own text, exactly as the accounts carry the one before the floor clause, so the spacing of this
-    # line is stated in ONE place (`WORK_INSPECT_SENTENCE_SEPARATOR`) rather than half in a string and
-    # half in a container constant.
-    var line_two := HBoxContainer.new()
-    line_two.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    line_two.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line_two.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    var accounts := Label.new()
-    # HUNTING BY NEED: a need row's line two is its state ("Hunting · … down in ~3 turns"), and a donor
-    # row's is the loan ("1 out hunting · back after the kill", in warn ink) — each REPLACES the yield
-    # line, which prices a standing crew the row does not have at that moment.
-    var lent_hands := int(model.get("lent_to_hunt", 0))
-    var accounts_ink := HudStyle.INK_DIM
-    if bool(model.get("need_row", false)):
-        accounts.text = String(model.get("need_primary", ""))
-        accounts_ink = HudStyle.INK if int(model.get("muster_crew", 0)) > 0 else HudStyle.INK_DIM
-    elif lent_hands > 0:
-        accounts.text = HudWorkVocab.WORK_ROW_LENT_LINE_FORMAT % lent_hands
-        accounts_ink = HudStyle.WARN
-        accounts.set_meta(HudWorkVocab.WORK_ROW_LENT_LINE_META, accounts.text)
-    else:
-        accounts.text = _work_row_summary_text(model)
-    accounts.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    accounts.add_theme_color_override("font_color", accounts_ink)
-    accounts.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    HudWidgets.set_label_tooltip(accounts, accounts.text)
-    accounts.mouse_filter = Control.MOUSE_FILTER_PASS
-    accounts.set_meta(HudWorkVocab.WORK_ROW_ACCOUNTS_META, accounts.text)
-    accounts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    var foreign_build := String(model.get("foreign_build", ""))
-    if foreign_build != "":
-        var owner_box := HBoxContainer.new()
-        owner_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        owner_box.add_theme_constant_override("separation", 0)
-        owner_box.set_meta(HudWorkVocab.WORK_ROW_FOREIGN_BUILD_META, foreign_build)
-        var band_name := String(model.get("foreign_band_name", ""))
-        var tail := foreign_build + HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR
-        if band_name != "" and foreign_build.begins_with(band_name):
-            # The band's name is a LINK: it jumps the map to that band and selects it.
-            var link := Button.new()
-            link.text = band_name
-            link.flat = true
-            link.focus_mode = Control.FOCUS_NONE
-            link.mouse_filter = Control.MOUSE_FILTER_STOP
-            link.add_theme_color_override("font_color", HudStyle.WARN)
-            link.add_theme_color_override("font_hover_color", HudStyle.INK)
-            link.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-            link.set_meta(HudWorkVocab.WORK_ROW_FOREIGN_BAND_META, int(model.get("foreign_band_id", HudConst.NO_BAND_ID)))
-            var builder_id := int(model.get("foreign_band_id", HudConst.NO_BAND_ID))
-            link.pressed.connect(func() -> void: jump_to_builder_band(builder_id))
-            owner_box.add_child(link)
-            tail = foreign_build.substr(band_name.length()) + HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR
-        var owner_label := Label.new()
-        owner_label.text = tail
-        owner_label.add_theme_color_override("font_color", HudStyle.WARN)
-        owner_label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-        owner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-        owner_box.add_child(owner_label)
-        line_two.add_child(owner_box)
-    line_two.add_child(accounts)
-    # **THE PARTY BLOCK HANGS UNDER THE ACCOUNTS, IN THEIR OWN INDENT** — one column, so the lines
-    # sit under the row's NAME exactly as line two does and the block reads as part of this row
-    # rather than as a row of its own. A party-less row mounts the column with line two alone in it
-    # and is byte-identical to what it drew before the work party existed.
-    var column := VBoxContainer.new()
-    column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    # The same gap `work_row_height` prices every one of these lines at, so the block draws at what
-    # the board reserved for it.
-    column.add_theme_constant_override("separation", HudWorkVocab.TWO_LINE_STEPPER_SEPARATION)
-    column.add_child(line_two)
-    if bool(model.get("need_row", false)) and int(model.get("muster_crew", 0)) > 0:
-        column.add_child(_build_need_meter(float(model.get("need_progress", 0.0))))
-    if bool(model.get("follow_offered", false)):
-        column.add_child(_build_follow_toggle(band, model))
-    for line in _work_row_party_lines_text(model):
-        var party_label := _build_work_row_party_line(String(line))
-        if String(line) == String(model.get("homeward_line", "")):
-            party_label.tooltip_text = String(model.get("homeward_tip", ""))
-        column.add_child(party_label)
-    margin.add_child(column)
-    return margin
-
-
-## The thin kill meter under a crew that is out; its fill is the banked share of the animal.
-func _build_need_meter(progress: float) -> Control:
-    var margin := MarginContainer.new()
-    margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    var bar := ProgressBar.new()
-    bar.show_percentage = false
-    bar.min_value = 0.0
-    bar.max_value = 1.0
-    bar.value = clampf(progress, 0.0, 1.0)
-    bar.custom_minimum_size = Vector2(0.0, HudWorkVocab.WORK_ROW_NEED_METER_HEIGHT)
-    bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    var fill := StyleBoxFlat.new()
-    fill.bg_color = HudStyle.WARN
-    var track := StyleBoxFlat.new()
-    track.bg_color = HudStyle.LINE_SOFT
-    bar.add_theme_stylebox_override("fill", fill)
-    bar.add_theme_stylebox_override("background", track)
-    bar.set_meta(HudWorkVocab.WORK_ROW_NEED_METER_META, bar.value)
-    margin.add_child(bar)
-    return margin
 
 
 ## Where the band stands against the herd it follows, as the one status line — `""` when either tile
@@ -4434,56 +2393,6 @@ func _need_animal_noun(herd: Dictionary, herd_id: String) -> String:
         species = String(herd.get("species", ""))
     return species.to_lower() if species != "" else HudWorkVocab.WORK_ROW_NEED_ANIMAL_FALLBACK
 
-## The row's migration-mode toggle: pressed when the flag is on, and a press re-sends the row's own
-## `assign_labor` (same herd, floor, crew, kit) with the flag flipped, through the same emitter as the
-## sheet so the pending row carries it too.
-func _build_follow_toggle(band: Dictionary, model: Dictionary) -> Button:
-    var on := bool(model.get("move_with_herd", false))
-    var btn := Button.new()
-    var mark := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
-    if mark != null:
-        btn.icon = mark
-        btn.add_theme_constant_override("icon_max_width", HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ICON_MAX_WIDTH)
-        btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ART_TEXT
-    else:
-        btn.text = HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
-    btn.toggle_mode = true
-    btn.button_pressed = on
-    btn.focus_mode = Control.FOCUS_NONE
-    btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-    HudStyle.apply_pill_toggle(btn, on)
-    HudWidgets.compact(btn, HudWorkVocab.ALLOC_SECTION_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    btn.set_meta(HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_META, on)
-    btn.pressed.connect(func() -> void:
-        # **HUNTING BY NEED.** Turning following ON states a need row: `hunt 0 … follow`, the sim
-        # musters the crew. Turning it OFF states an ordinary STAFFED hunt with no Max (#871) - the sim
-        # strikes the crew from the floor, so the count slot is `0` either way and `follow` is the difference.
-        _emit_work_assign(band, model, HudComposeVocab.NEED_ROW_STANDING_HANDS, RESTATE_STANDING_FLOOR,
-            RESTATE_STANDING_SPECIES, RESTATE_STANDING_KIT, 0 if on else 1))
-    return btn
-
-## One line of a row's party block, in the quiet ink of the accounts above it. **None of its lines is
-## a warning**: the home band feeds its party through its ordinary consumption, so a posting has no
-## supply gap to state (`.claude/rules/core_sim/work-party.md` → "RETIRED: an eat-first rule"). What
-## rots is on the row's `⚠` (`HudWorkVocab.rot_warn`), not on a line.
-##
-## `OVERRUN_TRIM_ELLIPSIS` and the unconditional hover are the accounts line's treatment, taken for
-## its reason: a `Label` with autowrap off reports its whole text as its minimum width, and this zone
-## fills its column, so one long line would clamp the tab's column to its own width and push the
-## right edge of every row's stepper out of it. `MOUSE_FILTER_PASS`
-## likewise — the whole row is a click target and STOP would punch a full-width hole in it.
-func _build_work_row_party_line(text: String) -> Label:
-    var label := Label.new()
-    label.text = text
-    label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-    label.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    label.add_theme_font_size_override("font_size", HudWorkVocab.ALLOC_SECTION_FONT_SIZE)
-    HudWidgets.set_label_tooltip(label, text)
-    label.mouse_filter = Control.MOUSE_FILTER_PASS
-    label.set_meta(HudWorkVocab.WORK_ROW_PARTY_META, text)
-    label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    return label
 
 ## **THE CREW NOUN THIS ROW'S SOURCE TAKES**, through the existing resolvers and never a third one: the
 ## plant web has one word (`HudFormat.plant_crew_label`); the animal web forks Hunters / Herders off the
@@ -4501,167 +2410,6 @@ func _work_row_crew_noun(model: Dictionary) -> String:
             String(model.get("improvement", ""))) \
         else HudComposeVocab.HUNT_CREW_LABEL
 
-## **HOW MANY LINES THIS ROW'S PARTY BLOCK DRAWS** — the row's own height, the board's reservation
-## and the drawn block all come through this one count, so a line added to the block is paid for
-## without a second edit anywhere.
-func _work_row_party_lines(model: Dictionary) -> int:
-    # The migration-mode toggle is one more compact line at the head of the column, and a crew that is
-    # out draws its progress meter as one more.
-    var meter_lines := 1 if bool(model.get("need_row", false)) \
-        and int(model.get("muster_crew", 0)) > 0 else 0
-    return _work_row_party_lines_text(model).size() \
-        + (1 if bool(model.get("follow_offered", false)) else 0) + meter_lines
-
-## **THE BLOCK ITSELF, AS TEXT** (`docs/plan_civilization_steps.md` §One work party) — `[]` on the
-## ordinary local row, which is what makes that row identical to the one that shipped before any of
-## this existed.
-##
-## The order is the block's own and is load-bearing to read: who and where, the walk out while it
-## lasts, and when the next load lands.
-##
-## ⛔ **EVERY LINE BUT THE FIRST IS PRESENT ONLY WHEN ITS OWN FIELD SAYS SO.** Each of the two
-## countdowns reads `0` as *there is nothing to say* (`walkOutRemaining` for the rest of a posting once
-## it has arrived, `nextLoadHomeIn` whenever nobody is carrying a load), and a line drawn at `0` would
-## be a promise about something that is not happening.
-##
-## ⛔ **THERE IS NO FOOD ACCOUNT ON THE BLOCK** — no *ate*, no *needs from home*. The whole take walks
-## home and the band feeds its party through its ordinary consumption, so the row has nothing of the
-## party's own eating to state.
-##
-## **THE HANDS WALKING HOME FROM THIS SOURCE CLOSE THE BLOCK** (`HudWorkVocab.row_homeward_line`,
-## `model["homeward_line"]`) — one quiet line, on a far row still posted or on one whose crew the
-## player just took to 0. It is counted here so the row's height and the board's reservation pay for
-## it with the party lines.
-func _work_row_party_lines_text(model: Dictionary) -> Array[String]:
-    var lines: Array[String] = []
-    # MIGRATION MODE's status line leads the block; the work-party lines run beneath it unchanged.
-    var follow_line := String(model.get("follow_line", ""))
-    if bool(model.get("need_row", false)):
-        # HUNTING BY NEED: a crew that is out states who it came from (the follow status would be
-        # redundant — the band is in the herd); a waiting row keeps the follow status beneath its
-        # primary line.
-        if int(model.get("muster_crew", 0)) > 0:
-            var from_line := String(model.get("need_from", ""))
-            if from_line != "":
-                lines.append(from_line)
-        elif follow_line != "":
-            lines.append(follow_line)
-    elif follow_line != "":
-        lines.append(follow_line)
-    lines.append_array(_work_row_posted_party_lines(model))
-    var homeward := String(model.get("homeward_line", ""))
-    if homeward != "":
-        lines.append(homeward)
-    var rejoining := String(model.get("rejoining_line", ""))
-    if rejoining != "":
-        lines.append(rejoining)
-    return lines
-
-## The posted party's own lines — `[]` on a row with no party out.
-func _work_row_posted_party_lines(model: Dictionary) -> Array[String]:
-    var party: Dictionary = model.get("party", {})
-    if not SourceForecast.party_is_posted(party):
-        return []
-    # The board's existing crew-noun resolver, never a third one: the plant web has one word and the
-    # animal web forks Hunters/Herders off the standing rung, and both answers are already spelled by
-    # the inspector's own key. The walk-out line names the SOURCE the party walks to, off the row's
-    # own kind. The lines themselves are `HudWorkVocab.party_block_lines`, which the workings roster's
-    # far wood and stone rows state too.
-    var target := HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_HERD \
-        if String(model.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT \
-        else HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_PATCH
-    return HudWorkVocab.party_block_lines(party, _work_row_crew_noun(model).to_lower(), target,
-        int(model.get(WorkStrip.ROW_BUILDERS_KEY, 0)))
-
-func _work_row_stripe_color(model: Dictionary) -> Color:
-    if bool(model.get("warn", false)) or String(model.get("note", "")) != "":
-        return HudStyle.WARN
-    # A need row with a crew out wears the warn accent (the prototype's `.hunt.out`).
-    if bool(model.get("need_row", false)) and int(model.get("muster_crew", 0)) > 0:
-        return HudStyle.WARN
-    if bool(model.get("pending", false)):
-        return HudStyle.SIGNAL
-    return Color(0.0, 0.0, 0.0, 0.0)
-
-
-## **A ROAD ROW'S INSPECTOR — the work board's card, cut to a road.** The head (the road's mark, its
-## locator and its state) and the two pure actions: `Jump to source`, and PUTTING THE ROAD DOWN
-## (`ROAD_LADDER_ABANDON_LABEL`, the road ladder card's own words and hover) where a harvest row has
-## `Unassign`. A road has no take crew, so there is no PRIORITY section; its build crew chip is the
-## row's.
-func _build_road_inspector(band: Dictionary, model: Dictionary) -> PanelContainer:
-    var tile: Vector2i = model["tile"]
-    var road: Dictionary = model["road"]
-    var strip := PanelContainer.new()
-    strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    var reserved := _road_inspector_height()
-    strip.custom_minimum_size = Vector2(0.0, reserved)
-    strip.set_meta(HudWorkVocab.WORK_INSPECTOR_META, reserved)
-    strip.add_theme_stylebox_override("panel", HudStyle.work_inspector_stylebox())
-    var col := VBoxContainer.new()
-    col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-    strip.add_child(col)
-    var head := HBoxContainer.new()
-    head.add_theme_constant_override("separation", HudWorkVocab.WORK_ROW_SEPARATION)
-    head.add_child(HudWidgets.build_marker_icon(HudSprites.for_mark(HudWorkVocab.ROAD_MARK),
-        HudWorkVocab.ROADWORK_ROSTER_ICON,
-        HudWorkVocab.WORK_ROW_ICON_WIDTH, HudWorkVocab.WORK_ROW_FONT_SIZE))
-    var title := Label.new()
-    title.text = String(model.get("locator", "")) + HudWorkVocab.WORK_INSPECT_RUNG_SEPARATOR \
-        + HudRouteVocab.road_row_value(road, _band_labor.road_queue_tiles())
-    title.add_theme_font_size_override("font_size", HudWorkVocab.WORK_ROW_FONT_SIZE)
-    title.clip_text = true
-    title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    head.add_child(title)
-    var close := Button.new()
-    close.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
-    close.focus_mode = Control.FOCUS_NONE
-    close.tooltip_text = HudWorkVocab.INSPECTOR_CLOSE_TOOLTIP
-    HudStyle.apply_button(close, "ghost")
-    HudWidgets.compact(close, HudWorkVocab.WORK_ROW_FONT_SIZE, HudWorkVocab.INSPECTOR_CLOSE_PADDING_V)
-    close.pressed.connect(func() -> void: _toggle_work_inspector(String(model.get("key", ""))))
-    head.add_child(close)
-    col.add_child(head)
-    _build_work_inspector_rule(col)
-    var actions := HBoxContainer.new()
-    actions.add_theme_constant_override("separation", HudWorkVocab.COMPOSITION_KEY_SEPARATION)
-    actions.add_child(HudWidgets.build_inline_link(HudWorkVocab.WORK_INSPECT_JUMP, HudStyle.INK,
-        func() -> void: emit_signal("alert_focus_requested", tile.x, tile.y)))
-    var gap := Control.new()
-    gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    actions.add_child(gap)
-    var put_down := HudWidgets.build_inline_link(HudRouteVocab.ROAD_LADDER_ABANDON_LABEL,
-        HudStyle.DANGER, func() -> void:
-            close_work_inspector()
-            _emit_road_abandon(band, tile))
-    put_down.tooltip_text = HudRouteVocab.ROAD_LADDER_ABANDON_TOOLTIP
-    put_down.set_meta(HudWorkVocab.ROADWORK_ROSTER_ABANDON_META, tile)
-    actions.add_child(put_down)
-    col.add_child(actions)
-    return strip
-
-## The road card's reservation — the base (head, actions, gaps, padding) and the rule over the actions.
-func _road_inspector_height() -> float:
-    return HudWorkVocab.WORK_INSPECTOR_HEIGHT + HudWorkVocab.WORK_INSPECTOR_ACTIONS_RULE_HEIGHT
-
-
-
-## The rule itself, also used bare above the actions row — which has no header, being two verbs rather
-## than a section.
-func _build_work_inspector_rule(col: VBoxContainer) -> void:
-    var rule := ColorRect.new()
-    rule.color = HudStyle.LINE_SOFT
-    rule.custom_minimum_size = Vector2(0.0, HudWorkVocab.WORK_INSPECTOR_SECTION_RULE_THICKNESS)
-    rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    col.add_child(rule)
-
-
-
-
-
-
 
 ## > ⛔ RETIRED — **`_work_inspector_upkeep_job`**, the web's keeping job: *"`agriculture` keeps
 ## > ground and `husbandry` keeps animals, and the sim REFUSES a plant keeping kit named on a herd
@@ -4669,9 +2417,6 @@ func _build_work_inspector_rule(col: VBoxContainer) -> void:
 ## > halves were true of a per-site PICK; there is none (`docs/plan_pool_toe.md` §3), and its two
 ## > readers went with the control. The web's keeping ROLE is still named where the player can act on
 ## > it — `HudWorkVocab.keeping_role_name`, on the work row's under-kept note.
-
-
-
 
 
 ## > ### ⛔ RETIRED — `_build_work_inspector_upkeep_kit_picker`
@@ -4696,111 +2441,8 @@ func _build_work_inspector_rule(col: VBoxContainer) -> void:
 ## > both verbs retire end to end in the slice that owns the gate.
 
 
-
-
-## **THE RANK COMMAND** — `work_priority <faction> <band> <source…> high|normal|low`
-## (`docs/plan_standing_upkeep.md` §4.9 item 9b).
-##
-## The picker CLOSES on the pick, exactly as the floor picker does: the strip has said its piece, and
-## a picker left open over a value that has not landed yet invites a second press at the same button.
-##
-## ⛔ **NO OPTIMISTIC WRITE AND THEREFORE NO ROLLBACK HANDLE:** `LaborAssignment.priority` is captured
-## live off the allocation the command mutates and the server re-captures after every command, so the
-## new mark arrives on THIS command's own recapture. A client-side pending copy would be a second
-## statement of one value — the drift §4.9 forbids — and a send that does not go leaves nothing behind
-## to undo.
-func _commit_work_priority(band: Dictionary, model: Dictionary, level: String) -> void:
-    if model.is_empty():
-        return
-    emit_signal("work_priority_requested", {
-        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
-        "band_id": int(band.get("band_id", HudConst.NO_BAND_ID)),
-        "x": int(model.get("x", -1)),
-        "y": int(model.get("y", -1)),
-        "herd_id": String(model.get("herd_id", "")),
-        "material": String(model.get("material", "")),
-        "level": HudWorkVocab.work_priority_of(level),
-    })
-    _repage_work_zone()
-
-
-## **LINE TWO'S WHOLE STRING — every account this source pays, then the floor the player set it to.**
-## The accounts go through `SourceForecast.yield_components`, which already carries the
-## render-only-when-non-zero rule, the food-leads order, the fodder WORD (fodder has no glyph, and
-## borrowing another account's mark would say the wrong thing) and the per-material terms; a source
-## with no confirmed yield at all states no account clause rather than a zero.
-##
-## **THE FLOOR IS HERE BECAUSE THE INSPECTOR'S SENTENCE IS GONE, AND IT IS WHAT PAID FOR THE ROW'S
-## SECOND LINE.** That sentence read *accounts · 50% left standing · ● Working · 3 assigned* on ONE
-## `Label`, so dropping the accounts clause alone freed nothing — a line survives three of its four
-## clauses. The floor was the only clause the row could not otherwise state (the stepper states the
-## crew, the stripe and the name's ink state pending), so it moved HERE and the whole sentence went,
-## which is the 20px the two-line row costs the zone. `HudComposeVocab.FLOOR_VALUE_FORMAT` is the
-## phrasing the floor presets' tooltips and the chart's caption use, so one number is never worded two
-## ways.
-##
-## **THE JOINER IS THE SENTENCE'S OWN** (`WORK_INSPECT_SENTENCE_SEPARATOR`), because what it joins is
-## a CLAUSE to a list rather than one account to another — the two consts hold the same glyph today
-## and mean different things, and the accounts' own separator is `SourceForecast.COMPONENT_SEPARATOR`
-## one layer down.
-##
-## **IT REPLACED A ONE-SLOT FALL-THROUGH — food → fodder → materials, picking exactly ONE** — and the
-## fall-through was a WIDTH compromise rather than a reading. A board row's accounts had a fixed 46px
-## slot beside the marks and the stepper, so a hay meadow paying meat AND feed had to choose, and a
-## four-cash-crop patch could name one material and count the other three (`+0.24 fibre +3`). Line two
-## is the row's whole width, so there is no choice left to make and none is made.
-func _work_row_summary_text(model: Dictionary) -> String:
-    var parts: Array[String] = []
-    if bool(model.get("kill_left", false)):
-        parts.append(SourceForecast.KILL_LEFT_TEXT)
-    elif bool(model.get("has_yield", false)):
-        # Both products, each only when non-zero (issue #449): a hay Field leads with its fodder rate
-        # instead of asserting "+0.00 /turn".
-        parts.append(SourceForecast.yield_components_labelled(
-            float(model.get("rate", 0.0)), float(model.get("fodder_rate", 0.0)),
-            SourceForecast.YIELD_ACCOUNT_FOOD, model.get("material_rows", []),
-            String(model.get("order_kind", "")) == HudOrdersVocab.KIND_FODDER))
-    parts.append(HudComposeVocab.FLOOR_VALUE_FORMAT % SourceForecast.floor_percent(
-        float(model.get("floor", SourceForecast.DEFAULT_HARVEST_FLOOR))))
-    return HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR.join(parts)
-
 # ---- work-zone models + state ----------------------------------------------
 
-## One dict per worked source, carrying everything the row, the chips and the inspector need — built
-## ONCE per render off `_band_labor.effective_worker_map` (confirmed + optimistic pending), so the board, the
-## chip counts and the totals can never disagree.
-func _work_source_models(band: Dictionary) -> Array:
-    var models: Array = []
-    var merged := _band_labor.effective_worker_map(band)
-    for key in merged:
-        var m: Dictionary = merged[key]
-        var kind := String(m.get("kind", "")).strip_edges().to_lower()
-        var workers := int(m.get("workers", 0))
-        # **A ROW IS ADMITTED ON ITS TAKE CREW** (`docs/plan_standing_upkeep.md` §2.5), or as a staffed
-        # row at a crew of zero (below). A declared build is worked by the source's own crew and rides
-        # this same row (`docs/plan_labor_at_scale.md`), so it needs no admission of its own: the sim
-        # keeps the labor row of a source whose build is declared, and so does the board.
-        var pending := bool(m.get("pending", false))
-        if not (kind == SourceForecast.LABOR_KIND_FORAGE or kind == SourceForecast.LABOR_KIND_HUNT):
-            continue
-        #
-        # **AND A ROW WITH HANDS STILL WALKING HOME FROM IT IS ADMITTED TOO.** Unassigning a far crew
-        # takes the row to 0 at once, but the hands are not free until they are back; hiding the row
-        # the player just acted on read as the unassign having failed. The row stays, at crew 0, with
-        # its walker line, until the last hand is home.
-        # …AND A NEED ROW (a hunt row that moves camp with its herd) holds 0 standing hands by design,
-        # so it is admitted on the flag: it IS the order the band is carrying out.
-        var is_need_row := kind == SourceForecast.LABOR_KIND_HUNT \
-            and bool(m.get("move_with_herd", false))
-        # **A STAFFED ROW STAYS ON THE BOARD AT A CREW OF ZERO** (#871): the crew is the sim's, so `0` is
-        # "nobody this turn" (below its floor, no hands free), not an unassign - the player ends a staffed
-        # row with `stop_labor`, and the server removes it.
-        if workers <= 0 and not pending \
-                and HudWorkVocab.row_homeward_workers(m) <= 0 and not is_need_row \
-                and not HudBandLaborState.is_staffed_row(kind):
-            continue
-        models.append(_work_source_model(band, key, m, kind, is_need_row))
-    return models
 
 ## **ONE SOURCE'S ROW MODEL** — everything the row, the strip, the chips and the sheet read about a
 ## forage or hunt source, built from the merged labor row `m`. One producer, so the Work tab and the
@@ -5277,7 +2919,7 @@ func _work_source_model(band: Dictionary, key: Variant, m: Dictionary, kind: Str
         # recapture re-cuts the band's ledger. Its ink is `HudWorkVocab.KIT_SHORT_SEVERITY`,
         # which is amber and not the missing-good red: a short kit makes the work dearer, it
         # does not stop it.
-        "kit_note": kit_note,
+        WorkStrip.ROW_KIT_NOTE_KEY: kit_note,
         "muted_note": String(yld.get("muted_note", "")), "warn_lines": warn_lines,
         # The source's STANDING RUNG — orthogonal to `marks`, which carries the verb in flight.
         "rung_glyph": String(rung.get("glyph", "")), "rung_tooltip": String(rung.get("tooltip", "")),
@@ -5562,7 +3204,7 @@ func _work_row_animal_loads(row: Dictionary, band: Dictionary, herd: Dictionary)
     if pack <= 0.0 or body <= 0.0:
         return HudWorkVocab.ROT_LOADS_UNKNOWN
     # A whole number of packs must not round up on the wire's float.
-    return ceili(body / pack * (1.0 - DrawerComposeController.ANIMAL_COUNT_EPSILON))
+    return ceili(body / pack * (1.0 - JobReadsHunt.ANIMAL_COUNT_EPSILON))
 
 ## One `⚠` line per short kit item the band cannot make now, in the sim's own words.
 func _add_cant_make_warns(warn_lines: Array, band: Dictionary, toe: Array) -> void:
@@ -5620,96 +3262,6 @@ func _work_source_rung(kind: String, patch: Dictionary, herd: Dictionary) -> Dic
                 "tooltip": HudWorkVocab.WORK_ROW_RUNG_PASTORAL_TOOLTIP}
     return {}
 
-func _sort_work_models(models: Array) -> void:
-    if _work_sort == HudWorkVocab.WORK_SORT_NAME:
-        models.sort_custom(_work_name_sorts_before)
-    else:
-        models.sort_custom(func(a, b): return _work_sorts_before(a as Dictionary, b as Dictionary))
-
-## "Sort by name" — KIND FIRST, then label, then `key`.
-##
-## **THE LABEL PREFIX IS NOT A PROXY FOR THE KIND**, and the sort leads with the kind for that reason
-## rather than because today's words happen to disagree. The `Forage`/`Hunt` filter chips select on
-## `kind` (`_work_models_matching`), so a board ordered by label alone would not match the blocks
-## those chips name whenever the two orders part.
-##
-## ⛔ **THEY PARTED UNTIL §4.9 item 12c AND THEY NO LONGER DO — the shipped vocabulary stopped being
-## the witness.** The dead claim, verbatim: *"A forage row whose Cultivate improvement is done renders
-## through `WORK_ROW_TEND_FORMAT` ("Tend (%d, %d)"), which is display only — its `kind` is still
-## `forage`. With three live prefixes and "Forage" < "Hunt" < "Tend", a band working a wild patch, a
-## herd and a Tended Patch would read Forage → Hunt → Tend, i.e. the forage block interrupted by the
-## hunt block."* Every plant row reads `Harvest (…)` now and `"Harvest" < "Hunt"`, so label order and
-## kind order coincide on every board the game can produce. **The rule is unchanged and the guard has
-## to be synthetic**: `band_panel_preview` asserts the kind grouping over a hand-built pair whose
-## labels run OPPOSITE to their kinds, because no shipped label can express that disagreement.
-##
-## The `key` tiebreak makes it a TOTAL ORDER. `sort_custom` is NOT stable in Godot and a label tie is
-## genuinely reachable — two herds of the same species render the identical `WORK_ROW_HUNT_FORMAT`
-## label — so without it two tied rows could swap on any unrelated re-render (a snapshot tick, a zone
-## resize), which is the same row-jumps-under-the-pointer failure the default sort exists to remove.
-## `key` is the source identity `_work_source_models` already assigns, i.e. the one available field no
-## game state moves.
-func _work_name_sorts_before(a: Dictionary, b: Dictionary) -> bool:
-    # A BOOLEAN TIER, the same idiom `_work_sorts_before` uses, because there are exactly two labor
-    # kinds. A third kind cannot be expressed this way — it would need an explicit rank table, since
-    # a bool can only say "this one first".
-    var a_is_forage := String(a.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE
-    var b_is_forage := String(b.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE
-    if a_is_forage != b_is_forage:
-        return a_is_forage
-    var by_label := String(a.get("label", "")).naturalnocasecmp_to(String(b.get("label", "")))
-    if by_label != 0:
-        return by_label < 0
-    return String(a.get("key", "")) < String(b.get("key", ""))
-
-## "Sort by yield", in TWO TIERS (issues #337 / #449) — the account order the rest of the arc uses:
-## every FOOD-paying source first, ordered by its food figure descending; then the rest by their
-## FODDER figure descending.
-##
-## **THIS IS NOT A RAW MAGNITUDE SORT, AND MUST NOT BE "FIXED" INTO ONE.** Ranking a hay Field's 0.40
-## fodder above a patch's 0.15 food compares two quantities the sim publishes NO exchange rate
-## between, and under a control labelled "sort by yield" that ordering asserts the meadow is the more
-## productive source — a claim the game does not make and the player cannot check. Tiering asserts
-## nothing about an exchange rate; it only fixes the ORDER OF ATTENTION.
-##
-## Why food takes the first tier is NOT "food is worth more per unit". It is that the larder is the
-## live survival constraint the player is deciding against every turn, while fodder feeds the pens
-## rather than the people. (Sorting on food ALONE was the original bug: it interleaved non-food
-## sources among the zero-food rows at the bottom of the board, off page one on a busy band, which is
-## the same "a source that pays no calories is worth nothing" reading the per-row work removed. A
-## THIRD tier stood between these two for the trade account until arc #527 retired it.)
-##
-## A source paying into NO account has a fodder figure of 0.0 and therefore sorts to the BOTTOM of the
-## fodder tier, i.e. last overall — unchanged in every board that grows no hay.
-##
-## **THE `key` TIEBREAK MAKES IT A TOTAL ORDER, and that is a correctness fix**: `sort_custom` is NOT
-## stable in Godot and equal rates are common — two patches at the same food figure inside the food
-## tier, and every source paying into no account at all, all of which sit together at 0.0 at the foot
-## of the fodder tier. Tied rows could otherwise swap on any unrelated re-render. The tiebreak rides
-## BELOW the tier + rate comparisons and changes neither.
-func _work_sorts_before(a: Dictionary, b: Dictionary) -> bool:
-    var a_pays_food := SourceForecast.has_component(float(a.get("rate", 0.0)))
-    var b_pays_food := SourceForecast.has_component(float(b.get("rate", 0.0)))
-    if a_pays_food != b_pays_food:
-        return a_pays_food
-    # Exact `!=` rather than `is_equal_approx`: an epsilon tie test is NOT transitive (a≈b and b≈c
-    # without a≈c), which would break the strict weak ordering `sort_custom` requires — the very
-    # property this tiebreak exists to establish.
-    if a_pays_food:
-        if float(a.get("rate", 0.0)) != float(b.get("rate", 0.0)):
-            return float(a.get("rate", 0.0)) > float(b.get("rate", 0.0))
-        return String(a.get("key", "")) < String(b.get("key", ""))
-    if float(a.get("fodder_rate", 0.0)) != float(b.get("fodder_rate", 0.0)):
-        return float(a.get("fodder_rate", 0.0)) > float(b.get("fodder_rate", 0.0))
-    return String(a.get("key", "")) < String(b.get("key", ""))
-
-func _find_work_model(models: Array, key: String) -> Dictionary:
-    if key == "":
-        return {}
-    for m in models:
-        if String((m as Dictionary).get("key", "")) == key:
-            return m
-    return {}
 
 ## Re-send this source's `assign_labor` at a new worker count (and optionally a new policy) — the
 ## same emit the old Current-actions stepper made.
@@ -5795,6 +3347,29 @@ func _emit_work_assign(band: Dictionary, model: Dictionary, workers: int,
         not follows and SourceForecast.leave_kill_for_floor(bool(model.get("leave_kill", false)),
             sent_floor))
 
+## **SET A WORKED SOURCE'S MAX** — the land panel's stepper. It restates the row with the new count through
+## `_emit_work_assign`, so floor, kit, take selection and the rest ride along exactly as on the board.
+func set_source_max(band: Dictionary, kind: String, x: int, y: int, herd_id: String, material: String,
+        max_workers: int) -> void:
+    var model: Dictionary = {}
+    var floor := RESTATE_STANDING_FLOOR
+    var species := RESTATE_STANDING_SPECIES
+    if kind == HudConst.LABOR_KIND_EXTRACT:
+        var key := _band_labor.pending_key(kind, x, y, herd_id, material)
+        model = (_band_labor.effective_worker_map(band).get(key, {}) as Dictionary).duplicate()
+        model.merge({"kind": kind, "x": x, "y": y, "herd_id": herd_id}, true)
+        var deposit := _band_labor.find_deposit(x, y, material)
+        # A finite seam's sheet names no floor, so this one names none either.
+        if not HudDepositVocab.renews(deposit):
+            floor = SourceForecast.FLOOR_UNNAMED
+        # On an extract row the `species` token is the material.
+        species = material
+    else:
+        model = source_strip_row(band, kind, x, y, herd_id, material).get("row", {})
+    if model.is_empty():
+        return
+    _emit_work_assign(band, model, max_workers, floor, species)
+
 ## Jump the map to a worked source — a fixed forage tile, or a herd at its LIVE (migrated) tile.
 func _focus_work_source(model: Dictionary) -> void:
     if String(model.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT:
@@ -5802,114 +3377,6 @@ func _focus_work_source(model: Dictionary) -> void:
     else:
         focus_labor_source(int(model.get("x", -1)), int(model.get("y", -1)))
 
-## One inspector row at a time — opening a second RE-TARGETS the dialog rather than closing it, the
-## same key press being what closes it.
-##
-func _toggle_work_inspector(key: String) -> void:
-    _work_open_key = "" if _work_open_key == key else key
-    _repage_work_zone()
-
-## Mount, re-target or take down the inspector card against what the fill just resolved.
-##
-## **RE-MOUNTING IS THE RE-TARGET.** A second row selected while the card is up rebuilds its body and
-## leaves the card standing — never a dismiss followed by a fresh open, which would blink the surface
-## the player is working in and throw away the fit it had already settled on.
-func _sync_work_inspector_dialog(band: Dictionary) -> void:
-    if _work_inspected.is_empty() or not _work_zone_is_on_screen():
-        _dismiss_work_inspector_dialog()
-        return
-    var dialog := _ensure_work_inspector_dialog()
-    if dialog == null:
-        return
-    # **THE PANEL'S CARD RECT AND ITS MAP-FACING SIDE RIDE IN**, so the dialog centres itself in the
-    # room the dock leaves rather than in the raw viewport — see `WorkInspectorDialog._room` for the
-    # 340px card that made the difference visible. `BandCityPanel.map_facing_edge` is the ONE table
-    # naming which side of a docked card faces the map; a second copy here would be free to disagree
-    # with the panel's own seam about the same geometry.
-    dialog.mount(_build_road_inspector(band, _work_inspected),
-        _road_inspector_height(), _panel.card_rect(), _panel.map_facing_edge())
-
-## **IS THE BOARD THE CARD BELONGS TO ACTUALLY VISIBLE?** The narrow shell shows ONE tab, and the panel
-## can be collapsed or hidden outright — and a persistent card floating over the map for a board the
-## player has tabbed away from is a surface with nothing behind it to act on. The wide shell shows
-## every zone, so this only ever bites on a vertical dock.
-func _work_zone_is_on_screen() -> bool:
-    return _panel != null and _panel.shows_zone(BandCityPanel.ZONE_WORK)
-
-## The card, built on first use and reused. `null` while the HUD cannot name a host — a `RefCounted`
-## cannot parent, so an absent host is an honest "not yet" rather than an error.
-func _ensure_work_inspector_dialog() -> WorkInspectorDialog:
-    if _work_inspector_dialog != null and is_instance_valid(_work_inspector_dialog):
-        return _work_inspector_dialog
-    if _host == null or not _host.has_method("work_inspector_host"):
-        return null
-    var host: Node = _host.work_inspector_host()
-    if host == null:
-        return null
-    _work_inspector_dialog = WorkInspectorDialog.new()
-    host.add_child(_work_inspector_dialog)
-    return _work_inspector_dialog
-
-func _dismiss_work_inspector_dialog() -> void:
-    if _work_inspector_dialog != null and is_instance_valid(_work_inspector_dialog):
-        _work_inspector_dialog.dismiss()
-
-## Is the inspector card up? Relayed by `HudLayer.is_work_inspector_open` for `Main`'s ESC chain.
-##
-## ⛔ **IT ANSWERED THE KEY ALONE, AND THE KEY OUTLIVES THE CARD.** The retired reasoning, quoted
-## because it names a real hazard and simply does not settle this question: *"IT ANSWERS THE KEY, NOT
-## THE NODE. The key is what every render reconciles the card against, so a reading taken off `visible`
-## would disagree with it for exactly the one frame between a selection and the fill that mounts for
-## it — and ESC arriving in that frame would open the pause menu instead."* The trade bought a
-## one-frame window and paid for it with a state that PERSISTS: `_sync_work_inspector_dialog` dismisses
-## the card without touching the key — on a collapse, a hide, a narrow-shell tab switch and a selected
-## row leaving the board — so `Main.escape_claimant` kept answering `ESC_WORK_INSPECTOR`,
-## `_unhandled_input` kept calling `set_input_as_handled()`, and the first ESC did nothing visible.
-##
-## **BOTH TERMS, AND EACH ANSWERS ITS OWN HALF.** The key is the board row's SELECTION, which is what
-## `close_work_inspector` clears and what a re-render re-mounts from; `WorkInspectorDialog.is_open()`
-## is whether the card is on screen, which is the only thing ESC can take down. The one-frame window
-## the retired note guards is not reachable through the toggle — `_toggle_work_inspector` sets the key
-## and mounts inside one call stack — and where a fill genuinely could not mount (no host), no card is
-## drawn and the honest answer is the pause menu's.
-func is_work_inspector_open() -> bool:
-    return _work_open_key != "" and _work_inspector_dialog != null \
-        and is_instance_valid(_work_inspector_dialog) and _work_inspector_dialog.is_open()
-
-## Put the card away. The `✕`'s path in everything but its entry point, and ESC's
-## (`Main.escape_claimant` → `HudLayer.close_work_inspector`).
-func close_work_inspector() -> void:
-    if _work_open_key == "":
-        return
-    _work_open_key = ""
-    _work_inspected = {}
-    _dismiss_work_inspector_dialog()
-    _repage_work_zone()
-
-func _set_work_sort(sort: StringName) -> void:
-    if _work_sort == sort:
-        return
-    _work_sort = sort
-    # A sort is a standing preference, not a per-session mood — persist it through the panel, which
-    # owns the prefs file.
-    if _panel != null:
-        _panel.set_work_sort_pref(String(sort))
-    _repage_work_zone()
-
-## The Work menu's destructive entry. Scoped `work`: Forage + Hunt only — standing roles, parties and
-## an in-progress move are untouched, which is exactly what the confirm promises.
-func _on_work_unassign_all_pressed(band: Dictionary, count: int) -> void:
-    if band.is_empty() or count <= 0:
-        return
-    _confirm_destructive(HudWorkVocab.WORK_UNASSIGN_CONFIRM_FORMAT % count, HudWorkVocab.WORK_UNASSIGN_CONFIRM_OK,
-        func() -> void: _emit_cancel_order(band, HudComposeVocab.CANCEL_SCOPE_WORK))
-
-## Clear labor for a band at `scope` (`all` / `work` / `roles`). Main formats the
-## `cancel_order <faction> <band> <scope>` command.
-func _emit_cancel_order(band: Dictionary, scope: String) -> void:
-    if band.is_empty():
-        return
-    emit_signal("cancel_order_requested", band, scope)
 
 ## **THE NO-DOCK DRAWER'S TRADE AND PEOPLES SECTIONS**, in that order -- the flat host has no tabs, so
 ## it mounts both after the Parties zone in its own flow. Both are tracked like the dock's, so a
@@ -5953,12 +3420,9 @@ func build_group_peoples_zone(members: Array) -> VBoxContainer:
         col.add_child(HudWidgets.alloc_hint_label(HudConnectionsVocab.EMPTY))
     return col
 
-## A block of the people's zone: rows of the column-major flow on a bottom dock (the only place blocks split), whole on a side dock.
+## A block of the people's page.
 func _mount_group_block(col: Control, block: Control) -> void:
-    if _panel != null and _panel.is_wide_shell():
-        HudWidgets.add_flow(col, block)
-    else:
-        col.add_child(block)
+    col.add_child(block)
 
 func _member_ids(members: Array) -> Array:
     var ids: Array = []
@@ -5974,7 +3438,7 @@ func _group_peoples_source_of(members: Array) -> Array:
 ## The group Peoples tab's badge: how many answers wait (hot), else nothing.
 func _push_group_peoples_badge(members: Array) -> void:
     var waiting := DealingsRoster.group_awaiting_count(_member_ids(members), _band_labor)
-    _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, str(waiting) if waiting > 0 else "", waiting > 0)
+    _panel.set_tab_badge(BandCityPanel.ZONE_PEOPLES, _counted(HOVER_TREATIES, waiting))
 
 ## The members of the tribe or city page showing, `[]` on any other page.
 func _group_members() -> Array:
@@ -5995,10 +3459,9 @@ func _peoples_sheet_is_for(members: Array) -> bool:
 
 # ---- zone `trade` -----------------------------------------------------------
 
-## Zone `trade` (issue #731, merged with the dealings tab) - the narrow shell's fourth tab: three sections (waiting on an
-## answer, this turn, history) stacked in the page's one vertical scroll. `TradeZoneController` authors it; this hands it the
-## band and the answers. A wide shell never calls this: the same sections are a section under Parties there
-## (`build_parties_zone`).
+## Zone `trade` (issue #731, merged with the dealings tab): three sections (waiting on an answer, this turn,
+## history) stacked in the page's one scroll. `TradeZoneController` authors it; this hands it the band and the
+## answers.
 func build_trade_zone(band: Dictionary) -> VBoxContainer:
     var tab := _trade.build_tab(band, _dealing_actions(), _faction_policy())
     _track_trade_block(tab, band)
@@ -6006,11 +3469,11 @@ func build_trade_zone(band: Dictionary) -> VBoxContainer:
     col.add_child(tab)
     return col
 
-## Is the Trade content on screen — its own tab in the narrow shell, the Parties flank in the wide?
+## Is the Trade page on screen?
 func _trade_zone_is_on_screen() -> bool:
     if _panel == null:
         return false
-    return _panel.shows_zone(BandCityPanel.ZONE_PARTIES if _trade_wide else BandCityPanel.ZONE_TRADE)
+    return _panel.shows_zone(BandCityPanel.ZONE_TRADE)
 
 # ---- zone `parties` ---------------------------------------------------------
 
@@ -6022,10 +3485,8 @@ func _trade_zone_is_on_screen() -> bool:
 ## zone. What is left is the list of who is out, which is what the zone is named for.
 ##
 ## **THE ZONE'S TOP-LEVEL CHILDREN ARE ITS BLOCKS** - the head, the empty hint, one block per party (and the open party's
-## strip), then the Trade and Peoples sections' rows on a wide shell - and the zone owns no scroll: the bottom dock flows them
-## column-major, the side dock stacks them in the page's one scroll.
-func build_parties_zone(band: Dictionary, with_trade: bool = false,
-        with_peoples: bool = false) -> VBoxContainer:
+## strip) - and the zone owns no scroll: the page's one scroll carries them.
+func build_parties_zone(band: Dictionary) -> VBoxContainer:
     var col := HudWidgets.make_zone_column()
     col.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
     # A shipment is the Trade tab's end to end: the Parties zone lists, counts and badges everything out
@@ -6052,19 +3513,6 @@ func build_parties_zone(band: Dictionary, with_trade: bool = false,
         _party_open_key = ""
     else:
         col.add_child(_build_parties_inspector(inspected))
-    # **THE WIDE SHELL'S HOME FOR THE TRADE CONTENT** (issue #731, option iii): a section at the foot of this zone, its rows
-    # blocks of the flow - no fourth flank, the shell threshold unchanged. Only the DOCK asks for it (`with_trade`): the
-    # drawer's flat host stacks the same sections after this zone itself (`build_flat_sections`).
-    if with_trade:
-        var trade := _trade.build_section(band, _dealing_actions(), _faction_policy())
-        _track_trade_block(trade, band)
-        HudWidgets.add_flow(col, trade)
-    # **...AND FOR THE PEOPLES ROSTER** (issue #549), after Trade's section: every tie, no cap.
-    if with_peoples:
-        var peoples := ConnectionsRoster.build_section(int(band.get("band_id", HudConst.NO_BAND_ID)),
-            _band_labor, _station_press(), _peoples_diplomacy())
-        _track_connections_block(peoples, band)
-        HudWidgets.add_flow(col, peoples)
     return col
 
 ## The party in `parties` whose entity matches `_party_open_key`, or `{}` when none is open / the open
@@ -6229,7 +3677,6 @@ func _on_recall_all_parties_pressed(parties: Array) -> void:
 ## the order. `✕` is the only way back.
 func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     var mission := _compose.verb_mission()
-    var is_trade := mission == HudComposeVocab.COMPOSE_MISSION_TRADE
     var is_station := mission == HudComposeVocab.COMPOSE_MISSION_STATION
     var is_dealing := mission == HudDealingsVocab.COMPOSE_MISSION_DEALING
     var is_treaty := mission == HudDealingsVocab.COMPOSE_MISSION_TREATY
@@ -6237,12 +3684,7 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     var sheet := HudWidgets.make_zone_block()
     var head := HBoxContainer.new()
     var title := Label.new()
-    title.text = HudComposeVocab.COMPOSE_TITLE_SCOUT
-    if is_trade:
-        title.text = HudComposeVocab.COMPOSE_TITLE_TRADE
-    elif mission == HudComposeVocab.COMPOSE_MISSION_SPLIT:
-        title.text = HudComposeVocab.COMPOSE_TITLE_SPLIT
-    elif is_station:
+    if is_station:
         title.text = HudComposeVocab.STATION_TITLE_FORMAT % _station_host_label()
     elif is_dealing:
         title.text = _dealing_sheet_title()
@@ -6252,18 +3694,7 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
         title.text = _warn_title()
     title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     head.add_child(title)
-    var cancel := Button.new()
-    cancel.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
-    cancel.focus_mode = Control.FOCUS_NONE
-    cancel.tooltip_text = HudComposeVocab.COMPOSE_CANCEL_TOOLTIP
-    HudStyle.apply_button(cancel, "ghost")
-    cancel.pressed.connect(func() -> void:
-        close_verb_form())
-    head.add_child(cancel)
     sheet.add_child(head)
-    if is_trade:
-        _fill_trade_compose_sheet(sheet, band, idle)
-        return sheet
     if is_station:
         _fill_station_compose_sheet(sheet, band, idle)
         return sheet
@@ -6276,153 +3707,9 @@ func _build_compose_sheet(band: Dictionary, idle: int) -> VBoxContainer:
     if is_warn:
         _fill_warn_sheet(sheet, band, idle)
         return sheet
-    if mission == HudComposeVocab.COMPOSE_MISSION_SPLIT:
-        _fill_split_compose_sheet(sheet, band)
-        return sheet
-    # SCOUT — TWO inputs: how many go, and what they carry. The destination is not on the sheet: Send
-    # arms the tile pick, and the map click on the destination commits.
-    #
-    # **THE KIT IS A REAL QUESTION HERE, and until the ranging kit existed it was not asked at all** —
-    # the launch stamped the hunt job's default on the party and the player never saw it. A
-    # provisioned party drains its larder every turn and is the only party in the game that has to
-    # REPLACE what it eats out of contact with its band, which it does by gathering off the stands it
-    # passes and, only if that was not enough, by taking the game it meets. One kit arms both halves,
-    # so what is picked here decides how far the party can range before it starves
-    # (`KitRoster.JOB_EXPEDITION`).
-    #
-    # **THE CEILING IS THE BAND'S IDLE WORKERS**, as it is on all three launch verbs: the sim carries no
-    # rules cap on party size, and `max_expedition_party_size` — which nothing here reads — echoed how
-    # far the retired estimate tables were sampled, never a limit anyone may send under.
-    var party_max := idle
-    _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-        func(n: int) -> void:
-            _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-            rerender()))
-    sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.COMPOSE_OF_IDLE_FORMAT % idle))
-    # **THE KIT ROW SITS BETWEEN THE STEPPER AND THE HINT**, the rule every other sheet and role card
-    # follows: a kit describes the crew, so its row goes with the crew.
-    #
-    # ⛔ **NO QUARRY IS PASSED, AND THAT IS THE POINT RATHER THAN AN OMISSION.** The hunt sheets grey a
-    # kit that cannot hurt the chosen animal and derive a per-quarry default from it; a scouting party
-    # does not know what it will meet, so no kit is ever withheld here — the choice is a bet on the
-    # terrain being walked into, not a solved answer. `KitRoster.kit_offer` withholds nothing on a job
-    # that is not `hunt`, so the empty quarry below is the whole of the mechanism.
-    var kits := _band_labor.kits()
-    var default_kit := _band_labor.default_kit_id(KitRoster.JOB_EXPEDITION)
-    # The pick is PER BAND (`_role_kit_key`): the parties zone cycles bands, and a per-job key alone
-    # would carry a choice made for one band's party onto every other band's sheet.
-    var kit_id := KitRoster.resolve_selection(kits, KitRoster.JOB_EXPEDITION, default_kit,
-        _composed_role_kit_id(band, KitRoster.JOB_EXPEDITION))
-    _mount_kit_row(sheet, kits, KitRoster.JOB_EXPEDITION, kit_id, default_kit, band,
-        func(picked: String) -> void:
-            _role_kit_ids[_role_kit_key(band, KitRoster.JOB_EXPEDITION)] = picked
-            rerender(),
-        {}, "", _send_expedition_count)
-    sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.SEND_EXPEDITION_HINT))
-    # **THE PACK AND WHAT IT IS FOR** (early diplomacy): an optional load for the first strangers the party
-    # meets, drawn off the band's stores by the SHIPMENT'S OWN picker, and the order that says what to do
-    # with it -- keep it (the default), give it, or offer it. Give and offer need something to hand over, so
-    # either one with an empty pack is refused here, with its reason, rather than by the server's.
-    sheet.add_child(_build_strangers_row())
-    var pack_rows := _mount_cargo_picker(sheet, band, HudDealingsVocab.SCOUT_PACK_SECTION)
-    var pack_lines := _trade_manifest_lines(pack_rows)
-    var strangers := _strangers_order
-    var workers := _send_expedition_count
-    if strangers != HudDealingsVocab.STRANGERS_KEEP and pack_lines.is_empty():
-        var why := HudWidgets.alloc_hint_label(HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK)
-        why.add_theme_color_override("font_color", HudStyle.WARN)
-        sheet.add_child(why)
-        sheet.add_child(_blocked_send_button(HudComposeVocab.SEND_EXPEDITION_BUTTON,
-            HudDealingsVocab.SCOUT_STRANGERS_NEEDS_PACK))
-        return sheet
-    sheet.add_child(_build_verb_send(HudComposeVocab.COMPOSE_MISSION_SCOUT,
-        HudComposeVocab.SEND_EXPEDITION_BUTTON, HudComposeVocab.SEND_EXPEDITION_HINT,
-        HudWidgets.SEND_EXPEDITION_CONFIRM_META,
-        func() -> void:
-            _targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_SCOUT,
-                func(target: Dictionary) -> String:
-                    var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY,
-                        ComposeState.VERB_NO_TARGET)
-                    close_verb_form()
-                    # `Main._kit_token` omits the kit tail when the pick equals the job default,
-                    # which is why the default travels beside it.
-                    _targeting.send_expedition_to(band, workers, tile, kit_id, default_kit,
-                        strangers, pack_lines)
-                    return TargetingController.PICK_COMMITTED)))
     return sheet
 
-## **THE SEND ARMS THE MAP PICK** (issue #529). A verb's sheet is filled in on the band's own drawer and
-## its target is the LAST step: the send button arms the pick with the sheet's values captured, the
-## sheet stays open, and the valid click commits. The button is a TOGGLE drawn `armed` while its pick is
-## up, so the sheet itself says the pick is waiting; pressing it again takes the pick down.
-##
-## **THE CAPTURE IS RE-TAKEN ON EVERY RENDER WHILE ARMED** — `arm` runs again, and the controller swaps
-## the pick's callables in place (`TargetingController.begin_verb_pick` on a pick
-## already armed for this verb) — so a stepper tick or a kit switch while the pick is up changes what
-## the click sends.
-func _build_verb_send(mission: String, face: String, tooltip: String, meta: String,
-        arm: Callable) -> Button:
-    var armed := _targeting.is_verb_pick_armed(mission)
-    if armed:
-        arm.call()
-    var confirm := Button.new()
-    confirm.text = face
-    confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    confirm.toggle_mode = true
-    confirm.button_pressed = armed
-    confirm.tooltip_text = tooltip
-    confirm.set_meta(meta, true)
-    HudStyle.apply_button(confirm, HudComposeVocab.VERB_SEND_ARMED_STYLE if armed
-        else HudComposeVocab.VERB_SEND_STYLE)
-    confirm.pressed.connect(func() -> void:
-        if _targeting.is_verb_pick_armed(mission):
-            _targeting.disarm_verb_picks()
-        else:
-            arm.call()
-        rerender())
-    return confirm
-
-## **The SPLIT form** (`docs/plan_band_fission.md` §Q6) — one stepper and one button.
-##
-## **THE PLAYER PICKS ONE NUMBER HERE, AND THE GEAR IS PICKED SOMEWHERE ELSE.** The share the worker
-## count implies still divides the people, the larder and the material by itself; those readouts ride
-## the tooltip on the `Workers` label (`_split_tooltip`) so the sheet stays two controls tall. What the
-## worker count no longer settles is the new band's OUTFIT: since the per-band loadout arc a split
-## opens an outfitting window on the splinter, standing at the proportional take it was just handed
-## and revisable until the turn advances (`.claude/rules/client/starting-loadout.md`). The tooltip's
-## last line says where the other question is answered.
-func _fill_split_compose_sheet(sheet: VBoxContainer, band: Dictionary) -> void:
-    var pool := _split_worker_pool(band)
-    _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, pool)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_split_workers, pool,
-        func(n: int) -> void:
-            _split_workers = clampi(n, HudConst.WORKER_STEP, pool)
-            rerender(),
-        HudComposeVocab.SPLIT_STEPPER_LABEL, HudComposeVocab.SPLIT_AT_MAX_REASON,
-        _split_tooltip(band, pool)))
-
-    # **THE FLOORS COME FROM THE SIM, THE SENTENCE IS THE CLIENT'S.** The sheet moves a stepper, so a
-    # published verdict would need one field per possible composition; what crosses the wire is the
-    # pair of thresholds (`SPLIT_MIN_WORKERS_KEY` / `SPLIT_PARENT_MIN_WORKERS_KEY`), never a copy of
-    # the rule. Both are checked and BOTH are reported — fixing one otherwise just reveals the other.
-    # The refusal rides the disabled button's tooltip: a footer line that came and went with the
-    # stepper would change the bottom-anchored sheet's height and jump it under the cursor.
-    var blocked := split_blocked_reason(band, _split_workers, pool)
-    var confirm := Button.new()
-    confirm.text = HudComposeVocab.SPLIT_BAND_BUTTON
-    confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    HudStyle.apply_button(confirm, "primary")
-    confirm.disabled = blocked != ""
-    confirm.tooltip_text = blocked if confirm.disabled else HudComposeVocab.SPLIT_BAND_HINT
-    if not confirm.disabled:
-        confirm.pressed.connect(func() -> void:
-            var workers := _split_workers
-            close_verb_form()
-            _on_split_band_pressed(band, workers))
-    sheet.add_child(confirm)
-
-## **THE SPLIT'S READOUTS, as the `Workers` label's tooltip** — plain text, one fact per line: the
+## **THE SPLIT'S READOUTS, as the `Hands` label's tooltip** — plain text, one fact per line: the
 ## share, the new band, the home band after, the family limit (+ its warning) where the people is
 ## under one, and the after-note. This is the client's OWN arithmetic: dividing whole people by a
 ## share the player chose genuinely needs rounding, unlike the brackets themselves, which arrive
@@ -6509,156 +3796,11 @@ func split_blocked_reason(band: Dictionary, workers: int, pool: int) -> String:
         lines.append(HudComposeVocab.SPLIT_BLOCKED_PARENT_TOO_SMALL % [remaining, min_parent])
     return HudComposeVocab.SPLIT_BLOCKED_SEPARATOR.join(lines)
 
-## Mount the kit row where a sheet wants it — a no-op when the roster offers this job no kit at all,
-## so a sheet rendered before the first snapshot (or against a world whose roster does not cover the
-## verb) is byte-identical to what it was before the picker existed.
-##
-## `quarry` / `prefix` are what a kit's greying is resolved against (`KitRoster.kit_offer`).
-## **`crew` IS THE PARTY STEPPER ABOVE IT**, handed on so the hint can state how far the band's gear
-## reaches into the party being composed. A caller with none keeps the pre-clause line.
-func _mount_kit_row(sheet: VBoxContainer, kits: Array, job: String, kit_id: String,
-        default_kit: String, band: Dictionary, on_pick: Callable, quarry: Dictionary = {},
-        prefix: String = "", crew: int = KitRoster.KIT_CREW_UNCOMPOSED) -> void:
-    var row := KitRoster.build_kit_row(kits, job, kit_id, default_kit, band, on_pick, quarry, prefix,
-        HudComposeVocab.COMPOSE_FIELD_KIT, false, crew)
-    if row != null:
-        sheet.add_child(row)
-
 ## BBCode's text alone — a tooltip renders tags literally.
 static func _plain_text(bbcode: String) -> String:
     var tags := RegEx.new()
     tags.compile(BBCODE_TAG_PATTERN)
     return tags.sub(bbcode, "", true)
-
-## **THE SHIPMENT FORM** (arc #527, issue #517, reworked to the approved prototype): `To` → PORTERS →
-## the PACK meter → CARGO, one row per good → Send, and its reasons while it is greyed.
-##
-## **IT SHARES NO FIELD WITH THE HUNT FORM, which is why it is a mission and not a mode of one.** No
-## quarry, no floor, no policy picker, no trip forecast: what a shipment needs to know is who it is
-## for, how many hands carry it and what goes in the packs. Every one of those is a control the hunt
-## grammar has nowhere to put, and every hunt control is a lever `send_trade_expedition` cannot carry.
-##
-## **THE TIE IS THE GATE, AND THE FORM TEACHES IT.** A destination is a band this one holds a live
-## connection with; a PARKED tie (strength 0 — "we know such a people exist and have no current
-## dealings") is listed DISABLED with that as its reason rather than hidden, because the thing the
-## player has to learn is that the tie is what gates trade, not that some bands are missing.
-##
-## **THE DESTINATION IS REMEMBERED, NEVER SEEN.** A connection can only ever grant `Discovered`
-## (`.claude/rules/core_sim/connections.md` → the keystone), so the position under the picker is
-## where they WERE and the walk quoted from it wears a `≈`. A remembered band behaves exactly like a
-## remembered herd, which the player has already been taught by every herd that moved.
-##
-## **THE MASS METER IS A COURTESY, NOT THE AUTHORITY.** `send_trade_expedition` refuses an over-cap
-## manifest and its refusal names both numbers; this meter exists so the player never meets it. Both
-## terms come off the wire (`carry_per_worker`,
-## `carry_fodder_weight`, and each material's catalogue `carry_weight`) — a lever typed
-## here would be one config edit from a meter that disagrees with the refusal it exists to prevent.
-##
-## **THE CARRY NUMBER ARRIVES RESOLVED, AND THAT IS WHY THIS SHEET MAY HOLD THE EXPRESSION AT ALL**
-## (issue #626). `carry_per_worker` is not a config lever: it is the sim's own answer
-## to *"what does one worker on this shipment carry"*, with whatever carry depends on already applied.
-## The only part of the rule this client owns is the multiplication by the party, so when a cart, a
-## wagon or a road grade enters the model the published number moves and nothing here is edited. The
-## two cargo weights beside it ARE verbatim levers, deliberately — what a unit of hay or hide costs in
-## pack space is a property of the goods, not of who is carrying them.
-func _fill_trade_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: int) -> void:
-    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
-    if _band_labor.known_bands(band_id).is_empty():
-        # Visible-and-disabled-with-its-reason: a shipment needs a band to go to, and a people that has
-        # met nobody else has nobody the pick could accept. The sentence says how a band becomes known,
-        # because that is the action the player has to take and no control on this sheet can take it.
-        sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.COMPOSE_DESTINATION_NO_TIES))
-        sheet.add_child(_blocked_trade_send(HudComposeVocab.COMPOSE_DESTINATION_NO_TIES))
-        return
-    # **THE DESTINATION IS PICKED ON THE MAP, AND IT IS WHAT THE SEND WAITS FOR.** While this sheet is
-    # open the map rings every band the PEOPLE knows (`TargetingController.set_preselect`) -- visible ones
-    # where they stand, remembered ones at the freshest sighting any of its bands holds -- and a click on
-    # one sets it here without committing or selecting. Re-resolved LIVE each render: a band the people
-    # no longer knows drops the destination.
-    _targeting.set_preselect(band, HudComposeVocab.COMPOSE_MISSION_TRADE,
-        func(target: Dictionary) -> void:
-            _set_trade_destination(int(target.get(TargetingController.PICK_DESTINATION_KEY,
-                HudConst.NO_BAND_ID))))
-    var known := _band_labor.people_last_known(_trade_destination)
-    if _trade_destination == band_id or known.is_empty():
-        _trade_destination = HudConst.NO_BAND_ID
-    sheet.add_child(_build_trade_destination_row(band, _trade_destination, known))
-    # **HOW IT IS SENT** (early diplomacy): a gift, an offer, or -- where the sim published a standing
-    # link between this band and the destination -- a proposed trade. The link is never derived here.
-    _settle_trade_mode(band)
-    sheet.add_child(_build_trade_mode_row(band))
-    # **THE PORTERS ARE THE CAP'S OTHER TERM**, so they are settled before the manifest is priced. The
-    # ceiling is the band's IDLE WORKERS and nothing else: the sim carries no rules cap on party size,
-    # and a shipment's own bound is the pack below rather than a head count.
-    var party_max: int = maxi(idle, HudConst.WORKER_STEP)
-    _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
-        func(n: int) -> void:
-            _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
-            rerender(),
-        HudComposeVocab.TRADE_PORTERS_LABEL, HudComposeVocab.TRADE_PORTERS_AT_MAX_REASON))
-    sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.TRADE_PORTERS_SUB_FORMAT % [
-        _send_expedition_count, idle, HudCraftingVocab.BATCH_AMOUNT_FORMAT
-            % float(band.get("carry_per_worker", 0.0))]))
-    var proposing := _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE
-    # **A SMALLER PARTY TRIMS THE LOAD, IT DOES NOT REFUSE IT.** Fewer porters can leave the pack
-    # over-full, so the manifest is fitted from the bottom up before it is priced -- inside the picker.
-    var rows := _mount_cargo_picker(sheet, band,
-        HudDealingsVocab.TRADE_YOU_GIVE_SECTION if proposing else HudComposeVocab.COMPOSE_CARGO_SECTION)
-    var mass := _trade_manifest_mass(band, rows)
-    var cap := _trade_carry_cap(band)
-    if proposing:
-        # The other side of the bargain: what we ask for. It is the other people's to hold, so it has
-        # no ceiling but the pack. A proposal may give nothing (a request), but must ask for something:
-        # goods for nothing are the Gift mode's.
-        sheet.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TRADE_YOU_ASK_SECTION))
-        _mount_leg_editor(sheet, _propose_ask, band, HudDealingsVocab.TRADE_ASK_EMPTY)
-    elif rows.is_empty():
-        sheet.add_child(_blocked_trade_send(HudComposeVocab.COMPOSE_CARGO_NO_STORES))
-        return
-    # **THE SEND SAYS EVERY REASON IT IS OFF, ON ITS HOVER AND UNDER IT.** One clause per failed
-    # condition; over-cap stays as a guard behind the fit above, which leaves it unreachable in play.
-    var reasons := PackedStringArray()
-    if _trade_destination == HudConst.NO_BAND_ID:
-        reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION if proposing \
-            else HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION)
-    if proposing and HudDealingsVocab.leg_is_empty(_propose_ask):
-        reasons.append(HudDealingsVocab.TRADE_PROPOSE_NEEDS_ASK)
-    if mass <= 0.0:
-        if not proposing:
-            reasons.append(HudComposeVocab.TRADE_SEND_NEEDS_CARGO)
-    elif cap > 0.0 and mass > cap:
-        reasons.append(HudComposeVocab.COMPOSE_CARGO_OVER_CAP_REASON)
-    # The button keeps its mode's own name while it is off, so the reason reads against the right verb.
-    var face := HudDealingsVocab.TRADE_PROPOSE_BUTTON if proposing \
-        else (HudDealingsVocab.TRADE_SEND_OFFER_BUTTON \
-            if _trade_mode == HudDealingsVocab.TRADE_MODE_OFFER \
-        else HudComposeVocab.SEND_TRADE_EXPEDITION_BUTTON)
-    if not reasons.is_empty():
-        var reason := HudComposeVocab.TRADE_SEND_REASON_SEPARATOR.join(reasons)
-        sheet.add_child(_blocked_send_button(face, reason))
-        var why := HudWidgets.alloc_hint_label(reason)
-        why.add_theme_color_override("font_color", HudStyle.WARN)
-        why.set_meta(TRADE_SEND_REASON_META, true)
-        sheet.add_child(why)
-    else:
-        var destination := _trade_destination
-        var workers := _send_expedition_count
-        var manifest := _trade_manifest_lines(rows)
-        var ask_rows := HudDealingsVocab.leg_rows(_propose_ask)
-        var confirm := Button.new()
-        confirm.text = face
-        confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        confirm.tooltip_text = HudDealingsVocab.TRADE_PROPOSE_HINT if proposing \
-            else HudComposeVocab.SEND_TRADE_EXPEDITION_HINT
-        confirm.set_meta(HudWidgets.SEND_TRADE_CONFIRM_META, true)
-        HudStyle.apply_button(confirm, HudComposeVocab.VERB_SEND_STYLE)
-        confirm.pressed.connect(func() -> void:
-            if proposing:
-                _commit_propose(band, destination, workers, manifest, ask_rows)
-            else:
-                _commit_trade(band, destination, workers, manifest))
-        sheet.add_child(confirm)
 
 # ---- EARLY DIPLOMACY (#233): the cargo picker, the choice rows, the leg editor, the answer sheet ----
 
@@ -6688,67 +3830,6 @@ func _mount_cargo_picker(sheet: VBoxContainer, band: Dictionary, section_label: 
     goods_box.add_child(cargo)
     return rows
 
-## A row of mutually exclusive choices -- the trade sheet's gift / offer / propose, the scout's keep / give
-## / offer. `options` is `[{id, text, tip, disabled, reason}]`; the chosen one wears the primary style, the
-## rest the ghost one, and a disabled one says why on its hover. Each button carries
-## `HudDealingsVocab.CHOICE_META` = its id.
-func _build_choice_row(options: Array, current: String, on_pick: Callable) -> HBoxContainer:
-    var row := HBoxContainer.new()
-    row.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    for option_variant in options:
-        var option: Dictionary = option_variant
-        var id := String(option["id"])
-        var button := Button.new()
-        button.text = String(option["text"])
-        button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        button.focus_mode = Control.FOCUS_NONE
-        button.toggle_mode = true
-        button.button_pressed = id == current
-        var blocked := String(option.get("reason", ""))
-        button.disabled = bool(option.get("disabled", false))
-        button.tooltip_text = blocked if button.disabled and blocked != "" else String(option.get("tip", ""))
-        button.set_meta(HudDealingsVocab.CHOICE_META, id)
-        HudStyle.apply_button(button, "primary" if id == current else "ghost")
-        HudWidgets.compact(button, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
-        button.pressed.connect(func() -> void: on_pick.call(id))
-        row.add_child(button)
-    return row
-
-## **GIFT / OFFER / PROPOSE**, the shipment's mode row, with the current mode's one-line meaning under it.
-## Propose is offered only where `treaties.standing_links` names this band and the picked destination:
-## greyed with its reason otherwise, and never computed from the road here.
-func _build_trade_mode_row(band: Dictionary) -> VBoxContainer:
-    var box := VBoxContainer.new()
-    box.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    box.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.TRADE_MODE_SECTION))
-    var linked := not _propose_link(band).is_empty()
-    var propose_reason := ""
-    var hostile_reason := HudWarnVocab.HOSTILE_REFUSAL if _band_labor.is_band_hostile(_trade_destination) else ""
-    if _trade_destination == HudConst.NO_BAND_ID:
-        propose_reason = HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION
-    elif hostile_reason != "":
-        propose_reason = hostile_reason
-    elif not linked:
-        propose_reason = HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK
-    box.add_child(_build_choice_row([
-        {"id": HudDealingsVocab.TRADE_MODE_GIFT, "text": HudDealingsVocab.TRADE_MODE_GIFT_LABEL,
-            "tip": HudDealingsVocab.TRADE_MODE_GIFT_HINT},
-        {"id": HudDealingsVocab.TRADE_MODE_OFFER, "text": HudDealingsVocab.TRADE_MODE_OFFER_LABEL,
-            "tip": HudDealingsVocab.TRADE_MODE_OFFER_HINT, "disabled": hostile_reason != "", "reason": hostile_reason},
-        {"id": HudDealingsVocab.TRADE_MODE_PROPOSE, "text": HudDealingsVocab.TRADE_MODE_PROPOSE_LABEL,
-            "tip": HudDealingsVocab.TRADE_MODE_PROPOSE_HINT, "disabled": propose_reason != "",
-            "reason": propose_reason},
-    ], _trade_mode, func(picked: String) -> void:
-        _trade_mode = picked
-        rerender()))
-    var hint := HudDealingsVocab.TRADE_MODE_GIFT_HINT
-    if _trade_mode == HudDealingsVocab.TRADE_MODE_OFFER:
-        hint = HudDealingsVocab.TRADE_MODE_OFFER_HINT
-    elif _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE:
-        hint = HudDealingsVocab.TRADE_MODE_PROPOSE_HINT
-    box.add_child(HudWidgets.alloc_hint_label(hint))
-    return box
-
 ## The published standing link between the sheet's band and its picked destination, or `{}`.
 func _propose_link(band: Dictionary) -> Dictionary:
     if _trade_destination == HudConst.NO_BAND_ID:
@@ -6766,31 +3847,6 @@ func _settle_trade_mode(band: Dictionary) -> void:
         _trade_mode = HudDealingsVocab.TRADE_MODE_GIFT
 
 ## The scout sheet's strangers order: keep the pack (the default), give it, or offer it.
-func _build_strangers_row() -> VBoxContainer:
-    var box := VBoxContainer.new()
-    box.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-    box.add_child(HudWidgets.alloc_section_label(HudDealingsVocab.SCOUT_STRANGERS_SECTION))
-    box.add_child(_build_choice_row([
-        {"id": HudDealingsVocab.STRANGERS_KEEP, "text": HudDealingsVocab.SCOUT_STRANGERS_KEEP_LABEL,
-            "tip": HudDealingsVocab.SCOUT_STRANGERS_KEEP_HINT},
-        {"id": HudDealingsVocab.STRANGERS_GIVE, "text": HudDealingsVocab.SCOUT_STRANGERS_GIVE_LABEL,
-            "tip": HudDealingsVocab.SCOUT_STRANGERS_GIVE_HINT},
-        {"id": HudDealingsVocab.STRANGERS_OFFER, "text": HudDealingsVocab.SCOUT_STRANGERS_OFFER_LABEL,
-            "tip": HudDealingsVocab.SCOUT_STRANGERS_OFFER_HINT},
-    ], _strangers_order, func(picked: String) -> void:
-        _strangers_order = picked
-        rerender()))
-    var hint := HudDealingsVocab.SCOUT_STRANGERS_KEEP_HINT
-    if _strangers_order == HudDealingsVocab.STRANGERS_GIVE:
-        hint = HudDealingsVocab.SCOUT_STRANGERS_GIVE_HINT
-    elif _strangers_order == HudDealingsVocab.STRANGERS_OFFER:
-        hint = HudDealingsVocab.SCOUT_STRANGERS_OFFER_HINT
-    box.add_child(HudWidgets.alloc_hint_label(hint))
-    return box
-
-## **THE PROPOSAL'S ORDER** -- `propose_trade` with both legs named. Nothing is drawn until the other
-## people accepts, so the sheet closes on the press: the dealing appears on the Dealings tab as an
-## outgoing row the moment the server confirms it.
 func _commit_propose(band: Dictionary, destination: int, workers: int, give_rows: Array,
         ask_rows: Array) -> void:
     var label := _band_labor.host_label_for_id(destination)
@@ -6819,11 +3875,12 @@ func _mount_leg_editor(sheet: VBoxContainer, leg: Dictionary, band: Dictionary, 
     if keys.is_empty():
         box.add_child(HudWidgets.alloc_hint_label(empty_hint))
     for key_variant in keys:
-        box.add_child(_build_leg_row(leg, String(key_variant)))
+        # Which editor of the sheet this is, so a held `+` stays with its own leg.
+        box.add_child(_build_leg_row(leg, String(key_variant), sheet.get_child_count()))
     box.add_child(_build_leg_add_menu(leg, band))
     sheet.add_child(box)
 
-func _build_leg_row(leg: Dictionary, key: String) -> HBoxContainer:
+func _build_leg_row(leg: Dictionary, key: String, editor: int) -> HBoxContainer:
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", HudComposeVocab.TRADE_CARGO_CONTROL_SEPARATION)
     row.set_meta(HudDealingsVocab.LEG_ROW_META, key)
@@ -6832,16 +3889,26 @@ func _build_leg_row(leg: Dictionary, key: String) -> HBoxContainer:
     name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     name_label.add_theme_color_override("font_color", HudStyle.INK)
     row.add_child(name_label)
-    row.add_child(_build_leg_step(leg, key, HudWorkVocab.STEPPER_MINUS_FACE,
-        -HudDealingsVocab.LEG_STEP, HudDealingsVocab.LEG_LESS_TOOLTIP))
+    var less := _build_leg_step(key, HudWorkVocab.STEPPER_MINUS_FACE, HudDealingsVocab.LEG_LESS_TOOLTIP)
+    row.add_child(less)
     var amount := Label.new()
     amount.text = HudDealingsVocab.LEG_AMOUNT_FORMAT % float(leg.get(key, 0.0))
     amount.custom_minimum_size = Vector2(HudComposeVocab.TRADE_CARGO_FIELD_WIDTH, 0.0)
     amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
     amount.add_theme_color_override("font_color", HudStyle.INK)
     row.add_child(amount)
-    row.add_child(_build_leg_step(leg, key, HudWorkVocab.STEPPER_PLUS_FACE,
-        HudDealingsVocab.LEG_STEP, HudDealingsVocab.LEG_MORE_TOOLTIP))
+    var more := _build_leg_step(key, HudWorkVocab.STEPPER_PLUS_FACE, HudDealingsVocab.LEG_MORE_TOOLTIP)
+    row.add_child(more)
+    StepControl.bind(less, more, {"key": "leg:%d:%s" % [editor, key],
+        "value": float(leg.get(key, 0.0)), "least": 0.0, "unit": HudDealingsVocab.LEG_STEP, "shows": amount,
+        "format": func(shown: float) -> String: return HudDealingsVocab.LEG_AMOUNT_FORMAT % shown,
+        "stepped": func(step: float) -> void:
+            var next := float(leg.get(key, 0.0)) + step
+            if next <= 0.0:
+                leg.erase(key)
+            else:
+                leg[key] = next
+            rerender()})
     var remove := Button.new()
     remove.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
     remove.focus_mode = Control.FOCUS_NONE
@@ -6853,7 +3920,7 @@ func _build_leg_row(leg: Dictionary, key: String) -> HBoxContainer:
     row.add_child(remove)
     return row
 
-func _build_leg_step(leg: Dictionary, key: String, face: String, step: float, tip: String) -> Button:
+func _build_leg_step(key: String, face: String, tip: String) -> Button:
     var button := Button.new()
     button.text = face
     button.custom_minimum_size = Vector2(HudWorkVocab.WORKER_STEPPER_BUTTON_WIDTH, 0)
@@ -6862,24 +3929,10 @@ func _build_leg_step(leg: Dictionary, key: String, face: String, step: float, ti
     button.set_meta(HudDealingsVocab.LEG_STEP_META, key)
     HudStyle.apply_button(button, "ghost")
     HudWidgets.compact(button, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
-    button.pressed.connect(func() -> void:
-        var next := float(leg.get(key, 0.0)) + step
-        if next <= 0.0:
-            leg.erase(key)
-        else:
-            leg[key] = next
-        rerender())
     return button
 
-## `Add a good` -- every account and material the leg does not name yet. Materials are the world's
-## catalogue plus whatever this band holds or the dealing already names.
-func _build_leg_add_menu(leg: Dictionary, band: Dictionary) -> MenuButton:
-    var menu := MenuButton.new()
-    menu.text = HudDealingsVocab.SHEET_ADD_GOOD
-    menu.tooltip_text = HudDealingsVocab.SHEET_ADD_GOOD_TOOLTIP
-    menu.focus_mode = Control.FOCUS_NONE
-    menu.set_meta(HudDealingsVocab.LEG_ADD_META, true)
-    HudStyle.apply_button(menu, "ghost")
+## Every good a leg may name: food, hay, and each material the world or the band knows.
+func _leg_keys(band: Dictionary) -> Array[String]:
     var keys: Array[String] = [HudDealingsVocab.LEG_KEY_FOOD, HudDealingsVocab.LEG_KEY_FODDER]
     var materials: Dictionary = {}
     for id in _band_labor.material_ids():
@@ -6892,6 +3945,18 @@ func _build_leg_add_menu(leg: Dictionary, band: Dictionary) -> MenuButton:
     for id in ids:
         if String(id) != "":
             keys.append(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + String(id))
+    return keys
+
+## `Add a good` -- every account and material the leg does not name yet. Materials are the world's
+## catalogue plus whatever this band holds or the dealing already names.
+func _build_leg_add_menu(leg: Dictionary, band: Dictionary) -> MenuButton:
+    var menu := MenuButton.new()
+    menu.text = HudDealingsVocab.SHEET_ADD_GOOD
+    menu.tooltip_text = HudDealingsVocab.SHEET_ADD_GOOD_TOOLTIP
+    menu.focus_mode = Control.FOCUS_NONE
+    menu.set_meta(HudDealingsVocab.LEG_ADD_META, true)
+    HudStyle.apply_button(menu, "ghost")
+    var keys := _leg_keys(band)
     var entries: Array = []
     for key in keys:
         if leg.has(key):
@@ -7755,11 +4820,12 @@ func _build_warn_panel_form(band: Dictionary, idle: int) -> Dictionary:
     var rows: Array = []
     var lines: Array = []
     if stays:
-        var turns := HudWidgets.build_party_stepper_row(_warn_turns, _warn_turns + HudWarnVocab.TURNS_STEP,
+        var turns := HudWidgets.build_party_stepper_row("warn_turns:%d" % band_id, _warn_turns,
+            HudWidgets.NO_MOST,
             func(n: int) -> void:
                 _warn_turns = maxi(HudWarnVocab.TURNS_MIN, n)
                 rerender(),
-            HudWarnVocab.TURNS_LABEL, "", HudWarnVocab.STAY_HINT)
+            HudWarnVocab.TURNS_MIN, HudWarnVocab.TURNS_LABEL, "", HudWarnVocab.STAY_HINT)
         turns.name = "WarnTurnsRow"
         head.add_child(turns)
         if they_pay:
@@ -7929,39 +4995,6 @@ func _set_trade_destination(destination: int) -> void:
     _trade_destination = destination
     rerender()
 
-## The `To` row's `✕`: back to no destination, where the send arms the pick.
-func _clear_trade_destination() -> void:
-    _trade_destination = HudConst.NO_BAND_ID
-    rerender()
-
-## **THE `To` ROW, ALWAYS DRAWN** — `To  Brackwater · 8 tiles NE` with a `✕` that clears it, or
-## `To  Pick a band on the map` in WARN ink while nothing is picked. The name is the Peoples tab's
-## (`ConnectionsRoster.subject_label`); the distance and bearing are to where the tie last
-## SAW them, and the remembered sighting and its walk ride the value's hover
-## (`_trade_destination_notes`). Only the picked row carries `READ_ONLY_FIELD_META`, so "is a
-## destination set" stays one meta lookup.
-func _build_trade_destination_row(band: Dictionary, destination: int, known: Dictionary) -> HBoxContainer:
-    if known.is_empty():
-        var unset := HBoxContainer.new()
-        unset.add_theme_constant_override("separation", HudWorkVocab.WORKER_STEPPER_SEPARATION)
-        unset.add_child(HudWidgets.build_field_key(HudComposeVocab.COMPOSE_FIELD_DESTINATION))
-        var hint := Label.new()
-        hint.text = HudComposeVocab.TRADE_DESTINATION_NONE
-        hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-        hint.add_theme_color_override("font_color", HudStyle.WARN)
-        unset.add_child(hint)
-        unset.set_meta(TRADE_DESTINATION_UNSET_META, true)
-        return unset
-    var label := _band_labor.host_label_for_id(destination)
-    var where := _trade_destination_where(band, known)
-    var row := HudWidgets.build_read_only_field(HudComposeVocab.COMPOSE_FIELD_DESTINATION,
-        label if where == "" else HudComposeVocab.TRADE_DESTINATION_FORMAT % [label, where])
-    var value := row.get_child(row.get_child_count() - 1) as Label
-    if value != null:
-        HudWidgets.set_label_tooltip(value, "\n".join(_trade_destination_notes(band, known)))
-    row.add_child(_build_field_clear_button(HudComposeVocab.COMPOSE_DESTINATION_CLEAR_TOOLTIP,
-        _clear_trade_destination))
-    return row
 
 ## `8 tiles NE` — the wrap-aware distance from this band to where the tie last saw the destination,
 ## and the compass bearing to it; `here` on the band's own tile; `""` where either tile is unknown.
@@ -7981,17 +5014,6 @@ func _trade_destination_where(band: Dictionary, known: Dictionary) -> String:
             else HudComposeVocab.TRADE_DESTINATION_TILE_MANY,
         SourceForecast.compass_bearing(home.x, home.y, x, y,
             _band_labor.grid_width(), _band_labor.wrap_horizontal())]
-
-## A read-only field row's `✕` (`HudWidgets.FIELD_CLEAR_META`) — the Prey row's and the `To` row's.
-func _build_field_clear_button(tooltip: String, on_clear: Callable) -> Button:
-    var clear := Button.new()
-    clear.text = HudWorkVocab.INSPECTOR_CLOSE_GLYPH
-    clear.focus_mode = Control.FOCUS_NONE
-    clear.tooltip_text = tooltip
-    clear.set_meta(HudWidgets.FIELD_CLEAR_META, true)
-    HudStyle.apply_button(clear, "ghost")
-    clear.pressed.connect(on_clear)
-    return clear
 
 ## **THE `Station people` PRESS** (issue #774) — the Peoples roster's link. Opens the station sheet on
 ## the band's own drawer through the verb machinery the shipment's sheet rides, but with its host
@@ -8067,11 +5089,11 @@ func _fill_station_compose_sheet(sheet: VBoxContainer, band: Dictionary, idle: i
     sheet.add_child(with_row)
     var party_max: int = maxi(idle, HudConst.WORKER_STEP)
     _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
-    sheet.add_child(HudWidgets.build_party_stepper_row(_send_expedition_count, party_max,
+    sheet.add_child(HudWidgets.build_party_stepper_row("station_people", _send_expedition_count, party_max,
         func(n: int) -> void:
             _send_expedition_count = clampi(n, HudConst.WORKER_STEP, party_max)
             rerender(),
-        HudComposeVocab.STATION_PEOPLE_LABEL, HudComposeVocab.STATION_PEOPLE_AT_MAX_REASON))
+        HudConst.WORKER_STEP, HudComposeVocab.STATION_PEOPLE_LABEL, HudComposeVocab.STATION_PEOPLE_AT_MAX_REASON))
     sheet.add_child(HudWidgets.alloc_hint_label(HudComposeVocab.STATION_PEOPLE_SUB_FORMAT % [
         _send_expedition_count, idle, HudFormat.band_name(band)]))
     var seen_x: int = (known["tile"] as Vector2i).x
@@ -8137,12 +5159,6 @@ func _commit_trade(band: Dictionary, destination: int, workers: int, cargo: Arra
     })
     close_verb_form()
     return TargetingController.PICK_COMMITTED
-
-## The Trade send when it cannot be pressed, showing its own reason — the "visible and disabled with
-## its reason" convention this zone uses everywhere, in one place because the shipment form reaches it
-## from three dead ends (no live tie, no stores, an unsendable manifest).
-func _blocked_trade_send(reason: String) -> Button:
-    return _blocked_send_button(HudComposeVocab.SEND_TRADE_EXPEDITION_BUTTON, reason)
 
 ## A send that cannot be pressed, showing its own reason.
 func _blocked_send_button(face: String, reason: String) -> Button:
@@ -8505,13 +5521,18 @@ func _build_cargo_grade_line(batch: Dictionary, band: Dictionary, rows: Array) -
 ## reason (`selection-card.md` → "A DISABLED CONTROL SAYS WHY").
 func _add_cargo_controls(line: HBoxContainer, key: String, amount: float, held: float,
         ceiling: float) -> void:
-    line.add_child(_build_cargo_step_button(key, HudWorkVocab.STEPPER_MINUS_FACE,
-        HudWidgets.CARGO_CONTROL_MINUS, -HudComposeVocab.COMPOSE_CARGO_STEP,
-        HudComposeVocab.COMPOSE_CARGO_NONE_PACKED_REASON if amount <= 0.0 else ""))
-    line.add_child(_build_cargo_field(key, amount, ceiling))
-    line.add_child(_build_cargo_step_button(key, HudWorkVocab.STEPPER_PLUS_FACE,
-        HudWidgets.CARGO_CONTROL_PLUS, HudComposeVocab.COMPOSE_CARGO_STEP,
-        _cargo_add_blocked_reason(amount, held, ceiling)))
+    var less := _build_cargo_step_button(HudWorkVocab.STEPPER_MINUS_FACE, HudWidgets.CARGO_CONTROL_MINUS,
+        HudComposeVocab.COMPOSE_CARGO_NONE_PACKED_REASON if amount <= 0.0 else "")
+    var field := _build_cargo_field(key, amount, ceiling)
+    var more := _build_cargo_step_button(HudWorkVocab.STEPPER_PLUS_FACE, HudWidgets.CARGO_CONTROL_PLUS,
+        _cargo_add_blocked_reason(amount, held, ceiling))
+    for control: Control in [less, field, more]:
+        line.add_child(control)
+    StepControl.bind(less, more, {"key": "cargo:%s" % key, "value": amount, "least": 0.0, "most": ceiling,
+        "unit": HudComposeVocab.COMPOSE_CARGO_STEP, "shows": field, "format": BandFormGoods.amount_text,
+        # A typed amount is taken as the press starts, so the step is on top of it.
+        "before": _flush_pending_cargo_field,
+        "stepped": func(step: float) -> void: _step_cargo_amount(key, step)})
 
 ## Why a `+` or `All` is greyed, `""` while it can add: the row already carries all the band holds,
 ## or the pack is full. Both greys are the CEILING's (`amount >= ceiling`), never the pile's alone —
@@ -8523,18 +5544,15 @@ func _cargo_add_blocked_reason(amount: float, held: float, ceiling: float) -> St
         return HudComposeVocab.TRADE_CARGO_ALL_LOADED_REASON
     return HudComposeVocab.TRADE_PACK_FULL_REASON
 
-## One of the step buttons. **It captures the KEY and nothing else** — the amount and the ceiling are
-## resolved at press time (`_step_cargo_amount`), because both move while the sheet stands.
+## One of the step buttons.
 ##
 ## ⛔ **`FOCUS_NONE`, and that is what makes the flush deterministic rather than a race.** A focusable
 ## button grabs the keyboard on MOUSE-DOWN, which fires the field's `focus_exited`, which commits,
-## which rebuilds the sheet — freeing this very button before the mouse-up that would have made it a
-## `pressed`. Taking no focus leaves the field holding the keyboard across the whole gesture, so the
-## press always arrives and the handler flushes the field itself.
+## which rebuilds the sheet — freeing this very button under the press. Taking no focus leaves the
+## field holding the keyboard across the whole gesture, and the press flushes the field itself.
 ##
 ## `blocked_reason` is the gate: `""` is a live step, anything else greys it and is its hover.
-func _build_cargo_step_button(key: String, face: String, control: String, step: float,
-        blocked_reason: String) -> Button:
+func _build_cargo_step_button(face: String, control: String, blocked_reason: String) -> Button:
     var button := Button.new()
     button.text = face
     button.custom_minimum_size = Vector2(HudWorkVocab.WORKER_STEPPER_BUTTON_WIDTH, 0)
@@ -8545,8 +5563,6 @@ func _build_cargo_step_button(key: String, face: String, control: String, step: 
     button.set_meta(HudWidgets.CARGO_CONTROL_META, control)
     HudStyle.apply_button(button, "ghost")
     HudWidgets.compact(button, HudWorkVocab.WORK_STEPPER_FONT_SIZE, HudWorkVocab.WORK_STEPPER_PADDING_V)
-    button.pressed.connect(func() -> void:
-        _step_cargo_amount(key, step))
     return button
 
 ## The good's `All` — a small link, not a button: load the most of it the pack holds, best grade
@@ -8565,7 +5581,6 @@ func _build_cargo_all_link(key: String, amount: float, held: float, ceiling: flo
 ## **STEP ONE CONTROL, FROM WHAT IS ON SCREEN RIGHT NOW** — flush whatever is half-typed first, then
 ## read the amount and the ceiling LIVE, since the flush may have moved either.
 func _step_cargo_amount(key: String, step: float) -> void:
-    _flush_pending_cargo_field()
     var band := _band_labor.panel_band()
     if band.is_empty():
         return
@@ -8635,7 +5650,7 @@ func _pending_cargo_field() -> LineEdit:
 ## half-typed number is not asking for that.
 func _build_cargo_field(key: String, amount: float, row_max: float) -> LineEdit:
     var field := LineEdit.new()
-    field.text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % amount
+    field.text = BandFormGoods.amount_text(amount)
     field.max_length = HudComposeVocab.COMPOSE_CARGO_FIELD_MAX_LENGTH
     field.custom_minimum_size = Vector2(HudComposeVocab.TRADE_CARGO_FIELD_WIDTH, 0)
     field.alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -8656,9 +5671,10 @@ func _build_cargo_field(key: String, amount: float, row_max: float) -> LineEdit:
         # forgetting the key takes the keyboard off a player who is still typing.
         if _trade_cargo_zones_rebuilding:
             return
-        _commit_cargo_field(field, key, row_max, amount)
+        # Forgotten FIRST: the commit redraws, and a remembered field would take the keyboard back.
         if _trade_cargo_focus_key == key:
-            _forget_cargo_field_focus())
+            _forget_cargo_field_focus()
+        _commit_cargo_field(field, key, row_max, amount))
     field.focus_entered.connect(func() -> void:
         _trade_cargo_focus_key = key
         _trade_cargo_focus_text = field.text
@@ -8682,7 +5698,7 @@ func _on_cargo_field_input(event: InputEvent, field: LineEdit, amount: float) ->
     # and `is_escape_key` is where that rule lives; `cargo xtask hotkey-guard` refuses a bare compare.
     if not KeyboardArbiter.is_escape_key(event):
         return
-    field.text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % amount
+    field.text = BandFormGoods.amount_text(amount)
     _forget_cargo_field_focus()
     field.release_focus()
     field.accept_event()
@@ -8741,7 +5757,7 @@ func _commit_cargo_field(field: LineEdit, key: String, row_max: float, committed
         var parsed := typed.to_float()
         if is_finite(parsed):
             settled = clampf(_cargo_floor(parsed), 0.0, _cargo_floor(row_max))
-    field.text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % settled
+    field.text = BandFormGoods.amount_text(settled)
     _apply_cargo(key, settled)
     _trade_cargo_committing = false
 
@@ -8833,7 +5849,7 @@ func _apply_cargo(key: String, amount: float) -> void:
         return
     # **THE MODEL MOVING SUPERSEDES WHAT WAS BEING TYPED** — the rebuilt field shows the new amount.
     if _trade_cargo_focus_key == key:
-        _trade_cargo_focus_text = HudCraftingVocab.BATCH_AMOUNT_FORMAT % loaded
+        _trade_cargo_focus_text = BandFormGoods.amount_text(loaded)
         _trade_cargo_focus_caret = _trade_cargo_focus_text.length()
     rerender()
 
@@ -9011,35 +6027,6 @@ func _clear_trade_manifest() -> void:
 
 # ---- the pending BAND VERB (issue #529) -------------------------------------
 
-## **REGISTER THE BAND VERBS ON THE PANEL'S ACTION BAR** — every entry of `HudComposeVocab.BAND_VERBS`,
-## in order, AHEAD of the panel's own `⚒` / `▲` (which the panel registers when it builds). Each one's
-## `enabled` is `verb_enabled` against the panel band, the same predicate the drawer's verb row asks, and
-## a press comes back on `action_invoked` into `dispatch_verb` — the drawer's row calls the same one.
-func _register_band_verbs() -> void:
-    if _panel == null:
-        return
-    for i in range(HudComposeVocab.BAND_VERBS.size()):
-        var verb: Dictionary = HudComposeVocab.BAND_VERBS[i]
-        var mission := String(verb[HudComposeVocab.VERB_KEY_MISSION])
-        _panel.register_action(StringName(verb[HudComposeVocab.VERB_KEY_ID]),
-            String(verb[HudComposeVocab.VERB_KEY_GLYPH]), String(verb[HudComposeVocab.VERB_KEY_TOOLTIP]),
-            func() -> bool: return not _is_aggregate_page() and verb_enabled(mission, _band_labor.panel_band()),
-            HudSprites.for_mark(String(verb[HudComposeVocab.VERB_KEY_MARK])), i,
-            # The face's hover follows the same gate: the band's reasons LEAD it while it is greyed,
-            # and the faction subject — the predicate's other conjunct — says so in its own words.
-            func() -> String: return HudWidgets.disabled_tooltip(
-                    PackedStringArray([HudComposeVocab.VERB_BLOCKED_FACTION_VIEW]),
-                    String(verb[HudComposeVocab.VERB_KEY_TOOLTIP])) \
-                if _is_aggregate_page() else verb_tooltip(mission, _band_labor.panel_band()))
-
-## A press on the panel's action bar. Only the verbs are answered here — the `⚒` / `▲` have their own
-## named relays (`production_requested` / `knowledge_requested`).
-func _on_panel_action_invoked(id: StringName) -> void:
-    var verb := HudComposeVocab.verb_for_id(id)
-    if verb.is_empty() or _is_aggregate_page():
-        return
-    dispatch_verb(String(verb[HudComposeVocab.VERB_KEY_MISSION]), _band_labor.panel_band())
-
 ## **CAN `band` DO THIS VERB RIGHT NOW?** The one predicate both surfaces ask, carried over from the
 ## parties footer it replaced: the three expeditions want IDLE workers (a party is staffed out of the
 ## unassigned), a split wants WORKERS (it divides the band, and an assignment lapses with the person who
@@ -9076,14 +6063,13 @@ func verb_block_reasons(mission: String, band: Dictionary) -> PackedStringArray:
     return reasons
 
 ## The verb face's hover for `band`: its name alone when it can act, else its reasons first
-## (`HudWidgets.disabled_tooltip`). Both surfaces' faces read it — the drawer's verb row when it builds,
-## the panel's action bar through `register_action`'s live tooltip.
+## (`HudWidgets.disabled_tooltip`).
 func verb_tooltip(mission: String, band: Dictionary) -> String:
     var verb := HudComposeVocab.verb_for_mission(mission)
     return HudWidgets.disabled_tooltip(verb_block_reasons(mission, band),
         String(verb.get(HudComposeVocab.VERB_KEY_TOOLTIP, "")))
 
-## **THE ONE DISPATCH** — the panel's action bar and the drawer's verb row both call it, with the band
+## **THE ONE DISPATCH** — the panel's action bar and the bottom panel both call it, with the band
 ## each surface is about. A verb pressed over a pending one replaces it.
 ##
 ## - **Move** arms the destination pick; the click is the order (`TargetingController.begin_move_band`).
@@ -9183,20 +6169,14 @@ func build_verb_form() -> Control:
     if band.is_empty():
         return null
     var mission := _compose.verb_mission()
-    var verb := HudComposeVocab.verb_for_mission(mission)
+    # Scout, Trade and Split are the big view's (`BandFormController`); the card draws no sheet for them.
+    if HudFormVocab.MISSIONS.has(mission):
+        _announce_form()
+        return null
     var form := VBoxContainer.new()
     form.name = HudWidgets.VERB_FORM_NAME
     form.set_meta(HudWidgets.VERB_FORM_META, mission)
     form.add_theme_constant_override("separation", HudWorkVocab.ZONE_BLOCK_SEPARATION)
-    var verb_name := mission
-    if mission == HudComposeVocab.COMPOSE_MISSION_STATION:
-        verb_name = HudComposeVocab.STATION_SHEET_NAME
-    elif mission == HudDealingsVocab.COMPOSE_MISSION_DEALING:
-        verb_name = HudDealingsVocab.SHEET_NAME
-    # The treaty and peace sheets are the whole people's, so they name no band here; their title says what and to whom.
-    if not [HudDealingsVocab.COMPOSE_MISSION_TREATY, HudWarnVocab.COMPOSE_MISSION_WARN].has(mission):
-        form.add_child(HudWidgets.alloc_section_label(HudComposeVocab.VERB_FORM_HEADER_FORMAT % [
-            String(verb.get(HudComposeVocab.VERB_KEY_TOOLTIP, verb_name)), HudFormat.band_name(band)]))
     form.add_child(_build_compose_sheet(band, _band_labor.orderable_hands(band)))
     _verb_form_node = form
     # **THE SHEET SCROLLS INSIDE THE DRAWER, so it keeps a gutter the scrollbar's width on its right**,
@@ -9242,7 +6222,7 @@ func close_verb_form() -> void:
 ## (`render_band`, `render_faction`) use it directly.
 func _reset_verb_state() -> void:
     _compose.clear_verb()
-    _split_workers = 1
+    _split_workers = SPLIT_UNSET
     _send_expedition_count = HudConst.WORKER_STEP
     # The Trade sheet's destination and its map highlight go with the verb.
     _trade_destination = HudConst.NO_BAND_ID
@@ -9266,6 +6246,7 @@ func _reset_verb_state() -> void:
     _warn_dealing_id = 0
     _warn_their_leg = {}
     _targeting.clear_preselect()
+    _announce_form()
     # …and the manifest with it: goods loaded for a shipment the player cancelled are not goods they
     # asked to send. `_clear_trade_manifest` carries the pairing rule.
     _clear_trade_manifest()
@@ -9276,18 +6257,38 @@ func set_drawer_rerender(fn: Callable) -> void:
 
 # ---- badges -----------------------------------------------------------------
 
+## `forms` is `[one, many]`; none says nothing.
+static func _counted(forms: Array, count: int) -> String:
+    if count <= 0:
+        return ""
+    return String(forms[0]) if count == 1 else String(forms[1]) % count
+
+
+## The free hands of everyone a page is about, out of all their working hands.
+func _push_hands(bands: Array) -> void:
+    var total := 0
+    var free := 0
+    for band_variant in bands:
+        var band: Dictionary = band_variant
+        total += int(band.get("working_age", 0))
+        free += _band_labor.people_idle(band)
+    _panel.set_hands(total, free)
+
+## The non-empty parts.
+static func _said(parts: PackedStringArray) -> PackedStringArray:
+    var said := PackedStringArray()
+    for part in parts:
+        if part != "":
+            said.append(part)
+    return said
+
 ## Push the narrow shell's tab badges: Work carries its attention count (hot) or its source count,
 ## Parties its size (hot while any party is awaiting orders). Band carries none — it is always there.
 func _push_zone_badges(band: Dictionary) -> void:
     if _panel == null:
         return
-    var models := _work_source_models(band)
-    var attention: Array = models.filter(func(m): return bool(m["attention"]))
-    _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "", false)
-    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, "", false)
-    _panel.set_tab_badge(BandCityPanel.ZONE_WORK,
-        str(attention.size()) if not attention.is_empty() else str(models.size()),
-        not attention.is_empty())
+    _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "")
+    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, "")
     # A shipment is the Trade tab's end to end: the Parties zone lists, counts and badges everything out
     # but its trade parties (`HudBandLaborState.band_zone_parties`).
     var parties := _band_labor.band_zone_parties(band)
@@ -9296,7 +6297,7 @@ func _push_zone_badges(band: Dictionary) -> void:
         if HudFormat.awaits_orders(exp):
             awaiting = true
     _panel.set_tab_badge(BandCityPanel.ZONE_PARTIES,
-        str(parties.size()) if not parties.is_empty() else "", awaiting)
+        _counted(HOVER_PARTIES_AWAITING if awaiting else HOVER_PARTIES, parties.size()))
     # Trade carries what waits on THIS band's answer (hot: the window is one turn), else how many trade
     # items it waits on, and nothing at none.
     _push_trade_badge(int(band.get("band_id", HudConst.NO_BAND_ID)))
@@ -9306,8 +6307,7 @@ func _push_zone_badges(band: Dictionary) -> void:
     # Stores carries how many goods are short (hot when any is hungry).
     var short_rows := HudStoresVocab.short_rows(band)
     var any_hungry := not short_rows.is_empty() and HudStoresVocab.is_hungry(short_rows[0])
-    _panel.set_tab_badge(BandCityPanel.ZONE_STORES,
-        str(short_rows.size()) if not short_rows.is_empty() else "", any_hungry)
+    _panel.set_tab_badge(BandCityPanel.ZONE_STORES, _counted(HOVER_SHORT_GOODS, short_rows.size()), any_hungry)
 
 ## **THE STORES ZONE** (#1075): `BandStoresView`'s blocks for this band. `names` is the roster's item names.
 func build_stores_zone(band: Dictionary) -> Control:
@@ -9364,7 +6364,7 @@ func _store_kind_at(x: int, y: int) -> String:
                 return kind
     return ""
 
-## A Stores row's order outcome: the same sheet the Work tab's order opens.
+## A Stores row's order outcome: the same job the Work tab's order opens.
 func _open_order_sheet(band: Dictionary, kind: String) -> void:
     if _orders != null:
         _orders.open_sheet(band, kind)
@@ -9408,6 +6408,7 @@ func _on_split_band_pressed(band: Dictionary, workers: int) -> void:
 ## selection (`_render_occupant_drawer`) and the per-snapshot refresh (`refresh_snapshot`), so
 ## the panel is a persistent command center that survives selection changes.
 func render_band(unit: Dictionary) -> void:
+    form_verb()
     if _panel == null or unit.is_empty():
         return
     # Leaving the faction page is a subject change like any other, so the composing act it interrupted
@@ -9443,44 +6444,29 @@ func render_band(unit: Dictionary) -> void:
     # `_trade_cargo_zones_rebuilding`. Set around exactly this call because this is where the old
     # zones are detached, and cleared immediately after, so no early return can strand it.
     _trade_cargo_zones_rebuilding = true
-    # **WHICH SHELL THE TRADE CONTENT IS AUTHORED FOR** is read once, here, before either builder that
-    # places it runs — `build_parties_zone` appends it on a wide shell, and only a narrow one is handed
-    # a Trade zone of its own.
-    _trade_wide = _panel.is_wide_shell()
     var zones := {
         BandCityPanel.ZONE_BAND: build_band_zone(_band_labor.panel_band()),
-        BandCityPanel.ZONE_WORK: build_work_zone(_band_labor.panel_band()),
-        BandCityPanel.ZONE_PARTIES: build_parties_zone(_band_labor.panel_band(), _trade_wide, _trade_wide),
+        BandCityPanel.ZONE_WORK: _work_stub(),
+        BandCityPanel.ZONE_PARTIES: build_parties_zone(_band_labor.panel_band()),
         BandCityPanel.ZONE_STORES: build_stores_zone(_band_labor.panel_band()),
+        BandCityPanel.ZONE_TRADE: build_trade_zone(_band_labor.panel_band()),
+        BandCityPanel.ZONE_PEOPLES: build_peoples_zone(_band_labor.panel_band()),
     }
-    # The Peoples roster moves on the same flip and reads the same record: a tab of its own in the
-    # narrow shell, a section after Trade's under Parties in the wide one.
-    if not _trade_wide:
-        zones[BandCityPanel.ZONE_TRADE] = build_trade_zone(_band_labor.panel_band())
-        zones[BandCityPanel.ZONE_PEOPLES] = build_peoples_zone(_band_labor.panel_band())
     _panel.set_zones(zones)
     _trade_cargo_zones_rebuilding = false
     _push_zone_badges(_band_labor.panel_band())
-    # Header: settlement stage + name + stage label. The stage `id` is the panel's sprite key
-    # (bundled art), the `icon` its emoji fallback for a stage with no art; both already flow
-    # onto the marker/cohort dict. A missing stage falls back to a neutral glyph.
-    var stage_view := HudFormat.settlement_stage_view(_band_labor.panel_band())
-    var stage_id := String(stage_view["id"])
-    var glyph := String(stage_view["icon"])
-    var stage_label := String(stage_view["label"])
+    # The header names the band; its stage and where it stands are on the name's hover.
+    var detail := PackedStringArray([String(HudFormat.settlement_stage_view(_band_labor.panel_band())["label"]),
+        _panel_position_label(_band_labor.panel_band())])
     var index := _index_of_player_band(int(_band_labor.panel_band().get("entity", -1)))
-    _panel.set_header(stage_id, glyph, TribeRoster.qualified_band_name(_band_labor.panel_band()), stage_label,
-        _panel_position_label(_band_labor.panel_band()),
-        HudStyle.LEVEL_WARD if TribeRoster.is_ward(_band_labor.panel_band()) else HudStyle.LEVEL_BAND)
+    _panel.set_header(TribeRoster.qualified_band_name(_band_labor.panel_band()), "\n".join(_said(detail)))
+    _push_hands([_band_labor.panel_band()])
     _push_band_cycler(_band_labor.panel_band(), index)
     _push_breadcrumb(_band_labor.panel_band())
-    # A band HAS a tile, and its `band` zone is a band's, so both header affordances come back on. Both
-    # setters early-out on an unchanged value, so a band-to-band cycle costs nothing.
-    _panel.set_subject_jumpable(true)
+    # A band has a place on the map, so its name and hands lead there.
+    _panel.set_listing_of_wards(TribeRoster.is_ward(_band_labor.panel_band()))
     # `set_zones` above already flipped the panel to band-present; just make sure it is shown.
     _panel.set_shown(true)
-    # The verbs' `enabled` predicates read the band this render just installed.
-    _panel.refresh_actions()
 
 ## Render the FACTION PAGE — the all-band rollup pinned as the cycler's first entry (issue #450).
 ##
@@ -9504,17 +6490,12 @@ func render_faction() -> void:
     if _compose.has_verb():
         _reset_verb_state()
         _targeting.disarm_verb_picks()
-    # The page has no band to act, so every verb on the bar greys (`_register_band_verbs`).
-    _panel.refresh_actions()
     # …and the Trade tab's list popover, which belongs to the band being left.
     _trade.dismiss()
     # This page builds no work BOARD, so the re-page path must have nothing to re-page: `_on_zones_resized`
     # would otherwise rebuild the previous band's board into a host `set_zones` is about to free.
     # **AND THE INSPECTOR'S CARD COMES DOWN WITH IT** — it lives outside the panel,
     # it is pinned to a row of the band being left, and no zone rebuild on this page would reach it.
-    close_work_inspector()
-    _work_zone_host = null
-    _work_zone_band = {}
     # The faction's alerts, read from the ONE model the turn orb reads — so the orb, the map and this
     # page can never disagree about which band needs the player.
     var attention := _attention.build_band_attention(
@@ -9524,9 +6505,9 @@ func render_faction() -> void:
     _panel.set_zone_layout(FACTION_ZONE_LAYOUT)
     _panel.set_page_key(FACTION_PAGE_KEY)
     _panel.set_zones({
-        # Every zone of this page is a column of BLOCKS the panel flows (bottom dock) or stacks (side dock).
+        # Every zone of this page is a column of blocks.
         BandCityPanel.ZONE_BAND: _faction_band_zone_column(),
-        BandCityPanel.ZONE_WORK: _faction_work_zone_column(attention),
+        BandCityPanel.ZONE_WORK: _work_stub(),
         # **THE PARTIES ROW'S JUMP GOES TO THE HOME BAND, which is what the row is NAMED for.** A
         # party's own tile means nothing without the map and there is nothing to DO to a party from
         # here — acting on it means cycling to the band it left, so that is where its link lands. The
@@ -9539,68 +6520,15 @@ func render_faction() -> void:
     })
     _push_faction_zone_badges()
     _reveal_faction_target()
-    # No stage id ⇒ no bundled art resolves and the emoji stands; the band count takes the stage word's
-    # slot, and the empty position label hides the coordinate slot outright.
-    _panel.set_header("", HudFormat.FACTION_PAGE_GLYPH, HudFormat.faction_page_title(),
-        _faction_subtitle(), "", HudStyle.LEVEL_PEOPLE)
-    _panel.set_cycler(FACTION_CYCLER_INDEX, _cycler_count())
-    _push_breadcrumb({})
-    # A faction has no tile to jump to. (The narrow shell's first tab reads `Faction` rather than
-    # `Band` because `FACTION_ZONE_LAYOUT` says so — a subject names its own zone labels.)
-    _panel.set_subject_jumpable(false)
+    _panel.set_header(HudFormat.faction_page_title(), _faction_subtitle())
+    _push_hands(_band_labor.player_bands())
+    # The walk's steps are pages of different kinds, so it is not numbered.
+    _panel.set_cycler(FACTION_CYCLER_INDEX, 0)
+    _push_page_kind(HudTribeVocab.PAGE_YOURS, _band_labor.player_bands())
+    # A faction has no place on the map.
+    _panel.set_listing_of_wards(false)
     _panel.set_shown(true)
 
-## **THE FACTION PAGE'S WORK ZONE** (`.claude/rules/client/band-city-panel.md`): the HANDS block, NEEDS YOU and BUILDING NOW (all
-## read off models the band surfaces and the turn orb already answer), then the WORK list - by band (`TribePage` in faction mode, a
-## folding box per band whose opened rows are `_build_tribe_band_rows`) or by work (`_faction_by_work_blocks`). `attention` is the
-## array the turn orb reads.
-func _faction_work_zone_column(attention: Array) -> VBoxContainer:
-    var by_owner := FactionRollup.group_attention(attention)
-    var bands := _band_labor.player_bands()
-    var page := TribePage.new()
-    page.faction_mode = true
-    page.labor = _band_labor
-    page.members = bands
-    page.name_of = func(band: Dictionary) -> String: return HudFormat.band_name(band)
-    page.open_folds = _tribe_open_folds
-    page.on_changed = _on_faction_fold_changed
-    page.on_open_band = func(band: Dictionary) -> void: _select_band_on_map(band)
-    page.build_rows = _build_tribe_band_rows
-    page.works_of = func(band: Dictionary) -> Array:
-        return TribeRoster.works(TribeRoster.members(bands, TribeRoster.tribe_id_of(band))) \
-            if TribeRoster.is_member(band) else []
-    var severity_of := func(band: Dictionary) -> String:
-        return FactionRollup.worst_severity(by_owner.get(int(band.get("entity", -1)), []))
-    page.severity_of = severity_of
-    page.split_blocks = _panel.is_wide_shell()
-    page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
-    page.work_mode = _faction_work_mode
-    page.on_mode = func(mode: StringName) -> void:
-        _faction_work_mode = mode
-        rerender()
-    page.build_by_work = _faction_by_work_blocks
-    page.lead_blocks = _faction_lead_blocks(attention, bands)
-    # Captures the local, never `page`: a lambda stored on the page that holds the page is never freed.
-    page.build_group = func(unit: Dictionary, zone_width: float) -> Control:
-        return _faction_group_column(unit, zone_width, severity_of)
-    page.on_open_group = func(unit: Dictionary) -> void:
-        if String(unit[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY:
-            render_city(int(unit[TribeRoster.UNIT_ID]))
-        else:
-            render_tribe(int(unit[TribeRoster.UNIT_ID]))
-    return page.build_work_zone()
-
-## **AN OPENED CITY OR TRIBE ON THE FACTION PAGE**: the city page's / tribe page's own Work content (`_group_work_page`), as a
-## column of blocks - a city's wards with their Focus pickers and `for the city`, then its shared works; a tribe's bands with
-## `for the tribe`, then its works - flagged like the top level and folding on keys of their own level.
-func _faction_group_column(unit: Dictionary, zone_width: float, severity_of: Callable) -> Control:
-    var is_city := String(unit[TribeRoster.SUBJECT_KIND]) == TribeRoster.SUBJECT_CITY
-    var page := _group_work_page(unit[TribeRoster.SUBJECT_MEMBERS], int(unit[TribeRoster.UNIT_ID]), is_city)
-    page.nested_kind = String(unit[TribeRoster.SUBJECT_KIND])
-    page.on_changed = _on_faction_fold_changed
-    page.severity_of = severity_of
-    page.work_zone_width = zone_width
-    return page.build_work_zone()
 
 ## The header's second line: the top-level units by kind (`1 city · 2 tribes · 1 band`).
 func _faction_subtitle() -> String:
@@ -9614,220 +6542,6 @@ func _on_faction_fold_changed() -> void:
     _faction_highlight_key = ""
     rerender()
 
-## The fold key `TribePage._fold_key` gives a band box on the faction page (no tribe id, the faction prefix).
-func _faction_fold_key(band: Dictionary) -> String:
-    return "%s%d:%d" % [HudTribeVocab.FACTION_FOLD_KEY_PREFIX, HudTribeVocab.NO_TRIBE, int(band.get("band_id", -1))]
-
-## HANDS, NEEDS YOU and BUILDING NOW, in page order.
-func _faction_lead_blocks(attention: Array, bands: Array) -> Array[Control]:
-    var out: Array[Control] = []
-    var hands := {"rows": 0, "building": 0, "idle": 0}
-    var food_net := 0.0
-    var sources := 0
-    for band_variant in bands:
-        var band: Dictionary = band_variant
-        var split := _band_labor.people_split(band)
-        var working := int(split["working"])
-        var building := mini(_band_labor.builders_of(band), working)
-        hands["rows"] = int(hands["rows"]) + working - building
-        hands["building"] = int(hands["building"]) + building
-        hands["idle"] = int(hands["idle"]) + int(split["idle"])
-        food_net += DetailFormat.band_net_food(band)
-        for assignment_variant in HudBandLaborState.labor_assignments_of(band):
-            if String((assignment_variant as Dictionary).get("kind", "")) in [SourceForecast.LABOR_KIND_FORAGE,
-                    SourceForecast.LABOR_KIND_HUNT, HudConst.LABOR_KIND_EXTRACT, HudConst.LABOR_KIND_TILE]:
-                sources += 1
-    out.append_array(FactionWorkView.build_hands_blocks(hands, food_net, sources))
-    out.append_array(FactionWorkView.build_needs_blocks(_faction_needs_rows(attention),
-        _faction_needs_collapsed, func() -> void:
-            _faction_needs_collapsed = not _faction_needs_collapsed
-            _on_faction_fold_changed(), _faction_pick))
-    out.append_array(FactionWorkView.build_building_blocks(_faction_builds(bands),
-        _faction_building_collapsed, func() -> void:
-            _faction_building_collapsed = not _faction_building_collapsed
-            _on_faction_fold_changed(), _faction_pick))
-    return out
-
-## One NEEDS YOU row per attention entry - the orb's own array, read and not re-derived. The source tail is the entry's herd or
-## patch where it names one (`""` otherwise), so a jump can light the row it is about.
-func _faction_needs_rows(attention: Array) -> Array:
-    var rows: Array = []
-    for entry_variant in attention:
-        if not (entry_variant is Dictionary):
-            continue
-        var entry: Dictionary = entry_variant
-        var entity := int(entry.get("owner", AttentionController.OWNER_NONE))
-        var band := _band_labor.player_band_by_entity(entity)
-        var tail := ""
-        if String(entry.get("herd_id", "")) != "":
-            tail = "%s:%s" % [SourceForecast.LABOR_KIND_HUNT, String(entry["herd_id"])]
-        elif String(entry.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG:
-            tail = "%s:%d,%d" % [SourceForecast.LABOR_KIND_FORAGE, int(entry.get("x", -1)), int(entry.get("y", -1))]
-            # A patch belongs to the faction, so its entry carries no owner: the band that works it stands in for the jump.
-            if band.is_empty():
-                band = _band_working_patch(int(entry.get("x", -1)), int(entry.get("y", -1)))
-                entity = int(band.get("entity", entity))
-        rows.append({"severity": String(entry.get("severity", "")), "label": String(entry.get("label", "")),
-            "band_name": TribeRoster.band_label(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
-            "plain_name": HudFormat.band_name(band) if not band.is_empty() else HudFactionWorkVocab.LAND_BAND_LABEL,
-            "entity": entity, "tail": tail, "jumpable": not band.is_empty()})
-    return rows
-
-## The first player band, in roster order, with a forage assignment on the patch at (x, y); `{}` when nobody works it.
-func _band_working_patch(x: int, y: int) -> Dictionary:
-    for band_variant in _band_labor.player_bands():
-        for assignment_variant in HudBandLaborState.labor_assignments_of(band_variant):
-            var assignment: Dictionary = assignment_variant
-            if String(assignment.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE \
-                    and int(assignment.get("target_x", -1)) == x and int(assignment.get("target_y", -1)) == y:
-                return band_variant
-    return {}
-
-## **EVERY BUILD IN FLIGHT, AS THE WORK BOARDS ALREADY DRAW IT**: each band's rows are built by the band tab's own producers and the
-## build chips (the strips' `WORK_STRIP_META`, kind building / stalled) are read off them, so the verb, the progress and the crew
-## are the chip's and cannot differ. The scratch rows are freed. Stalled first, then furthest along.
-func _faction_builds(bands: Array) -> Array:
-    var out: Array = []
-    for band_variant in bands:
-        var band: Dictionary = band_variant
-        var scratch := _build_tribe_band_rows(band)
-        _collect_builds(scratch, band, out)
-        scratch.free()
-    out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-        var a_stalled := int(a["builders"]) <= 0
-        if a_stalled != (int(b["builders"]) <= 0):
-            return a_stalled
-        if not is_equal_approx(float(a["progress"]), float(b["progress"])):
-            return float(a["progress"]) > float(b["progress"])
-        return String(a["band_name"]) < String(b["band_name"]))
-    return out
-
-func _collect_builds(node: Node, band: Dictionary, out: Array) -> void:
-    if node.has_meta(HudWorkVocab.WORK_STRIP_META):
-        var strip: Dictionary = node.get_meta(HudWorkVocab.WORK_STRIP_META)
-        if String(strip.get(WorkStrip.M_LADDER_KIND, "")) in [WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
-            var row_node: Node = node
-            while row_node != null and not row_node.has_meta(HudFactionWorkVocab.ROW_KEY_META):
-                row_node = row_node.get_parent()
-            var row: Dictionary = strip.get(WorkStrip.M_ROW, {})
-            var verb := HudComposeVocab.improvement_running_label(String(row.get("building_policy", "")))
-            if verb == "":
-                verb = String(row.get("building_name", HudFactionWorkVocab.BUILD_VERB_FALLBACK))
-            out.append({
-                "band_name": TribeRoster.band_label(band), "entity": int(band.get("entity", -1)),
-                "tail": String(row_node.get_meta(HudFactionWorkVocab.ROW_KEY_META)).split("|", true, 1)[1] \
-                    if row_node != null else "",
-                "verb": verb, "subject": String(row.get("label", row.get("name", ""))),
-                "progress": float(strip.get(WorkStrip.M_LADDER_PROGRESS, 0.0)),
-                "builders": int(strip.get(WorkStrip.M_BUILDERS, 0)),
-                "turns": maxi(int(row.get("build_turns", 0)), 0),
-                "texture": HudSprites.for_mark(String(strip.get(WorkStrip.M_LADDER_MARK, ""))),
-                "glyph": String(strip.get(WorkStrip.M_LADDER_GLYPH, "")),
-            })
-    for child in node.get_children():
-        _collect_builds(child, band, out)
-
-## A NEEDS YOU or BUILDING NOW row was pressed: open that band's fold in the By band list, light the source's row (when the
-## entry names one that is on the board) and ask the page to bring it into view.
-func _faction_pick(data: Dictionary) -> void:
-    var band := _band_labor.player_band_by_entity(int(data.get("entity", -1)))
-    _faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-    if not band.is_empty():
-        for key in TribePage.fold_chain(band):
-            _tribe_open_folds[key] = true
-    var tail := String(data.get("tail", ""))
-    _faction_highlight_key = "%d|%s" % [int(band.get("band_id", HudFactionWorkVocab.ROW_KEY_ANY_BAND)), tail] \
-        if tail != "" else ""
-    _faction_reveal_pending = true
-    rerender()
-
-## **THE BY WORK LIST**: the band tab's sections in its order, each holding EVERY band's rows of that web - built by the SAME row
-## builders, each row leading its second line with its band (`_site_row_band_tag`) - sorted by name, the head saying
-## `N sources · N working`.
-func _faction_by_work_blocks() -> Array:
-    var sections: Array = [
-        {"title": HudWorkVocab.WORK_SECTION_AGRICULTURE, "rows": []},
-        {"title": HudWorkVocab.WORK_SECTION_HUSBANDRY, "rows": []},
-        {"title": HudWorkVocab.WORK_SECTION_ROADWORK, "rows": []},
-        {"title": HudWorkVocab.WORK_SECTION_GROUNDWORK, "rows": []},
-    ]
-    for band_variant in _band_labor.player_bands():
-        var band: Dictionary = band_variant
-        _site_row_band_tag = TribeRoster.band_label(band)
-        var models := _work_source_models(band)
-        var extract_models := _extract_source_models(band)
-        var tile_models := _tile_source_models(band)
-        tile_models.append_array(_band_improvement_models(band))
-        var roster_models := _roadwork_roster_models(band)
-        var roster_unseen := _roadwork_roster_unseen(band, roster_models.size())
-        _sort_work_models(models)
-        _attach_muster_sources(band, models, extract_models)
-        for model_variant in models:
-            var model: Dictionary = model_variant
-            var web := 0 if String(model["kind"]) == SourceForecast.LABOR_KIND_FORAGE else 1
-            (sections[web]["rows"] as Array).append({"name": String(model.get("label", "")),
-                "workers": int(model.get("workers", 0)), "band": _site_row_band_tag,
-                "node": _tag_row(_build_work_row(band, model), band, model)})
-        var roadwork := int(_band_labor.effective_role_workers(band, HudConst.LABOR_KIND_ROADWORK).get("workers", 0))
-        if _roadwork_section_shows(roster_models, roster_unseen, roadwork):
-            (sections[2]["rows"] as Array).append({"name": _site_row_band_tag, "workers": roadwork,
-                "band": _site_row_band_tag, "node": _build_roadwork_block(band, roster_models, roster_unseen)})
-        for model_variant in extract_models:
-            var model: Dictionary = model_variant
-            (sections[3]["rows"] as Array).append({"name": String(model.get("name", "")),
-                "workers": int(model.get("workers", 0)), "band": _site_row_band_tag,
-                "node": _tag_row(_build_extract_row(band, model), band, model)})
-        for model_variant in tile_models:
-            var model: Dictionary = model_variant
-            var node := _build_band_improvement_row(band, model) \
-                if String(model.get("kind", "")) == HudConst.LABOR_KIND_BAND else _build_tile_row(band, model)
-            (sections[3]["rows"] as Array).append({"name": String(model.get("name", model.get("label", ""))),
-                "workers": int(model.get("workers", 0)), "band": _site_row_band_tag,
-                "node": _tag_row(node, band, model)})
-    _site_row_band_tag = ""
-    var out: Array = []
-    for section in sections:
-        var rows: Array = section["rows"]
-        if rows.is_empty():
-            continue
-        rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-            if String(a["name"]) != String(b["name"]):
-                return String(a["name"]) < String(b["name"])
-            return String(a["band"]) < String(b["band"]))
-        var working := 0
-        for row in rows:
-            working += int(row["workers"])
-        var sources := HudFactionWorkVocab.SOURCES_ONE if rows.size() == 1 \
-            else HudFactionWorkVocab.SOURCES_FORMAT % rows.size()
-        var head := HudWidgets.zone_head(String(HudWorkVocab.WORK_SECTION_TITLES[section["title"]]),
-            HudFactionWorkVocab.SECTION_READOUT_FORMAT % [sources, working])
-        FlowColumns.keep_with_next(head)
-        out.append(head)
-        for row in rows:
-            out.append(row["node"])
-    return out
-
-## Stamp a built work row with its `"<band_id>|<source tail>"` key and, on the faction page, light it when a jump named it.
-## Returns the node so a builder call can be wrapped in place.
-func _tag_row(node: Control, band: Dictionary, model: Dictionary) -> Control:
-    var band_id := int(band.get("band_id", HudFactionWorkVocab.ROW_KEY_ANY_BAND))
-    var tail := _work_row_tail(model)
-    node.set_meta(HudFactionWorkVocab.ROW_KEY_META, "%d|%s" % [band_id, tail])
-    if _panel_is_faction and _faction_highlight_key != "" and node is PanelContainer:
-        var parts := _faction_highlight_key.split("|", true, 1)
-        if parts[1] == tail and (int(parts[0]) == HudFactionWorkVocab.ROW_KEY_ANY_BAND or int(parts[0]) == band_id):
-            (node as PanelContainer).add_theme_stylebox_override("panel", HudStyle.work_row_stylebox(true))
-    return node
-
-## What identifies a source within its band: the patch by tile, the herd by id, anything else by kind, tile, material and branch.
-func _work_row_tail(model: Dictionary) -> String:
-    var kind := String(model.get("kind", ""))
-    if kind == SourceForecast.LABOR_KIND_FORAGE:
-        return "%s:%d,%d" % [kind, int(model.get("x", -1)), int(model.get("y", -1))]
-    if kind == SourceForecast.LABOR_KIND_HUNT:
-        return "%s:%s" % [kind, String(model.get("herd_id", ""))]
-    return "%s:%d,%d:%s:%s" % [kind, int(model.get("x", -1)), int(model.get("y", -1)),
-        String(model.get("material", "")), String(model.get("branch", ""))]
 
 ## After the page is up: bring a jump's target into view - its highlighted row, else the band's own box.
 func _reveal_faction_target() -> void:
@@ -9864,50 +6578,24 @@ func _find_meta_node(root: Node, meta: String, value: Variant) -> Node:
             return found
     return null
 
-## The Military zone of the city and tribe pages: the Guard and Defence boxes. Beyond the threshold, so it does not move
-## the width at which these pages tab.
+## The Military page of the city and tribe pages: the Guard and Defence boxes.
 const MILITARY_ZONE := {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_ARMY,
-    BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY,
-    BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_ARMY,
-    BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_ARMY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true,
-    BandCityPanel.ZONE_SPEC_BEYOND_THRESHOLD: true}
+    BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_ARMY}
 
-## The tribe page's four zones: the tribe's own tab (`band` key), Work, Military, then Peoples.
+## The tribe page's four pages: the tribe's own (`band` key), Work, Military, then Peoples.
 const TRIBE_ZONE_LAYOUT: Array[Dictionary] = [
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
-        BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.ZONE_TAB_TRIBE,
-        BandCityPanel.ZONE_SPEC_MARK: HudTribeVocab.ZONE_MARK_TRIBE,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND, BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.ZONE_TAB_TRIBE},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK},
     MILITARY_ZONE,
-    # **PEOPLES IS A COLUMN HERE, NOT A NARROW-ONLY TAB**: the answers and the diplomacy of the whole people belong to its
-    # tribe or city, so a wide dock gives them the last column and a side dock the last tab.
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PEOPLES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES},
 ]
 
-## The city page's four zones: the tribe's, the first tab named for the city.
+## The city page's: the tribe's, the first page named for the city.
 const CITY_ZONE_LAYOUT: Array[Dictionary] = [
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND,
-        BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.CITY_ZONE_TAB,
-        BandCityPanel.ZONE_SPEC_MARK: HudTribeVocab.CITY_ZONE_MARK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_BAND_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_WORK,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_WIDTH_EXPAND, BandCityPanel.ZONE_SPEC_FLOW: true},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_BAND, BandCityPanel.ZONE_SPEC_LABEL: HudTribeVocab.CITY_ZONE_TAB},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_WORK},
     MILITARY_ZONE,
-    # **PEOPLES IS A COLUMN HERE, NOT A NARROW-ONLY TAB**: the answers and the diplomacy of the whole people belong to its
-    # tribe or city, so a wide dock gives them the last column and a side dock the last tab.
-    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES,
-        BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES,
-        BandCityPanel.ZONE_SPEC_MARK: HudWorkVocab.ZONE_MARK_PEOPLES,
-        BandCityPanel.ZONE_SPEC_WIDTH: BandCityPanel.ZONE_PARTY_WIDTH, BandCityPanel.ZONE_SPEC_FLOW: true},
+    {BandCityPanel.ZONE_SPEC_KEY: BandCityPanel.ZONE_PEOPLES, BandCityPanel.ZONE_SPEC_LABEL: HudWorkVocab.ZONE_TAB_PEOPLES},
 ]
 
 ## **RENDER A TRIBE'S PAGE** (`.claude/rules/client/tribe-panel.md`): the same panel, one scale up from a
@@ -9928,6 +6616,7 @@ func render_tribe(tribe_id: int) -> void:
 
 ## A tribe's page (a city's for a city) brought forward, the panel shown.
 func show_tribe(tribe_id: int) -> void:
+    _leave_subject()
     render_tribe(tribe_id)
     if _panel != null:
         _panel.set_active_tab(BandCityPanel.ZONE_BAND)
@@ -9953,17 +6642,12 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
     page.tribe_id = group_id
     page.city_mode = is_city
     page.name_of = func(band: Dictionary) -> String: return HudFormat.band_name(band)
-    page.open_folds = _tribe_open_folds
     page.on_changed = rerender
     page.on_open_band = func(band: Dictionary) -> void: _select_band_on_map(band)
     page.on_stop = func(work: Dictionary) -> void: _emit_tribe_command({
         HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_STOP,
         "branch": String(work.get(HudTribeVocab.WORK_BRANCH, "")),
         "x": int(work.get(HudTribeVocab.WORK_X, -1)), "y": int(work.get(HudTribeVocab.WORK_Y, -1))}, members)
-    page.on_focus = func(band: Dictionary, token: String) -> void: _emit_tribe_command({
-        HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_CITY_FOCUS, "focus": token}, [band])
-    page.build_rows = _build_tribe_band_rows
-    page.split_blocks = _panel.is_wide_shell()
     if _leaders != null:
         page.leader_blocks = func() -> Array[Control]:
             return _leaders.government_blocks(TribeRoster.tribe_id_of(members[0]))
@@ -9972,8 +6656,7 @@ func _group_work_page(members: Array, group_id: int, is_city: bool) -> TribePage
     page.work_page = func(x: int, y: int, branch: String) -> Dictionary:
         return _supply.store_view(x, y, branch) if _supply != null else {}
     page.on_open_page = func(x: int, y: int, branch: String) -> void:
-        if _supply != null:
-            _supply.open_store_page(x, y, branch)
+        source_sheet_requested.emit(HudConst.LABOR_KIND_TILE, x, y, "", branch)
     page.on_go_to_work = func(work: Dictionary) -> void:
         focus_labor_source(int(work.get(HudTribeVocab.WORK_X, -1)), int(work.get(HudTribeVocab.WORK_Y, -1)))
     page.on_open_work = func(work: Dictionary) -> void: _open_tribe_work(members, work)
@@ -9993,11 +6676,7 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     if _compose.has_verb() and not _peoples_sheet_is_for(members):
         _reset_verb_state()
         _targeting.disarm_verb_picks()
-    _panel.refresh_actions()
     _trade.dismiss()
-    close_work_inspector()
-    _work_zone_host = null
-    _work_zone_band = {}
     var first: Dictionary = members[0]
     var page := _group_work_page(members, group_id, is_city)
     var bare_name := String(first.get(HudTribeVocab.KEY_CITY_NAME, "")) if is_city \
@@ -10025,96 +6704,33 @@ func _render_group_page(members: Array, group_id: int, is_city: bool) -> void:
     # The boxes flow to the zones' widths; 0 (not settled yet) reads as the side dock's, and `zones_resized` re-renders
     # an aggregate page once the real width arrives or the dock moves.
     page.military_zone_width = _panel.zone_size(BandCityPanel.ZONE_ARMY).x
-    page.work_zone_width = _panel.zone_size(BandCityPanel.ZONE_WORK).x
     _panel.set_zones({
         BandCityPanel.ZONE_BAND: page.build_band_zone(),
-        BandCityPanel.ZONE_WORK: page.build_work_zone(),
+        BandCityPanel.ZONE_WORK: _work_stub(),
         BandCityPanel.ZONE_ARMY: page.build_military_zone(),
         BandCityPanel.ZONE_PEOPLES: build_group_peoples_zone(members),
     })
     _group_peoples_source = _group_peoples_source_of(members)
-    # The second line rides the position slot, which trims with an ellipsis, so it cannot widen the card.
     var page_key := ("city:%d" if is_city else "tribe:%d") % group_id
-    if is_city:
-        _panel.set_header(String(first.get(HudTribeVocab.KEY_CITY_STAGE_ID, "")),
-            String(first.get(HudTribeVocab.KEY_CITY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-            page.tribe_name, "", HudFormat.city_subtitle(members.size()), HudStyle.LEVEL_CITY, bare_name, page_key)
-    else:
+    var detail := HudFormat.city_subtitle(members.size())
+    if not is_city:
         var anchor := TribeRoster.gathering_place(members)
         var parts := PackedStringArray([HudTribeVocab.SUBTITLE_ONE if members.size() == 1
             else HudTribeVocab.SUBTITLE_FORMAT % members.size()])
         if anchor.x >= 0:
             parts.append(HudTribeVocab.ANCHOR_FORMAT % [anchor.x, anchor.y])
-        _panel.set_header(String(first.get(HudTribeVocab.KEY_STAGE_ID, "")),
-            String(first.get(HudTribeVocab.KEY_STAGE_ICON, HudFormat.FACTION_PAGE_GLYPH)),
-            page.tribe_name, "", HudTribeVocab.SUB_LINE_SEPARATOR.join(parts), HudStyle.LEVEL_TRIBE,
-            bare_name, page_key)
-    _panel.set_cycler(_cycler_index(), _cycler_count())
-    _push_breadcrumb({})
-    _panel.set_subject_jumpable(false)
-    var work_count := TribeRoster.works(members).size()
-    _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "", false)
-    _panel.set_tab_badge(BandCityPanel.ZONE_WORK, str(work_count) if work_count > 0 else "", false)
-    # The camps' `short of weapons` alert is behind the Military tab, so the tab counts them.
-    var short_camps := page.camps_short_of_weapons()
-    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, str(short_camps) if short_camps > 0 else "", true)
+        detail = HudTribeVocab.SUB_LINE_SEPARATOR.join(parts)
+    _panel.set_header(page.tribe_name, detail, bare_name, page_key)
+    _push_hands(members)
+    _panel.set_cycler(_cycler_index(), 0)
+    _push_page_kind(HudTribeVocab.PAGE_CITY if is_city else HudTribeVocab.PAGE_TRIBE, members)
+    _panel.set_listing_of_wards(is_city)
+    _panel.set_tab_badge(BandCityPanel.ZONE_BAND, "")
+    # The camps' `short of weapons` alert is behind the Military page, so its name says how many.
+    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, _counted(HOVER_SHORT_CAMPS, page.camps_short_of_weapons()))
     _push_group_peoples_badge(members)
     _panel.set_shown(true)
 
-## One member band's rows on the tribe page - exactly the Work zone's sections for that band, through the
-## SAME producers and row builders, so a row drawn here and on the band's own page cannot differ.
-func _build_tribe_band_rows(band: Dictionary) -> Control:
-    var models := _work_source_models(band)
-    var extract_models := _extract_source_models(band)
-    var tile_models := _tile_source_models(band)
-    tile_models.append_array(_band_improvement_models(band))
-    var roster_models := _roadwork_roster_models(band)
-    var roster_unseen := _roadwork_roster_unseen(band, roster_models.size())
-    _sort_work_models(models)
-    var items := _work_section_items(band, models, extract_models, roster_models, roster_unseen, tile_models)
-    var col := VBoxContainer.new()
-    col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    col.add_theme_constant_override("separation", 0)
-    for item in items:
-        var node := (item as Dictionary)[WORK_ITEM_NODE] as Control
-        for block in _item_blocks(node, bool((item as Dictionary)[WORK_ITEM_KEEP])):
-            col.add_child(block)
-    return col
-
-## **ONE WORK ITEM AS FLOW BLOCKS.** An item is one block, except the chief's ORDERS GROUP: a bordered card holding a header,
-## an order line per order, and that order's rows, which would be one block taller than the strip once an order is opened.
-## On the bottom dock (the only place blocks are split) it is unwrapped into its own children - header, order lines, rows,
-## summary - each a block, so the list continues into the next column instead of being clipped, and each is drawn as a PIECE
-## of the card (`HudWidgets.box_pieces`: the card's side borders on every piece, the top border on the first, the bottom
-## on the last) so the outline survives the split. The side dock never splits, so the card stays whole. `keep` marks the
-## item's last block keep-with-next.
-func _item_blocks(node: Control, keep: bool) -> Array[Control]:
-    var out: Array[Control] = []
-    if node.has_meta(HudOrdersVocab.ORDER_GROUP_META) and _panel != null and _panel.is_wide_shell():
-        var card := node.get_child(0) as PanelContainer
-        var column := card.get_child(0) as Control
-        for child in column.get_children():
-            column.remove_child(child)
-            out.append(child as Control)
-        return HudWidgets.box_pieces(out, HudStyle.readout_stylebox())
-    if keep:
-        FlowColumns.keep_with_next(node)
-    out.append(node)
-    return out
-
-func _tribe_branch_label(branch: String) -> String:
-    return HudRouteVocab.branch_name(_topbar.ladder_branches() if _topbar != null else [], branch)
-
-## **`Open` ON A SHARED WORK WITH NO STORE PAGE**: the hex first, then its crew sheet for the tribe. (A press on the row itself only goes
-## to the hex: `on_go_to_work`.) A road has no sheet, so it never gets here.
-func _open_tribe_work(members: Array, work: Dictionary) -> void:
-    var x := int(work.get(HudTribeVocab.WORK_X, -1))
-    var y := int(work.get(HudTribeVocab.WORK_Y, -1))
-    var branch := String(work.get(HudTribeVocab.WORK_BRANCH, ""))
-    focus_labor_source(x, y)
-    if branch == HudTribeVocab.ROAD_BRANCH or members.is_empty():
-        return
-    tribe_work_sheet_requested.emit(TribeRoster.tribe_id_of(members[0]), x, y, branch)
 
 ## What a shared work wants in workers NOW, as the wire publishes it and the tile card reads it: the build's crew cap
 ## while it builds (`builders_cap`), else the upkeep's `upkeep_workers_needed`. `0` where the work has no row to read.
@@ -10133,33 +6749,45 @@ func work_wants(x: int, y: int, branch: String) -> int:
         return SourceForecast.build_crew_cap(source, prefix)
     return int(source.get("upkeep_workers_needed", SourceForecast.NO_UPKEEP_CREW))
 
-## What a shared work's row calls itself when the work is a store: the thing (`Storehouse`, `Storage pit`, `Granary`) and its state
-## (`62 / 200 stored`, `building, 30%`), the band's own row's words. `{}` for any other work.
-func _tribe_store_lines(members: Array, x: int, y: int, branch: String) -> Dictionary:
-    var row := _band_labor.tile_improvement_at(x, y, branch)
-    var kind := HudStorageVocab.store_kind_name(row)
-    if kind != "":
-        var stored := HudWorkVocab.stored_line(row)
-        return {"name": kind, "state": stored if stored != "" else HudStorageVocab.STORE_BUILT_LINE}
-    var destination := String(row.get(HudStorageVocab.BUILD_DESTINATION_KEY, ""))
-    var is_store := branch == HudStorageVocab.GOODS_BRANCH or (not members.is_empty() and HudStorageVocab.is_store_branch(members[0], branch))
-    if not is_store or destination == "" or not bool(row.get("is_queued", false)):
-        return {}
-    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
-    return {"name": HudRouteVocab.rung_name_in(catalog, destination.split(HudStorageVocab.RUNG_ID_SEPARATOR)[-1]),
-        "state": HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING,
-            float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)), [],
-            SourceForecast.build_is_repair(row, SourceForecast.BARE_SOURCE_PREFIX))}
 
-## The rung line of a shared work: the target rung's name, or - when the work keeps what stands - the
-## improvement the tile holds now.
-func _tribe_rung_line(x: int, y: int, branch: String, target_rung: String) -> String:
-    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
-    if target_rung != "":
-        return HudRouteVocab.rung_name_in(catalog, target_rung)
-    var held := String(_band_labor.tile_improvement_at(x, y, branch).get("current_rung", ""))
-    return HudRouteVocab.rung_name_in(catalog, held) if held != "" \
-        else HudRouteVocab.branch_root_name(catalog, branch)
+## Where a need hunt's muster comes from: the idle hands it took, then each row that lent to it, forage
+## before hunt before diggings. `""` where nobody was mustered.
+func muster_from_line(band: Dictionary) -> String:
+    var sources: Array = []
+    for wanted in [SourceForecast.LABOR_KIND_FORAGE, SourceForecast.LABOR_KIND_HUNT, HudConst.LABOR_KIND_EXTRACT]:
+        for entry: Variant in _band_labor.labor_assignments_of(band):
+            var assignment: Dictionary = entry
+            var lent := int(assignment.get("lent_to_hunt", 0))
+            if lent <= 0 or String(assignment.get("kind", "")).to_lower() != wanted:
+                continue
+            var named := String(assignment.get("material", "")).capitalize()
+            if wanted != HudConst.LABOR_KIND_EXTRACT:
+                named = String(source_strip_row(band, wanted, int(assignment.get("target_x", -1)),
+                    int(assignment.get("target_y", -1)), String(assignment.get("fauna_id", "")), "")
+                    .get("row", {}).get("label", ""))
+            sources.append({"name": named, "count": lent})
+    return HudWorkVocab.need_from_line(int(band.get(HudWorkVocab.COHORT_IDLE_MUSTERED_KEY, 0)), sources)
+
+
+## **THE WORK ROW'S BUILDER LINK**: recentre the map on the band that builds a source and select it. Our
+## own band takes the cycler's path (`_select_band_on_map`); a foreign band in sight is focused and
+## picked in the tile roster, never made the panel's subject. A band the roster does not hold is a no-op.
+func jump_to_builder_band(band_id: int) -> void:
+    var band := _band_labor.band_entry_for_id(band_id)
+    if band.is_empty():
+        return
+    if HudConst.is_player_unit(band):
+        _select_band_on_map(band)
+        return
+    var x := int(band.get("current_x", -1))
+    var y := int(band.get("current_y", -1))
+    if x >= 0 and y >= 0:
+        emit_signal("alert_focus_requested", x, y)
+    var entity := int(band.get("entity", -1))
+    if not _selectioncard.find_roster_unit(entity).is_empty():
+        _selectioncard.select_roster_occupant("unit", entity)
+        emit_signal("roster_occupant_selected", "unit", entity)
+
 
 ## Emit one tribe-addressed command, addressed by the tribe's first member band.
 func _emit_tribe_command(payload: Dictionary, members: Array) -> void:
@@ -10171,8 +6799,7 @@ func _emit_tribe_command(payload: Dictionary, members: Array) -> void:
     payload["band_id"] = band_id
     emit_signal("tribe_command_requested", payload)
 
-## The tab badges for the faction page: the totals its three zones answer, so the narrow shell states
-## them without the player having to open each tab. `work` counts BANDS rather than sources — this
+## The faction page's name hovers: the totals its pages answer. `work` counts BANDS rather than sources — this
 ## zone's list is the roster, not a board — and `parties` keeps the band page's `hot` rule, an awaiting
 ## party being a demand on the player wherever it is standing.
 func _push_faction_zone_badges() -> void:
@@ -10182,16 +6809,15 @@ func _push_faction_zone_badges() -> void:
     for band_variant in _band_labor.player_bands():
         if band_variant is Dictionary:
             population += int((band_variant as Dictionary).get("size", 0))
-    _panel.set_tab_badge(BandCityPanel.ZONE_BAND, str(population) if population > 0 else "", false)
-    _panel.set_tab_badge(BandCityPanel.ZONE_WORK, str(_band_labor.player_bands().size()), false)
-    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, "", false)
+    _panel.set_tab_badge(BandCityPanel.ZONE_BAND, _counted(HOVER_PEOPLE, population))
+    _panel.set_tab_badge(BandCityPanel.ZONE_ARMY, "")
     var parties := _band_labor.faction_zone_parties()
     var awaiting := false
     for party in parties:
         if HudFormat.awaits_orders(party):
             awaiting = true
     _panel.set_tab_badge(BandCityPanel.ZONE_PARTIES,
-        str(parties.size()) if not parties.is_empty() else "", awaiting)
+        _counted(HOVER_PARTIES_AWAITING if awaiting else HOVER_PARTIES, parties.size()))
 
 ## The band's hex coordinates for the panel header — the ONE place they are resolved, because the two
 ## paths that reach this panel spell them DIFFERENTLY and used to render differently because of it.
@@ -10262,6 +6888,15 @@ func _focus_hunt_source(herd_id: String, fallback_x: int, fallback_y: int) -> vo
     focus_labor_source(x, y, herd_id)
 
 func rerender() -> void:
+    _settle_form()
+    _rerender_surfaces()
+    if _warn_form_host:
+        return
+    _sync_form_pick()
+    # At once, not on the next frame: a second press must land on the redrawn control.
+    _send_form_changed()
+
+func _rerender_surfaces() -> void:
     if _warn_form_host:
         warn_form_changed.emit()
         return
@@ -10308,6 +6943,7 @@ func show_leaders_tab() -> void:
 ## player bands, else re-resolve the shown band against the fresh snapshot (so steppers/idle stay
 ## current) and re-render it. Called from update_band_alerts after _band_labor.player_band()(s) refresh.
 func refresh_snapshot() -> void:
+    _settle_form()
     if _panel == null:
         return
     if _band_labor.player_bands().is_empty():
@@ -10320,7 +6956,6 @@ func refresh_snapshot() -> void:
         _panel.set_shown(false)
         # No band ⇒ no zones are rebuilt. The work inspector's card lives OUTSIDE the panel and must go
         # down with it, and a pending verb has no band left to act.
-        close_work_inspector()
         if _compose.has_verb():
             _reset_verb_state()
             _targeting.disarm_verb_picks()
@@ -10413,12 +7048,6 @@ func set_panel(panel: BandCityPanel) -> void:
     # is a FACTION fact, so the signal is relayed straight through with nothing attached to it.
     if panel != null and not panel.knowledge_requested.is_connected(_on_knowledge_requested):
         panel.knowledge_requested.connect(_on_knowledge_requested)
-    # **THE BAND VERBS** (issue #529) — registered on the panel's action bar, pressed back through
-    # `action_invoked`.
-    if panel != null:
-        _register_band_verbs()
-        if not panel.action_invoked.is_connected(_on_panel_action_invoked):
-            panel.action_invoked.connect(_on_panel_action_invoked)
     # A faction drill-down row is a link to a BAND, and making that band the panel's subject is this
     # controller's job — the disclosure controller must not know the band panel exists.
     if _disclosures != null:
@@ -10465,13 +7094,6 @@ func is_faction_page() -> bool:
 func drilled_member_band() -> Dictionary:
     return _band_labor.panel_band() if not _drilled_members().is_empty() else {}
 
-## Land on a tribe's Work tab (a shared work was just started from a card): its page, Work zone up.
-func show_tribe_work(tribe_id: int) -> void:
-    if _panel == null:
-        return
-    render_tribe(tribe_id)
-    _panel.set_active_tab(BandCityPanel.ZONE_WORK)
-
 ## The faction page or a tribe's page: a subject that is not one band, so the band verbs grey and the
 ## band-keyed tabs stand down.
 func _is_aggregate_page() -> bool:
@@ -10486,30 +7108,15 @@ func _toggle_faction_row(owner: int) -> void:
 ## Make a band the panel's subject, by entity — the faction page's drill-down rows route here, so a
 ## popover row reaches a band the same way the cycler does (recenter, pin, render), rather than by a
 ## second path that could drift from it. Unknown entity ⇒ no-op.
+signal band_jumped
+
 func jump_to_band_entity(entity: int) -> void:
     var band := _band_labor.player_band_by_entity(entity)
     if band.is_empty():
         return
+    band_jumped.emit()
     _select_band_on_map(band)
 
-## **THE WORK ROW'S BUILDER LINK**: recentre the map on the band that builds a source and select it. Our
-## own band takes the cycler's path (`_select_band_on_map`); a foreign band in sight is focused and
-## picked in the tile roster, never made the panel's subject. A band the roster does not hold is a no-op.
-func jump_to_builder_band(band_id: int) -> void:
-    var band := _band_labor.band_entry_for_id(band_id)
-    if band.is_empty():
-        return
-    if HudConst.is_player_unit(band):
-        _select_band_on_map(band)
-        return
-    var x := int(band.get("current_x", -1))
-    var y := int(band.get("current_y", -1))
-    if x >= 0 and y >= 0:
-        emit_signal("alert_focus_requested", x, y)
-    var entity := int(band.get("entity", -1))
-    if not _selectioncard.find_roster_unit(entity).is_empty():
-        _selectioncard.select_roster_occupant("unit", entity)
-        emit_signal("roster_occupant_selected", "unit", entity)
 
 ## Walk to the next/prev subject (cycler ◀/▶).
 ##
@@ -10528,6 +7135,7 @@ func jump_to_builder_band(band_id: int) -> void:
 func cycle_band(delta: int) -> void:
     if _panel == null:
         return
+    _leave_subject()
     var members := _drilled_members()
     if not members.is_empty():
         if members.size() <= 1:
@@ -10602,19 +7210,30 @@ func _push_band_cycler(band: Dictionary, _roster_index: int) -> void:
     if not members.is_empty():
         _panel.set_cycler(_member_index(members, int(band.get("entity", -1))), members.size())
         return
-    _panel.set_cycler(_cycler_index(), _cycler_count())
+    _panel.set_cycler(_cycler_index(), 0)
+
+## `Your people, 4 wards`: what the page is and how many it sums.
+func _push_page_kind(format: String, bands: Array) -> void:
+    _panel.set_page_kind(format % WorkListModel.counted(bands.size(), _noun_of(bands)))
+
+## `wards` or `bands` by what they are, the same on every page.
+static func _noun_of(bands: Array) -> String:
+    return HudWorkListVocab.WARDS if not bands.is_empty() and bands.all(
+        func(band: Dictionary) -> bool: return TribeRoster.is_ward(band)) else HudWorkListVocab.BANDS
 
 ## The breadcrumb above a member band's title (`‹ Reedwater tribe`); none for any other subject.
 func _push_breadcrumb(band: Dictionary) -> void:
     if _panel == null:
         return
     if not band.is_empty() and TribeRoster.is_ward(band):
-        _panel.set_breadcrumb(TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, ""))))
+        var city := TribeRoster.city_title(String(band.get(HudTribeVocab.KEY_CITY_NAME, "")))
+        _panel.set_breadcrumb(city, HudTribeVocab.PAGE_WARD_OF % city)
         return
     if band.is_empty() or not TribeRoster.is_member(band):
         _panel.set_breadcrumb("")
         return
-    _panel.set_breadcrumb(String(band.get(HudTribeVocab.KEY_TRIBE_NAME, "")))
+    var tribe := String(band.get(HudTribeVocab.KEY_TRIBE_NAME, ""))
+    _panel.set_breadcrumb(tribe, HudTribeVocab.PAGE_BAND_OF % tribe)
 
 ## The header pencil's Enter on a tribe or city page: `tribe_rename`, addressed by the first member band.
 func _on_rename_submitted(new_name: String) -> void:
@@ -10623,11 +7242,11 @@ func _on_rename_submitted(new_name: String) -> void:
         else TribeRoster.members(_band_labor.player_bands(), _tribe_page_id)
     if members.is_empty():
         return
-    _emit_tribe_command({HudTribeVocab.ACTION_KEY: HudTribeVocab.COMMAND_RENAME,
-        HudTribeVocab.RENAME_KEY: new_name}, members)
+    send_rename(members, new_name)
 
 ## The breadcrumb's `‹ Reedwater tribe`: render the tribe the panel's band belongs to.
 func _on_breadcrumb_activated() -> void:
+    _leave_subject()
     var band := _band_labor.panel_band()
     if not band.is_empty() and TribeRoster.is_ward(band):
         render_city(TribeRoster.city_id_of(band))
@@ -10636,23 +7255,11 @@ func _on_breadcrumb_activated() -> void:
         return
     render_tribe(TribeRoster.tribe_id_of(band))
 
-## Jump to the panel band on the map (the header title is a "jump to my band" affordance): recenter
-## + select its hex and move the ring, WITHOUT changing which band the panel shows (it's already
-## `_band_labor.panel_band()`). No-op when there is no panel band.
-##
-## Silent on the faction page. The panel already refuses the click there (`set_subject_jumpable`), so
-## this is the second half of one rule rather than the only guard — but `focus_panel_band` is reached
-## BY NAME through `Main`'s `has_method` probe, so the verb must be safe to call in every state.
 func focus_band_id(band_id: int) -> void:
     for band_variant in _band_labor.player_bands():
         if int((band_variant as Dictionary).get("band_id", HudConst.NO_BAND_ID)) == band_id:
             _select_band_on_map(band_variant)
             return
-
-func focus_band() -> void:
-    if _is_aggregate_page():
-        return
-    _select_band_on_map(_band_labor.panel_band())
 
 ## Select a band's hex on the map — recenter + select the hex (rebuilding its roster) via
 ## `alert_focus_requested` (→ MapView.focus_and_select_tile) then pin the exact band so the map ring,
@@ -10661,6 +7268,7 @@ func focus_band() -> void:
 func _select_band_on_map(band: Dictionary) -> void:
     if band.is_empty():
         return
+    _leave_subject()
     # **LEAVING THE FACTION PAGE IS THE FIRST THING THIS DOES, and the order matters.** This is the
     # explicit "make this band the subject" act — the cycler's ▶, a drill-down link, the header jump.
     # Its usual route is `roster_occupant_selected` → the drawer → the drawer's band branch, and that
@@ -10680,3 +7288,492 @@ func _select_band_on_map(band: Dictionary) -> void:
         emit_signal("roster_occupant_selected", "unit", entity)
     else:
         render_band(band)
+
+# ---- the party forms (Scout, Trade, Split) -------------------------------------
+# What `BandFormController` reads and presses. The forms' models and view take the Dictionary of
+# `form_state` and hold no game state of their own.
+
+var _form_announced := false
+
+## One `form_changed` for however much changed this frame.
+func _announce_form() -> void:
+    if _form_announced:
+        return
+    _form_announced = true
+    _send_form_changed.call_deferred()
+
+var _form_sending := false
+
+func _send_form_changed() -> void:
+    _form_announced = false
+    if _form_sending:
+        return
+    _form_sending = true
+    form_changed.emit()
+    _form_sending = false
+
+## Is the open verb one of the big view's three forms? Asked by whoever redraws, so the form is redrawn too.
+func form_verb() -> bool:
+    if not _compose.verb_has_target() or not HudFormVocab.MISSIONS.has(_compose.verb_mission()):
+        return false
+    _announce_form()
+    return true
+
+## Is a map pick or pre-selection on the map, which the stage stands aside for?
+func map_has_the_screen() -> bool:
+    return _targeting.is_targeting_active()
+
+## The mission of the form the big view draws, or "": no form verb is open, or its map pick is up.
+func form_mission() -> String:
+    if not _compose.verb_has_target() or verb_band().is_empty():
+        return ""
+    var mission := _compose.verb_mission()
+    if not HudFormVocab.MISSIONS.has(mission) or _targeting.is_verb_pick_armed(mission):
+        return ""
+    return mission
+
+## Rings the bands an open Trade form can ship to, and takes a click on one as the choice.
+func _sync_form_pick() -> void:
+    if not _compose.verb_has_target():
+        return
+    var band := verb_band()
+    var mission := _compose.verb_mission()
+    if band.is_empty():
+        return
+    if mission == HudComposeVocab.COMPOSE_MISSION_TRADE and not _targeting.is_verb_pick_armed(mission):
+        _targeting.set_preselect(band, mission, func(target: Dictionary) -> void:
+            _set_trade_destination(int(target.get(TargetingController.PICK_DESTINATION_KEY,
+                HudConst.NO_BAND_ID))))
+
+## **THE ONE PLACE THE OPEN FORM'S VALUES ARE HELD WITHIN WHAT THE BAND HAS NOW**, and a pending map pick
+## re-taken with them. Run on every redraw and every snapshot, the form shown or stepped aside for the map.
+func _settle_form() -> void:
+    if not _compose.verb_has_target():
+        return
+    var mission := _compose.verb_mission()
+    var band := verb_band()
+    if band.is_empty() or not HudFormVocab.MISSIONS.has(mission):
+        return
+    var idle := _band_labor.orderable_hands(band)
+    var party_max := maxi(idle, HudConst.WORKER_STEP)
+    match mission:
+        HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            if _split_workers == SPLIT_UNSET:
+                _split_workers = int(band.get(HudComposeVocab.SPLIT_MIN_WORKERS_KEY, 0))
+            _split_workers = clampi(_split_workers, HudConst.WORKER_STEP, _split_worker_pool(band))
+        HudComposeVocab.COMPOSE_MISSION_SCOUT:
+            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
+            if _strangers_order != HudDealingsVocab.STRANGERS_KEEP:
+                _fit_manifest_to_pack(band)
+        HudComposeVocab.COMPOSE_MISSION_TRADE:
+            var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+            if _band_labor.known_bands(band_id).is_empty():
+                return
+            # Re-resolved each time: a band the people no longer knows drops the destination.
+            if _trade_destination == band_id or _band_labor.people_last_known(_trade_destination).is_empty():
+                _trade_destination = HudConst.NO_BAND_ID
+            _settle_trade_mode(band)
+            _send_expedition_count = clampi(_send_expedition_count, HudConst.WORKER_STEP, party_max)
+            _fit_manifest_to_pack(band)
+    if mission == HudComposeVocab.COMPOSE_MISSION_SPLIT or not _targeting.is_verb_pick_armed(mission):
+        return
+    var scouting := mission == HudComposeVocab.COMPOSE_MISSION_SCOUT
+    if idle <= 0 or (scouting and not _scout_pack_ready(band)):
+        # Deferred: this runs inside a redraw, and the cancel redraws again.
+        _drop_form_pick.call_deferred(mission)
+    elif scouting:
+        _arm_scout_pick(band)
+
+## Nothing is left to send on this pick: it comes down, and the form comes back saying why.
+func _drop_form_pick(mission: String) -> void:
+    if _targeting.is_verb_pick_armed(mission):
+        _targeting.cancel_active_targeting()
+
+func _scout_pack_ready(band: Dictionary) -> bool:
+    return _strangers_order == HudDealingsVocab.STRANGERS_KEEP \
+        or not _trade_manifest_lines(_trade_cargo_rows(band)).is_empty()
+
+## Everything the open form is drawn from. Reads only; `_settle_form` holds the numbers.
+func form_state() -> Dictionary:
+    var band := verb_band()
+    if band.is_empty():
+        return {}
+    var idle := _band_labor.orderable_hands(band)
+    var state := {"from": HudFormat.band_name(band), "idle": idle,
+        "free": _band_labor.people_idle(band), "no_hands": "" if idle > 0
+        else HudFormVocab.NO_HANDS}
+    match _compose.verb_mission():
+        HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            var pool := _split_worker_pool(band)
+            var whole := _split_apportioned(band, float(_split_workers) / float(pool) if pool > 0 else 0.0)
+            # People, dependants and all; `workers` is the hands the command sends.
+            state.merge({"stays_people": whole[2] + whole[3] + whole[4],
+                "goes_people": _split_workers + whole[0] + whole[1]})
+            state.merge({"workers": _split_workers, "pool": pool,
+                "blocked": split_blocked_reason(band, _split_workers, pool),
+                "tooltip": _split_tooltip(band, pool),
+                "stage": String(HudFormat.settlement_stage_view(band)["id"])})
+        HudComposeVocab.COMPOSE_MISSION_SCOUT:
+            state.merge({"workers": mini(_send_expedition_count, idle), "strangers": _strangers_order,
+                "kit": _form_kit(band)})
+            if _strangers_order != HudDealingsVocab.STRANGERS_KEEP:
+                var rows := _form_goods_state(band, state)
+                state["packed"] = not _trade_manifest_lines(rows).is_empty()
+        HudComposeVocab.COMPOSE_MISSION_TRADE:
+            _form_trade_state(band, idle, state)
+    return state
+
+## The state the open form would have with another choice made, for measuring it. Changes nothing.
+func form_state_if(strangers: String, trade_mode: String) -> Dictionary:
+    var was := [_strangers_order, _trade_mode]
+    _strangers_order = strangers if strangers != "" else _strangers_order
+    _trade_mode = trade_mode if trade_mode != "" else _trade_mode
+    var state := form_state()
+    _strangers_order = was[0]
+    _trade_mode = was[1]
+    return state
+
+func _form_trade_state(band: Dictionary, idle: int, state: Dictionary) -> void:
+    var band_id := int(band.get("band_id", HudConst.NO_BAND_ID))
+    state["knows_any"] = not _band_labor.known_bands(band_id).is_empty()
+    state["mode"] = _trade_mode
+    if not bool(state["knows_any"]):
+        return
+    var known := {} if _trade_destination == HudConst.NO_BAND_ID \
+        else _band_labor.people_last_known(_trade_destination)
+    var hostile := HudWarnVocab.HOSTILE_REFUSAL if _band_labor.is_band_hostile(_trade_destination) else ""
+    var propose := ""
+    if _trade_destination == HudConst.NO_BAND_ID:
+        propose = HudDealingsVocab.TRADE_PROPOSE_NEEDS_DESTINATION
+    elif hostile != "":
+        propose = hostile
+    elif _propose_link(band).is_empty():
+        propose = HudDealingsVocab.TRADE_MODE_PROPOSE_NO_LINK
+    state.merge({"workers": mini(_send_expedition_count, idle), "mode": _trade_mode, "hostile_reason": hostile,
+        "propose_reason": propose, "carry": float(band.get("carry_per_worker", 0.0)),
+        "destination": _form_destination(band, known)}, true)
+    _form_goods_state(band, state)
+    var proposing := _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE
+    state["asks"] = not HudDealingsVocab.leg_is_empty(_propose_ask)
+    if proposing:
+        state["ask"] = _form_ask(band)
+
+func _form_destination(band: Dictionary, known: Dictionary) -> Dictionary:
+    if known.is_empty():
+        return {}
+    var out := {"name": _band_labor.host_label_for_id(_trade_destination), "distance": -1, "bearing": "",
+        "tooltip": "\n".join(_trade_destination_notes(band, known))}
+    var home := SourceForecast.band_tile(band)
+    var tile: Vector2i = known.get("tile", Vector2i(-1, -1))
+    if home.x >= 0 and home.y >= 0 and tile.x >= 0 and tile.y >= 0:
+        out["distance"] = SourceForecast.hex_distance_wrapped(home.x, home.y, tile.x, tile.y,
+            _band_labor.grid_width(), _band_labor.wrap_horizontal())
+        if int(out["distance"]) > 0:
+            out["bearing"] = SourceForecast.compass_bearing(home.x, home.y, tile.x, tile.y,
+                _band_labor.grid_width(), _band_labor.wrap_horizontal())
+    return out
+
+## Writes the load into `state` and answers its rows.
+func _form_goods_state(band: Dictionary, state: Dictionary) -> Array:
+    var rows := _trade_cargo_rows(band)
+    var goods: Array = []
+    for good: Dictionary in _trade_cargo_goods(band, rows):
+        var batches: Array = []
+        for batch: Dictionary in good.get("batches", []):
+            var ceiling := _trade_row_max(band, rows, batch)
+            batches.append({"key": batch["key"], "name": batch.get("grade_label", ""), "held": batch["held"],
+                "amount": batch["amount"], "ceiling": ceiling, "all": _cargo_floor(ceiling)})
+        var first: Dictionary = (good["batches"] as Array)[0]
+        var ceiling := _trade_good_max(band, rows, good)
+        goods.append({"key": good["key"], "name": good["name"], "id": first["id"], "held": good["held"],
+            "amount": good["amount"], "ceiling": ceiling, "all": _cargo_floor(ceiling),
+            "batches": batches if batches.size() > 1 else [],
+            "open": _trade_open_goods.has(good["key"]), "tooltip": _trade_good_subline(good)})
+    var mass := _trade_manifest_mass(band, rows)
+    var cap := _trade_carry_cap(band)
+    state.merge({"goods": goods, "mass": mass, "cap": cap, "epsilon": CARGO_RESIDUE_EPSILON,
+        "full": _trade_pack_is_full(mass, cap), "over": cap > 0.0 and mass > cap + CARGO_RESIDUE_EPSILON}, true)
+    return rows
+
+## The goods that may be asked for, each with the amount asked.
+func _form_ask(band: Dictionary) -> Array:
+    var out: Array = []
+    for key: String in _leg_keys(band):
+        var id := key.trim_prefix(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX)
+        var label := HudDealingsVocab.leg_label(key)
+        out.append({"key": key, "id": id, "name": label.capitalize() if id != key else label,
+            "amount": float(_propose_ask.get(key, 0.0))})
+    return out
+
+func _form_kit(band: Dictionary) -> Dictionary:
+    var kits := _band_labor.kits()
+    var offered := KitRoster.kits_for_job(kits, KitRoster.JOB_EXPEDITION)
+    if offered.is_empty():
+        return {}
+    var kit_id := _form_kit_id(band)
+    var kit := KitRoster.kit_by_id(offered, kit_id)
+    var index := 0
+    for i in offered.size():
+        if String((offered[i] as Dictionary).get(KitRoster.KIT_ID_KEY, "")) == kit_id:
+            index = i
+    var items := KitRoster.kit_item_ids(kit)
+    # A kit that carries the party's eyes wears them: its first item is the pack every kit has.
+    var lead := "" if items.is_empty() else String(items[0])
+    if items.has(DetailFormat.KIT_DURABILITY_KEY_WAYFINDING):
+        lead = DetailFormat.KIT_DURABILITY_KEY_WAYFINDING
+    var covered := KitRoster.coverage(kit, band, KitRoster.JOB_EXPEDITION, _send_expedition_count)
+    return {"name": KitRoster.kit_display_name(kit), "lead_item": lead,
+        # Every name and picture a press can bring, for the view to leave room for.
+        "names": offered.map(func(other: Dictionary) -> String: return KitRoster.kit_display_name(other)),
+        "leads": offered.map(func(other: Dictionary) -> String:
+            var carried := KitRoster.kit_item_ids(other)
+            if carried.has(DetailFormat.KIT_DURABILITY_KEY_WAYFINDING):
+                return DetailFormat.KIT_DURABILITY_KEY_WAYFINDING
+            return "" if carried.is_empty() else String(carried[0])),
+        "count": offered.size(), "index": index,
+        "sight": int(kit.get(KitRoster.KIT_EXPEDITION_SIGHT_KEY, 0)),
+        "held": int(covered.get(KitRoster.COVERAGE_HELD, _send_expedition_count)),
+        "crew": int(covered.get(KitRoster.COVERAGE_CREW, _send_expedition_count)),
+        "tooltip": _plain_text(KitRoster.tier_hint(kits, kit, band, KitRoster.JOB_EXPEDITION,
+            _send_expedition_count))}
+
+func _form_kit_id(band: Dictionary) -> String:
+    return KitRoster.resolve_selection(_band_labor.kits(), KitRoster.JOB_EXPEDITION,
+        _band_labor.default_kit_id(KitRoster.JOB_EXPEDITION),
+        _composed_role_kit_id(band, KitRoster.JOB_EXPEDITION))
+
+func form_step_workers(step: int) -> void:
+    if _compose.verb_mission() == HudComposeVocab.COMPOSE_MISSION_SPLIT:
+        _split_workers += step
+    else:
+        _send_expedition_count += step
+    rerender()
+
+func form_step_kit(direction: int) -> void:
+    var band := verb_band()
+    var offered := KitRoster.kits_for_job(_band_labor.kits(), KitRoster.JOB_EXPEDITION)
+    if band.is_empty() or offered.is_empty():
+        return
+    var kit_id := _form_kit_id(band)
+    var index := 0
+    for i in offered.size():
+        if String((offered[i] as Dictionary).get(KitRoster.KIT_ID_KEY, "")) == kit_id:
+            index = i
+    var next: Dictionary = offered[posmod(index + direction, offered.size())]
+    _role_kit_ids[_role_kit_key(band, KitRoster.JOB_EXPEDITION)] = String(next[KitRoster.KIT_ID_KEY])
+    rerender()
+
+func form_set_strangers(order: String) -> void:
+    _strangers_order = order
+    rerender()
+
+func form_set_mode(mode: String) -> void:
+    _trade_mode = mode
+    rerender()
+
+## The form takes what was typed as the press starts (`BandFormView._commit_typed`).
+func form_step_cargo(key: String, step: float) -> void:
+    _step_cargo_amount(key, step)
+
+func form_max_cargo(key: String) -> void:
+    _max_cargo_amount(key)
+
+func form_toggle_grades(key: String) -> void:
+    _toggle_trade_grades(key)
+
+func form_step_ask(key: String, direction: int) -> void:
+    var next := float(_propose_ask.get(key, 0.0)) + HudDealingsVocab.LEG_STEP * direction
+    if next <= 0.0:
+        _propose_ask.erase(key)
+    else:
+        _propose_ask[key] = next
+    rerender()
+
+## **CHOOSE WHO**: a map pick of a known band; the form comes back with it set.
+func form_choose_destination() -> void:
+    var band := verb_band()
+    if band.is_empty():
+        return
+    _targeting.clear_preselect()
+    _targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_TRADE,
+        func(target: Dictionary) -> String:
+            var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, ComposeState.VERB_NO_TARGET)
+            var found := _targeting.trade_destination_at(band, tile.x, tile.y)
+            if found == HudConst.NO_BAND_ID:
+                return HudComposeVocab.TRADE_SEND_NEEDS_DESTINATION
+            _trade_destination = found
+            rerender.call_deferred()
+            return TargetingController.PICK_COMMITTED)
+    rerender()
+
+## **THE FORM'S ONE BUTTON**: arms the scout's destination pick, or sends the shipment, or forms the band.
+func form_go() -> void:
+    var band := verb_band()
+    if band.is_empty():
+        return
+    match _compose.verb_mission():
+        HudComposeVocab.COMPOSE_MISSION_SPLIT:
+            var workers := _split_workers
+            if split_blocked_reason(band, workers, _split_worker_pool(band)) != "":
+                return
+            close_verb_form()
+            _on_split_band_pressed(band, workers)
+        HudComposeVocab.COMPOSE_MISSION_SCOUT:
+            _flush_pending_cargo_field()
+            _arm_scout_pick(band)
+            rerender()
+        HudComposeVocab.COMPOSE_MISSION_TRADE:
+            _flush_pending_cargo_field()
+            var rows := _trade_cargo_rows(band)
+            if _trade_mode == HudDealingsVocab.TRADE_MODE_PROPOSE:
+                _commit_propose(band, _trade_destination, _send_expedition_count, _trade_manifest_lines(rows),
+                    HudDealingsVocab.leg_rows(_propose_ask))
+            else:
+                _commit_trade(band, _trade_destination, _send_expedition_count, _trade_manifest_lines(rows))
+
+## Arms the map pick with the scout form's values as they stand; the valid click sends the party.
+func _arm_scout_pick(band: Dictionary) -> void:
+    var workers := _send_expedition_count
+    var kit_id := _form_kit_id(band)
+    var default_kit := _band_labor.default_kit_id(KitRoster.JOB_EXPEDITION)
+    var strangers := _strangers_order
+    # Keeping sends no pack: the form shows none, so nothing loaded under another order goes unseen.
+    var pack_lines: Array = [] if strangers == HudDealingsVocab.STRANGERS_KEEP \
+        else _trade_manifest_lines(_trade_cargo_rows(band))
+    if strangers != HudDealingsVocab.STRANGERS_KEEP and pack_lines.is_empty():
+        return
+    _targeting.begin_verb_pick(band, HudComposeVocab.COMPOSE_MISSION_SCOUT,
+        func(target: Dictionary) -> String:
+            var tile: Vector2i = target.get(TargetingController.PICK_TILE_KEY, ComposeState.VERB_NO_TARGET)
+            close_verb_form()
+            # `Main._kit_token` omits the kit tail when the pick equals the job default, which is why
+            # the default travels beside it.
+            _targeting.send_expedition_to(band, workers, tile, kit_id, default_kit, strangers, pack_lines)
+            return TargetingController.PICK_COMMITTED)
+
+## The typed cargo field for `key`, wired to commit and to keep the keyboard across a redraw.
+func build_cargo_field(key: String, amount: float, ceiling: float) -> LineEdit:
+    return _build_cargo_field(key, amount, ceiling)
+
+## Bracket a redraw that frees cargo fields: a field losing focus inside it commits nothing.
+func begin_form_rebuild() -> void:
+    _trade_cargo_zones_rebuilding = true
+
+func end_form_rebuild() -> void:
+    _trade_cargo_zones_rebuilding = false
+
+## The Trade tab's controller, for the harness and for nothing that decides anything.
+func trade_zone() -> TradeZoneController:
+    return _trade
+
+## The Band panel's CARD rect, READ-ONLY, or a zero rect while the panel is absent or hidden: a compose
+## sheet asked for from the panel floats beside it.
+func card_rect_if_shown() -> Rect2:
+    if _panel == null or not _panel.visible:
+        return Rect2()
+    return _panel.card_rect()
+
+## The `To` row's `✕`: back to no destination, where the send arms the pick.
+func _clear_trade_destination() -> void:
+    _trade_destination = HudConst.NO_BAND_ID
+    rerender()
+
+## The Work menu's destructive entry. Scoped `work`: Forage + Hunt only — standing roles, parties and
+## an in-progress move are untouched, which is exactly what the confirm promises.
+func _on_work_unassign_all_pressed(band: Dictionary, count: int) -> void:
+    if band.is_empty() or count <= 0:
+        return
+    var places := HudWorkVocab.WORK_UNASSIGN_PLACES_ONE if count == 1 \
+        else HudWorkVocab.WORK_UNASSIGN_PLACES_MANY % count
+    var hands := 0
+    for row: Dictionary in HudBandLaborState.worked_food_rows(band):
+        hands += int(row.get("workers", 0))
+    var named := HudFormat.band_name(band)
+    var asked := HudWorkVocab.WORK_UNASSIGN_CONFIRM_FOLLOWING % [named, places]
+    if hands > 0:
+        var said := HudWorkVocab.WORK_UNASSIGN_HANDS_ONE if hands == 1 \
+            else HudWorkVocab.WORK_UNASSIGN_HANDS_MANY % HudArmyVocab.grouped(hands)
+        asked = HudWorkVocab.WORK_UNASSIGN_CONFIRM_FORMAT % [said, named, places]
+    _confirm_destructive(asked, HudWorkVocab.WORK_UNASSIGN_CONFIRM_OK,
+        func() -> void: _emit_cancel_order(band, HudComposeVocab.CANCEL_SCOPE_WORK))
+
+## Clear labor for a band at `scope` (`all` / `work` / `roles`). Main formats the
+## `cancel_order <faction> <band> <scope>` command.
+func _emit_cancel_order(band: Dictionary, scope: String) -> void:
+    if band.is_empty():
+        return
+    emit_signal("cancel_order_requested", band, scope)
+
+func _emit_unqueue(band: Dictionary, model: Dictionary) -> void:
+    emit_signal("unqueue_requested", {
+        "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
+        "x": int(model.get("x", -1)),
+        "y": int(model.get("y", -1)),
+        "herd_id": String(model.get("herd_id", "")),
+        # **THE SITE'S ADDRESS HALVES** (`Main.site_address`): a working carries its material and a road
+        # says it is a road, or the server reads the bare tile as the PATCH on that hex.
+        "material": String(model.get("material", "")),
+        "road": bool(model.get("road", false)),
+        # **THE OPTIMISTIC HALF'S TWO KEYS, AND NEITHER IS A COMMAND TOKEN**
+        # (`docs/plan_standing_upkeep.md` §4.7b ④). `kind` keys the withdrawal in the overlay
+        # (`pending_key`'s own shape) and `pending_entity` is the client-local handle a FAILED send
+        # hands back to `drop_pending_unqueue` — `assign_labor`'s rollback shape, exactly. The relay
+        # records the withdrawal BEFORE emitting, which is that shape's whole precondition.
+        # `Main.format_unqueue` reads neither.
+        "kind": String(model.get("kind", "")),
+        "pending_entity": int(band.get("entity", -1)),
+    })
+
+func _tribe_branch_label(branch: String) -> String:
+    return HudRouteVocab.branch_name(_topbar.ladder_branches() if _topbar != null else [], branch)
+
+## A tile's work that a tribe keeps opens for the tribe, as on its own page; `false` where no tribe does.
+func open_shared_work(x: int, y: int, branch: String) -> bool:
+    for band: Dictionary in _band_labor.player_bands():
+        for work: Variant in TribeRoster.works([band]):
+            if work is Dictionary and int(work.get(HudTribeVocab.WORK_X, -1)) == x \
+                    and int(work.get(HudTribeVocab.WORK_Y, -1)) == y \
+                    and String(work.get(HudTribeVocab.WORK_BRANCH, "")) == branch:
+                _open_tribe_work(TribeRoster.members(_band_labor.player_bands(),
+                    TribeRoster.tribe_id_of(band)), work)
+                return true
+    return false
+
+## **`Open` ON A SHARED WORK WITH NO STORE PAGE**: the hex first, then its crew sheet for the tribe. (A press on the row itself only goes
+## to the hex: `on_go_to_work`.) A road has no sheet, so it never gets here.
+func _open_tribe_work(members: Array, work: Dictionary) -> void:
+    var x := int(work.get(HudTribeVocab.WORK_X, -1))
+    var y := int(work.get(HudTribeVocab.WORK_Y, -1))
+    var branch := String(work.get(HudTribeVocab.WORK_BRANCH, ""))
+    focus_labor_source(x, y)
+    if branch == HudTribeVocab.ROAD_BRANCH or members.is_empty():
+        return
+    tribe_work_sheet_requested.emit(TribeRoster.tribe_id_of(members[0]), x, y, branch)
+
+## What a shared work's row calls itself when the work is a store: the thing (`Storehouse`, `Storage pit`, `Granary`) and its state
+## (`62 / 200 stored`, `building, 30%`), the band's own row's words. `{}` for any other work.
+func _tribe_store_lines(members: Array, x: int, y: int, branch: String) -> Dictionary:
+    var row := _band_labor.tile_improvement_at(x, y, branch)
+    var kind := HudStorageVocab.store_kind_name(row)
+    if kind != "":
+        var stored := HudWorkVocab.stored_line(row)
+        return {"name": kind, "state": stored if stored != "" else HudStorageVocab.STORE_BUILT_LINE}
+    var destination := String(row.get(HudStorageVocab.BUILD_DESTINATION_KEY, ""))
+    var is_store := branch == HudStorageVocab.GOODS_BRANCH or (not members.is_empty() and HudStorageVocab.is_store_branch(members[0], branch))
+    if not is_store or destination == "" or not bool(row.get("is_queued", false)):
+        return {}
+    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
+    return {"name": HudRouteVocab.rung_name_in(catalog, destination.split(HudStorageVocab.RUNG_ID_SEPARATOR)[-1]),
+        "state": HudStorageVocab.state_line(HudStorageVocab.StoreState.BUILDING,
+            float(row.get("build_fraction", HudStorageVocab.NO_BUILD_FRACTION)), [],
+            SourceForecast.build_is_repair(row, SourceForecast.BARE_SOURCE_PREFIX))}
+
+## The rung line of a shared work: the target rung's name, or - when the work keeps what stands - the
+## improvement the tile holds now.
+func _tribe_rung_line(x: int, y: int, branch: String, target_rung: String) -> String:
+    var catalog: Array = _topbar.ladder_rungs() if _topbar != null else []
+    if target_rung != "":
+        return HudRouteVocab.rung_name_in(catalog, target_rung)
+    var held := String(_band_labor.tile_improvement_at(x, y, branch).get("current_rung", ""))
+    return HudRouteVocab.rung_name_in(catalog, held) if held != "" \
+        else HudRouteVocab.branch_root_name(catalog, branch)

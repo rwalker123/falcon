@@ -326,7 +326,7 @@ static func build_specs(army: Array, sighted: Array, battles: Array, band_tiles:
 		specs.append(_party_spec(party_variant, sighted_tiles))
 	return specs
 
-## One sighted army's symbol spec (the map's, and the enemy-army card's header): their colour, the diamond, the level
+## One sighted army's symbol spec (the map's): their colour, the diamond, the level
 ## mark. `peak` is the biggest LOW bound seen of it, the strength bar's denominator: the low bound only drops when
 ## soldiers are lost, whereas the high bound narrows toward the truth as certainty rises (not a loss).
 static func sighted_spec(sight: Dictionary, turn: int, peak: int) -> Dictionary:

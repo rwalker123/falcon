@@ -14,6 +14,8 @@ const ATTENTION_KIND_STARVING := "starving"
 const ATTENTION_KIND_LOSING_POPULATION := "losing_population"
 
 const ATTENTION_KIND_IDLE_WORKERS := "idle_workers"
+const IDLE_HANDS_LABEL_FORMAT := "%d hands free"
+const IDLE_HAND_LABEL_ONE := "1 hand free"
 
 const ATTENTION_KIND_AWAITING_ORDERS := "awaiting_orders"
 
@@ -63,69 +65,30 @@ const ATTENTION_KIND_UNDER_KEPT_RUNG := "under_kept_rung"
 
 const ATTENTION_KIND_UNDER_KEPT_HERD := "under_kept_herd"
 
-# `Tended Patch (31, 18) under-kept` — the rung noun comes from HudComposeVocab.IMPROVEMENT_DONE_LABELS,
-# never retyped, so the alert and the compose sheet's done-state label name the rung identically.
-#
-# **THE `at` IS GONE, and it is a hex the row was always naming that way elsewhere**: the work board
-# writes `Forage (27, 26)` and the map's own labels carry the bare pair. It was the two characters
-# between this label fitting the popover and clipping mid-word, and the whole client already reads a
-# following `(x, y)` as *where*.
-const ATTENTION_UNDER_KEPT_LABEL_FORMAT := "%s (%d, %d) under-kept"
-
-# THE COUNTDOWN CLAUSE, and its three readings. `neglectGraceRemaining` is `(grace + 1) - neglect`:
-# `0` means the ground is reverting NOW, `N > 0` means it starts in N more turns of shortfall. The
-# third case is `hasNeglectGrace == false` — no countdown published — which must render NO number at
-# all, because a false bool beside a `0` would otherwise read as the most urgent state there is.
-#
-# **THEY LOST THEIR SUBJECTS, AND THE ROW IS WHY.** They read `the tending lapses in %d turn%s` and
-# `the ground is reverting now` when the clause was the WHOLE detail and had to say what it was about.
-# It is the second half of a sentence now — the pool and its bill lead — so the subject is already on
-# the row, and every word spent restating it is a word of the countdown that clips off the popover.
-const ATTENTION_LAPSE_SOON_FORMAT := "lapses in %d turn%s"
-
-const ATTENTION_LAPSE_NOW := "reverting now"
-
-# **NOT "nobody is keeping it"** — that named a per-source crew that does not exist, and it read as a
-# contradiction beside a detail already quoting a PARTIAL shortfall. All this case knows is that the
-# source published no countdown, so that is what it says — and it says it in the two words the row
-# has left, this being the longest of the three clauses to sit behind the longest of the two bills.
-const ATTENTION_LAPSE_UNKNOWN := "no countdown"
-
-# `Aurochs Herd under-kept` — the herd's own label; the plant web names its hex instead, which a herd
-# cannot (it migrates).
-const ATTENTION_UNDER_KEPT_HERD_LABEL_FORMAT := "%s under-kept"
-
-# **WHERE THE FACT ENDS AND THE CONSEQUENCE BEGINS**, spelled once and INTERPOLATED into the detail
-# format below rather than typed inside it. A countdown can only appear after it, and the bill before
-# it carries digits of its own — so an assertion that *no countdown is rendered* has to be made about
-# the tail, and it must split on the same string the row was joined with.
-const ATTENTION_CLAUSE_SEPARATOR := " — "
-
-# `Husbandry short 1 work — sheds in 3 turns`, and `Agriculture short 1.5 work — reverting now` on
-# the plant web. ONE format for both webs, because under the pooled model they are one sentence:
-# which POOL is short, by how much WORK, and what happens next.
-#
-# **`a turn` IS DROPPED AND THE RATE IS NOT LOST WITH IT.** Every figure the keeping model states is
-# per turn — the pool card's coverage line, the offered rung's standing price, the sim's own demand —
-# so the unit is the arc's default rather than this row's claim, and the two words it costs are two
-# words of the countdown that would otherwise clip off the popover.
-#
-# **IT QUOTES WORK, AND ITS SUBJECT IS THE SITE'S OWN CREW.** It named a POOL (`Husbandry short 1
-# work`) until `docs/plan_site_crews.md` retired the keeping pools: a patch or a herd is kept by the
-# crew on its own work row now, so the remedy is that row's stepper and the row names the crew. The
-# bill stays in the work units the sim bills it in — hands are the wrong unit once gear moves how many
-# hands a rate takes.
-## The shortfall prints to two decimals, trimmed: a real shortfall can be a few hundredths of a work
-## unit, and the one-decimal `format_work_units` would print it as `0.0`.
-const ATTENTION_UNDER_KEPT_SHORTFALL_DECIMALS := 2
-const ATTENTION_UNDER_KEPT_DETAIL_FORMAT := "Crew short %s work" \
-    + ATTENTION_CLAUSE_SEPARATOR + "%s"
-
-const ATTENTION_SHED_SOON_FORMAT := "sheds in %d turn%s"
-
-# `shedding animals now` — the noun went for the plant clauses' reason: the row above it already names
-# the herd, so *animals* was the third time this card said what was at stake.
-const ATTENTION_SHED_NOW := "shedding now"
+# ---- a place or a herd short of its keeping ----------------------------------------------------
+# The countdown is the label; why, in hands, is the line under it.
+const HERD_LEAVES_FORMAT := "%s: animals leave in %d turns"
+const HERD_LEAVES_ONE_FORMAT := "%s: animals leave in 1 turn"
+const HERD_LEAVING_FORMAT := "%s: animals are leaving"
+const PATCH_LOST_FORMAT := "%s: lost in %d turns"
+const PATCH_LOST_ONE_FORMAT := "%s: lost in 1 turn"
+const PATCH_LOST_NOW_FORMAT := "%s: being lost"
+const PATCH_SHORT_FORMAT := "%s is short of hands"
+const A_LITTLE_SHORT := "a little short of hands"
+const SHORT_OF_TOOLS := "short of tools"
+const SEND_HANDS := "Send hands"
+const TO_THE_PATCH := "To the patch"
+const TO_THE_HERD := "To the herd"
+const TO_THE_ROAD := "To the road"
+const TO_THE_BUILDING := "To the building"
+## A working, by its material: `To the stone`.
+const TO_THE_MATERIAL := "To the %s"
+## Why, then who runs the place: its hands are not the player's to send.
+const RUN_BY_FORMAT := "%s · %s it"
+const RUNS := "runs"
+const ATTENTION_KIND_PLACE_LOST := "place_lost"
+## The place in its owner's list, as the list's own link names it.
+const ATTENTION_PLACE_TAIL := "place_tail"
 
 # English plural suffix for the countdown clauses ("in 1 turn" / "in 2 turns"). Spelled once, beside
 # the formats that interpolate it.
@@ -189,7 +152,7 @@ const ATTENTION_GATHERING_LABEL := "A gathering"
 ## they went, and a second phrasing of one event is how two surfaces come to describe it differently.
 const ATTENTION_HANDOFF_DETAIL_CARRIED := "they are on its keeping now — the source's own sheet moves them"
 
-const ATTENTION_HANDOFF_DETAIL_FREED := "they are idle — the band's work board has them"
+const ATTENTION_HANDOFF_DETAIL_FREED := "they are idle — the band's list has them"
 
 ## **NON-LOCATING**, like the fork row: the event names its source in words but carries no
 ## coordinates, and parsing a tile out of a sentence to place a jump is a guess. The row reads
@@ -240,9 +203,9 @@ const ATTENTION_LEADER_CHIEF_LABEL_FORMAT := "%s has a chief"
 
 const ATTENTION_LEADER_COUNCIL_LABEL_FORMAT := "%s has an elders' council"
 
-const ATTENTION_LEADER_CHIEF_DETAIL_FORMAT := "Chief %s — see the Band tab"
+const ATTENTION_LEADER_CHIEF_DETAIL_FORMAT := "Chief %s — see the Band page"
 
-const ATTENTION_LEADER_COUNCIL_DETAIL_FORMAT := "%s speaks for them — Band tab"
+const ATTENTION_LEADER_COUNCIL_DETAIL_FORMAT := "%s speaks for them — Band page"
 
 ## The event kind this producer ingests, and the tokens its detail carries (`kind=chief name=Ash`;
 ## the council's kind token is `elder_council`). The name is everything after `name=` -- it may hold
@@ -275,11 +238,8 @@ const ATTENTION_HERD_THINNING_DETAIL_FORMAT := "down to %d%% — ease the hunt"
 
 const ATTENTION_HERD_COLLAPSING_DETAIL_FORMAT := "down to %d%% — dying out even if left alone"
 
-const ATTENTION_HERD_THINNING_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 
-const ATTENTION_HERD_THINNING_OVERFLOW_LABEL_FORMAT := "+%d more herds thinning"
 
-const ATTENTION_HERD_THINNING_OVERFLOW_DETAIL := "Jump to the next one"
 
 
 ## **THE OPENING LOADOUT IS STILL UNSPENT** (issue #629) — the turn-one outfitting window is open and
@@ -344,15 +304,12 @@ const ATTENTION_SEVERITY_WARN := "warn"
 # jump. The popover is positioned ABOVE the orb (`TurnOrb._position_popover`), so an unbounded list
 # would climb off the top of the screen and take the `Advance ▸` footer with it — hence a cap, past
 # which the remainder folds into a single overflow row that jumps to the first party beyond it.
-const ATTENTION_AWAITING_MAX_ROWS := 3
 
 # The under-kept-rung producer caps for THE SAME REASON and therefore at the same number — a mid-game
 # empire can hold a dozen improved patches, and the popover climbing off the top of the screen would
 # take the `Advance ▸` footer with it. A downward alias rather than a second literal 3: two constants
 # holding one number for one reason is how they drift apart.
-const ATTENTION_UNDER_KEPT_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 
-const ATTENTION_UNDER_KEPT_OVERFLOW_LABEL_FORMAT := "+%d more under-kept"
 
 ## **A STORE FALLING IN** with something of its own inside, which one of our bands in reach can still save. One row per store, soonest
 ## lost first, capped like the under-kept rows (the same off-screen-popover reason).
@@ -361,7 +318,6 @@ const ATTENTION_KIND_STORE_FALLING := "store_falling"
 ## or under this is raised on the orb.
 const STORE_FALLING_MAX_LIFE_LEFT := 0.5
 const STORE_LIFE_LEFT_KEY := "store_life_left"
-const STORE_FALLING_MAX_ROWS := ATTENTION_AWAITING_MAX_ROWS
 ## `Storage pit falling in`.
 const STORE_FALLING_LABEL_FORMAT := "%s falling in"
 ## `200 food inside · lost in 11 turns`. The countdown's lowest value is 1: the store is lost when the coming turn resolves.
@@ -372,14 +328,9 @@ const STORE_FALLING_LOST_FORMAT := "lost in %d turns"
 const STORE_FALLING_MANY_FORMAT := "%d goods inside"
 const STORE_FALLING_GOOD_FORMAT := "%d %s"
 const STORE_FALLING_GOODS_SEPARATOR := ", "
-const STORE_FALLING_OVERFLOW_LABEL_FORMAT := "+%d more falling in"
-const STORE_FALLING_OVERFLOW_DETAIL := "Jump to the next one"
 
-const ATTENTION_UNDER_KEPT_OVERFLOW_DETAIL := "Jump to the next one going feral"
 
-const ATTENTION_AWAITING_OVERFLOW_LABEL_FORMAT := "+%d more awaiting orders"
 
-const ATTENTION_AWAITING_OVERFLOW_DETAIL := "Jump to the next parked party"
 
 # The row's context line: "<mission> · <objective>" (the objective is the party's own
 # tile). Mission words come from HudExpeditionVocab.EXPEDITION_MISSION_LABELS, the demand
@@ -493,6 +444,9 @@ const PROPOSAL_NOT_NOW_LABEL := "Not now"
 const PROPOSAL_APPROVE_TOOLTIP := "The chief declares this build and raises any keep order it names."
 const PROPOSAL_NOT_NOW_TOOLTIP := "Hide this proposal for a while."
 ## The two actions the orb reports, and the payload key naming one.
+## What a row is about where neither its subject nor its hex names that for good.
+const ATTENTION_ABOUT := "about"
+const ATTENTION_ABOUT_HELD_FORMAT := "%d:%s"
 const PROPOSAL_ACTION_KEY := "action"
 const PROPOSAL_ACTION_APPROVE := "approve"
 const PROPOSAL_ACTION_DEFER := "defer"
@@ -532,3 +486,24 @@ static func is_answered_camp_kind(kind: String) -> bool:
 
 static func answered_camp_surface(kind: String) -> String:
     return kind.trim_prefix(ATTENTION_KIND_ANSWERED_CAMP_PREFIX)
+
+## A row's herd, which holds its identity while it walks.
+const ATTENTION_HERD_ID := "herd_id"
+## What one band adds to a need that folds several.
+const ATTENTION_MEMBER := "member"
+const ATTENTION_KIND_LOW_MORALE := "low_morale"
+const LOW_MORALE_LABEL_FORMAT := "%s low on morale"
+const LOW_MORALE_DETAIL_FORMAT := "%d%% output"
+## A proposal block's short name, its food gain, what it folds with, and the band's free and working hands.
+const PROPOSAL_PHRASE_KEY := "phrase"
+const PROPOSAL_GAIN_KEY := "food_saved"
+const PROPOSAL_LIKE_KEY := "like"
+const PROPOSAL_FREE_KEY := "free"
+const PROPOSAL_HANDS_KEY := "hands"
+
+
+## Proposals alike in what they do and how far, whatever their sentence.
+static func like_of(proposal: Dictionary) -> String:
+    var verb := String(proposal.get("verb", ""))
+    var rung := String(proposal.get("rung", ""))
+    return "" if verb == "" and rung == "" else "%s:%s" % [verb, rung]

@@ -59,7 +59,7 @@ func _draw() -> void:
 	_render_origin = map_view.last_origin + center_offset
 
 	# Draw background
-	draw_rect(Rect2(Vector2.ZERO, buffer_size), Color(0.3, 0.35, 0.25, 1.0))
+	draw_rect(Rect2(Vector2.ZERO, buffer_size), map_view.backdrop_color())
 
 	# Determine if using textured rendering
 	var mgr = map_view.get_node_or_null("/root/TerrainTextureManager")

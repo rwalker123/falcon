@@ -9,6 +9,8 @@ extends RefCounted
 ## HUD and hands the reference band back. Fixtures are shaped as the native decoder writes them.
 
 ## The checkpoints this chapter owes the walk: assertions plus frames saved, as a FLOOR.
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const EXPECTED_CHECKPOINTS := 512
 
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
@@ -61,7 +63,8 @@ const PANEL_RESERVER := &"band_panel"
 ## The window this chapter's frames are drawn at; it never inherits the one before it.
 const CHAPTER_CANVAS := Vector2i(1920, 1080)
 const NARROW_RESERVER := &"warn_narrow_probe"
-const NARROW_LEFT_RESERVE := 640.0
+## Includes the left column's width, which a stage screen does not have taken from it.
+const NARROW_LEFT_RESERVE := 1352.0
 const EDGE_EPSILON := 0.5
 const OUR_COLOR := Color(0.93, 0.31, 0.62)
 const BIG_GRID_WIDTH := 96
@@ -101,7 +104,6 @@ const KIND_DEPOSIT_AT := Vector2i(73, 20)
 const KIND_LAND_AT := Vector2i(74, 20)
 const FARMS_AMONG_MANY := 3
 ## How far, in pixels, the hex mark's centre may sit from the centre of the name beside it.
-const MARK_CENTRE_TOLERANCE := 1.5
 ## The tolerance on the place icon's box.
 const ICON_BOX_TOLERANCE := 1.0
 ## The width tolerance between the picture buttons of one row.
@@ -118,18 +120,12 @@ func run(harness) -> void:
 	h._canvas_size = CHAPTER_CANVAS
 	await h._settle()
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.set_dock(SIDE_RIGHT)
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, panel.current_reservation_size(), false)
 	await h._settle()
 	h._assert_hud("the stage starts clear of the docked band panel",
-		h._hud.stage().region().get_global_rect().position.x >= panel.current_reservation_size())
+		h._hud.stage().region().get_global_rect().position.x >= panel.card_rect().end.x)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
 	h._hud.places_view_changed.connect(func(view: Dictionary) -> void: _views.append(view))
@@ -170,7 +166,6 @@ func run(harness) -> void:
 	FactionNames.reset()
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, 0.0, false)
 	await h.get_tree().process_frame
 	h._hud.update_overlay(prior_turn, {})
 	h._hud.update_band_alerts([BandFx.band_fixture()])
@@ -566,10 +561,27 @@ func _stepper_states(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 
 
-# ---- the tile card's name ----------------------------------------------------------------------------------------------
+# ---- the panel's names of the peoples ------------------------------------------------------------------------------------
 
-func _mark(people: int) -> Button:
-	return h._hud.find_child(HudWarnVocab.NAME_CHIP_PREFIX + str(people), true, false) as Button
+## The colour the heading line draws the people's name in.
+func _drawn_color(people: int) -> Color:
+	for node: Node in (h._hud._landpanel as LandPanelController).view.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.is_visible_in_tree() and button.text == FactionMark.faction_name(people):
+			return button.get_theme_color("font_disabled_color" if button.disabled else "font_color")
+	return Color.TRANSPARENT
+
+
+## The panel's quiet word naming `people`, `{}` where it has none.
+func _mark(people: int) -> Dictionary:
+	for entry: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("quiet", []):
+		if String(entry["text"]) == FactionMark.faction_name(people):
+			return entry
+	return {}
+
+
+func _is_link(people: int) -> bool:
+	return not (_mark(people).get("action", {}) as Dictionary).is_empty()
 
 
 func _name_marks(band: Dictionary) -> void:
@@ -577,53 +589,39 @@ func _name_marks(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.show_tile_selection(_tile())
 	await h._settle()
-	var mark := _mark(THEIRS)
-	h._assert_hud("name: the tile card's title line carries %s" % THEIR_NAME, mark != null and mark.text.strip_edges() == THEIR_NAME)
-	h._assert_hud("name: it wears that people's colour", mark != null
-		and mark.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
-	h._assert_hud("name: it lights up under the mouse, with a hand cursor", mark != null
-		and mark.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND and mark.get_theme_stylebox("hover") is StyleBoxFlat)
-	h._assert_hud("name: its hover says what it opens", mark != null and mark.tooltip_text == HudWarnVocab.NAME_TIP)
-	h._assert_hud("name: it is on the title row, not in the drawer", mark != null and mark.get_parent().name == "CardHeaderRow")
-	h._assert_hud("name: the drawer has no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
+	h._assert_hud("name: the panel's line carries %s" % THEIR_NAME, not _mark(THEIRS).is_empty())
+	h._assert_hud("name: it is a link in their colour, and its hover says what it opens", _is_link(THEIRS)
+		and _drawn_color(THEIRS) == WarnOffPlaces.people_color(THEIRS)
+		and String(_mark(THEIRS)["tooltip"]) == HudWarnVocab.NAME_TIP)
+	h._assert_hud("name: there are no warn-off lines any more", h._hud.find_child("WarnOffLines", true, false) == null)
 	await h._save("warn_name_tile")
-	# A place they work that we do not: the name stays, as a plain label with no link.
+	# A place they work that we do not: the name stays, as plain words with no link.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)]}))
 	await h._settle()
-	var plain: Node = h._hud.find_child(HudWarnVocab.NAME_CHIP_PREFIX + str(THEIRS), true, false)
-	var plain_name := plain.find_child("Name", true, false) as Label if plain != null else null
-	h._assert_hud("name plain: a place only they work still carries their name, in their colour",
-		plain_name != null and plain_name.text == THEIR_NAME
-		and plain_name.get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS))
-	h._assert_hud("name plain: it is a label, not a link: no hand cursor, no hover, no tip",
-		plain != null and not (plain is Button) and plain.mouse_filter == Control.MOUSE_FILTER_IGNORE
-		and plain_name.mouse_default_cursor_shape == Control.CURSOR_ARROW and plain_name.tooltip_text == ""
-		and plain_name.mouse_filter == Control.MOUSE_FILTER_IGNORE)
-	h._assert_hud("name plain: it is on the title row", plain != null and plain.get_parent().name == "CardHeaderRow")
+	h._assert_hud("name plain: a place only they work still carries their name", not _mark(THEIRS).is_empty())
+	h._assert_hud("name plain: it is words, not a link, and says nothing on hover",
+		not _is_link(THEIRS) and String(_mark(THEIRS)["tooltip"]) == "")
+	h._assert_hud("name plain: it stands on the heading line in that people's colour",
+		_drawn_color(THEIRS) == WarnOffPlaces.people_color(THEIRS))
 	await h._save("warn_name_plain")
 	# Hostile with them: every place of theirs is a way in, so the name links again.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)],
 		"hostilities": [{"other_faction": THEIRS, "since_turn": SINCE_TURN, "last_attack_turn": TURN - 2, "started_by": THEIRS,
 			"war_leader": "Orrin"}]}))
 	await h._settle()
-	h._assert_hud("name hostile: a hostile people's name is a link on a place we do not work",
-		_mark(THEIRS) != null and _mark(THEIRS).tooltip_text == HudWarnVocab.NAME_TIP)
+	h._assert_hud("name hostile: a hostile people's name is a link on a place we do not work", _is_link(THEIRS))
 	# Something stands there (they hold it against us): a shared site, so a link.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND, false)],
 		"held_sources": [{"holder": THEIRS, "against": 0, "source": _source(), "unit": 77, "since_turn": TURN - 2}]}))
 	await h._settle()
-	h._assert_hud("name stands: a place where something stands is a link", _mark(THEIRS) != null)
+	h._assert_hud("name stands: a place where something stands is a link", _is_link(THEIRS))
 	h._hud.update_warn_off(_section())
 	await h._settle()
-	# Two peoples on one hex: two names, each its own colour.
+	# Two peoples on one hex: two names.
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(_source(), SOURCE_X, SOURCE_Y, THEIRS, THEIR_BAND),
 		_working(_source(), SOURCE_X, SOURCE_Y, THEIRS_TWO, THEIR_TWO_BAND)]}))
 	await h._settle()
-	h._assert_hud("name: two peoples on a hex are two names", _mark(THEIRS) != null and _mark(THEIRS_TWO) != null
-		and _mark(THEIRS_TWO).get_theme_color("font_color") == WarnOffPlaces.people_color(THEIRS_TWO))
-	var hex_mark := _mark(THEIRS).get_child(0) as Control
-	var drift := absf(hex_mark.get_global_rect().get_center().y - _mark(THEIRS).get_global_rect().get_center().y)
-	h._assert_hud("name: the hex sits on the text's line, %.1f px off (<= %.1f)" % [drift, MARK_CENTRE_TOLERANCE], drift <= MARK_CENTRE_TOLERANCE)
+	h._assert_hud("name: two peoples on a hex are two names", _is_link(THEIRS) and _is_link(THEIRS_TWO))
 	await h._save("warn_name_two_peoples")
 	# A herd standing on the hex counts.
 	var herd := FixtureHerd.assign_preview_herd(HERD_ID, HERD_SPECIES, "thriving", 0.3)
@@ -636,9 +634,9 @@ func _name_marks(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section({"foreign_workings": [_working(herd_source, SOURCE_X + 1, SOURCE_Y, THEIRS, THEIR_BAND)]}))
 	h._hud.show_herd_selection(herd)
 	await h._settle()
-	h._assert_hud("name: a herd standing there puts the name on its card", _mark(THEIRS) != null)
+	h._assert_hud("name: a herd standing there puts the name on its line", _is_link(THEIRS))
 	await h._save("warn_name_herd")
-	_mark(THEIRS).pressed.emit()
+	(h._hud._landpanel as LandPanelController).on_action(_mark(THEIRS).get("action", {}), null)
 	await h._settle()
 	h._assert_hud("name: pressing it opens the screen on that people and place",
 		h._hud.warn_places().is_showing() and h._hud.warn_places().people() == THEIRS
@@ -1004,8 +1002,8 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.update_dealings([demand, offer, peace])
 	await h._settle()
-	h._assert_hud("waiting: the demand is one line, '%s want you to leave'" % THEIR_NAME,
-		_has_text(panel, "%s want you to leave" % THEIR_NAME))
+	h._assert_hud("waiting: the demand is one line, '%s wants you to leave'" % THEIR_NAME,
+		_has_text(panel, "%s wants you to leave" % THEIR_NAME))
 	h._assert_hud("waiting: the stay offer is one line", _has_text(panel, HudWarnVocab.ORB_STAY_FORMAT % THEIR_NAME))
 	h._assert_hud("waiting: neither has Leave, Pay or Refuse buttons inline",
 		Q.find_button_by_text(panel, HudWarnVocab.ACTION_LEAVE) == null and Q.find_button_by_text(panel, HudWarnVocab.ACTION_PAY_TO_STAY) == null)
@@ -1033,21 +1031,21 @@ func _entry_points(panel: BandCityPanel, band: Dictionary) -> void:
 	# The orb: an incoming ask has its own row, whose Open brings that ask's card (not the Dealings tab) to the stage.
 	h._hud.update_dealings([demand])
 	var orb: Array = h._hud.asks().attention_rows()
-	h._assert_hud("orb: a lone demand reads '%s want you to leave'" % THEIR_NAME, String(orb[0]["label"]) == "%s want you to leave" % THEIR_NAME)
+	h._assert_hud("orb: a lone demand reads '%s wants you to leave'" % THEIR_NAME, String(orb[0]["label"]) == "%s wants you to leave" % THEIR_NAME)
 	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, int(demand["id"]))
 	await h._settle()
 	h._assert_hud("orb: the row puts the demand's card on the stage", h._hud.stage().showing_id() == HudStageVocab.ask_surface(int(demand["id"])))
 	h._hud._turnorb.open_attention_list()
 	await h._settle()
 	await h._save("warn_orb_demand")
-	h._hud._turnorb._turn_orb._close_popover()
+	Probe.close(h._hud)
 	h._hud.warn_places().close()
 	h._hud.update_dealings([offer])
 	orb = h._hud.asks().attention_rows()
 	h._assert_hud("orb: a lone stay offer reads offer to pay", String(orb[0]["label"]) == HudWarnVocab.ORB_STAY_FORMAT % THEIR_NAME)
 	h._hud.update_dealings([peace])
 	orb = h._hud.asks().attention_rows()
-	h._assert_hud("orb: a lone peace reads offer peace", String(orb[0]["label"]) == HudWarnVocab.ORB_PEACE_FORMAT % THEIR_NAME)
+	h._assert_hud("orb: a lone peace reads offers peace", String(orb[0]["label"]) == HudWarnVocab.ORB_PEACE_FORMAT % THEIR_NAME)
 	h._hud._turnorb._on_turn_orb_panel_requested(HudAskVocab.ATTENTION_KIND, int(peace["id"]))
 	await h._settle()
 	h._assert_hud("orb: a peace row leaves the screen shut", not h._hud.warn_places().is_open())
@@ -1451,23 +1449,22 @@ func _voice_states(panel: BandCityPanel, tribal_band: Dictionary) -> void:
 		and Q.find_button_by_text(panel, HudDealingsVocab.HOSPITALITY_OPEN_LABEL) == null
 		and panel.find_child(HudWarnVocab.PLACES_ROW_NAME_PREFIX + str(THEIRS), true, false) == null
 		and not _has_text(panel, HudDealingsVocab.TREATY_NONE))
-	h._assert_hud("band tab, tribe: what waits is not here, it is the tribe's", not _has_text(panel, "%s want you to leave" % THEIR_NAME)
+	h._assert_hud("band tab, tribe: what waits is not here, it is the tribe's", not _has_text(panel, "%s wants you to leave" % THEIR_NAME)
 		and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) == null)
 	await h._save("band_peoples_tribe")
 	h._hud._bandpanel.render_tribe(OUR_TRIBE)
 	await h._settle()
 	h._assert_hud("tribe page: what waits on our answer is here, then the diplomacy",
-		_has_text(panel, "%s want you to leave" % THEIR_NAME) and Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null)
+		_has_text(panel, "%s wants you to leave" % THEIR_NAME) and Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null)
 	h._assert_hud("tribe page: the Peoples badge counts what waits, hot",
-		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == "2"
-		and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[1] % 2)
 	await h._save("warn_tribe_peoples_left")
 	_has_tribe = false
 	h._hud.update_band_alerts([plain])
 	h._hud.show_unit_selection(plain)
 	await h._settle()
 	h._assert_hud("band tab, no tribe: what waits on this band's answer is here",
-		_has_text(panel, "%s want you to leave" % THEIR_NAME) and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) != null)
+		_has_text(panel, "%s wants you to leave" % THEIR_NAME) and panel.find_child(HudDealingsVocab.TREATY_BLOCK_NAME, true, false) != null)
 	h._assert_hud("band tab, no tribe: Offer peace… and Welcome stand under the hostile people, and no treaty proposal or places row",
 		Q.find_button_by_text(panel, HudWarnVocab.OFFER_PEACE_LABEL) != null
 		and Q.find_button_by_text(panel, HudDealingsVocab.TREATY_PROPOSE_LABEL) == null
@@ -1707,7 +1704,7 @@ func _narrow_stage(band: Dictionary) -> void:
 	h._hud.update_warn_off(_section())
 	h._hud.update_dealings([])
 	WorldFx.occupy_right_dock(h._hud, true)
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE)
 	await h._settle()
 	var region: Rect2 = h._hud.stage().region().get_global_rect()
 	await _open(THEIRS, _source())
@@ -1722,7 +1719,7 @@ func _narrow_stage(band: Dictionary) -> void:
 	await h._save("warn_places_narrow")
 	h._hud.warn_places().close()
 	WorldFx.occupy_right_dock(h._hud, false)
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, 0.0)
 	await h._settle()
 
 
@@ -1773,14 +1770,14 @@ func _long_goods_list(band: Dictionary) -> void:
 		deep > 0 and absi(scroll.scroll_vertical - kept) <= int(ceil(FIT_TOLERANCE)))
 	h._assert_hud("long list: with a good named the send is live", _send_button() != null and not _send_button().disabled)
 	await h._save("warn_places_pay_long_list_end")
-	MAIN_SCRIPT.push_hud_strip(h._hud, SHORT_RESERVER, SIDE_BOTTOM, SHORT_BOTTOM_RESERVE, false)
+	h._hud.set_reserved_inset(SHORT_RESERVER, SIDE_BOTTOM, SHORT_BOTTOM_RESERVE)
 	await h._settle()
 	h._hud.warn_places().render()
 	await h._settle()
 	h._assert_hud("short room: the turns scroll with the goods", scroll.is_ancestor_of(_node("WarnTurnsRow")) and _cancel_beside_send())
 	_assert_foot_in_card("short room")
 	await h._save("warn_places_pay_short_room")
-	MAIN_SCRIPT.push_hud_strip(h._hud, SHORT_RESERVER, SIDE_BOTTOM, 0.0, false)
+	h._hud.set_reserved_inset(SHORT_RESERVER, SIDE_BOTTOM, 0.0)
 	(_node(WarnPlacesPanel.NODE_CANCEL) as Button).pressed.emit()
 	await h._settle()
 	await h._settle()
@@ -1800,6 +1797,9 @@ func _assert_foot_in_card(label: String) -> void:
 	for button: Button in [_node(WarnPlacesPanel.NODE_CANCEL), _send_button()]:
 		h._assert_hud("%s: %s is in view" % [label, button.tooltip_text], card.encloses(button.get_global_rect()) and button.size.x > 0.0)
 
+
+const CLEAR_DRIFT := 0.01
+const CLEAR_SHRINK := 0.5
 
 # ---- real scale over a real MapView ---------------------------------------------------------------------------------------------
 
@@ -2011,6 +2011,20 @@ func _worked_band() -> Dictionary:
 
 
 ## Wire a real map the way `Main` does: the HUD emits, the map holds, a click on the map goes back.
+## The map is held where it stands when its clear area changes, so the drawn map is kept, not drawn again.
+func _assert_clear_rect_keeps_cache(map: MapView) -> void:
+	var held := map._clear_canvas
+	var base := map.get_viewport_rect()
+	map.set_clear_rect(base)
+	var origin := map.last_origin
+	var radius := map.last_hex_radius
+	map._cache_valid = true
+	map.set_clear_rect(Rect2(base.position, base.size * CLEAR_SHRINK))
+	h._assert_hud("real: a clear area that leaves the map where it was drawn keeps its cache",
+		map.last_origin.distance_to(origin) < CLEAR_DRIFT and is_equal_approx(map.last_hex_radius, radius)
+		and map._cache_valid)
+	map.set_clear_rect(held)
+
 func _wire_map(map: MapView) -> void:
 	h._hud.places_view_changed.connect(map.set_places_view)
 	h._hud.place_tile_requested.connect(map.select_and_reveal_tile)
@@ -2060,6 +2074,7 @@ func _real_scale_states() -> void:
 	h._assert_hud("real: %d of the %d places are Farms (got %d)" % [FARMS_AMONG_MANY, BIG_PLACES, farm_names], farm_names >= FARMS_AMONG_MANY)
 	h._hud._band_labor.set_foreign_bands([])
 	await h._save("warn_places_38")
+	_assert_clear_rect_keeps_cache(map)
 	# The stepper moves to the next site and selects its hex.
 	h._hud.warn_places().step_site(1)
 	# One frame on, the card already fits its content: no tall flash before the layout runs.
@@ -2316,9 +2331,13 @@ func _feed_states() -> void:
 		{"tick": TURN, "kind": "source_scattered", "faction": 0, "label": "Brackfolk soldiers sent your hunters home", "detail": herd_scattered, "seq": 9103},
 		{"tick": TURN, "kind": "source_scattered", "faction": 0, "label": "Brackfolk soldiers sent hunters off a herd", "detail": gone_herd, "seq": 9104},
 	])
-	dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, dock)
 	await h._save("warn_feed_scattered")
+	await EventLog.close(h)
+	# All four on the map, so each row's link is drawn.
+	var lines_before := dock.recent_count()
+	dock.set_recent_count(EventDockPanel.RECENT_COUNT_MAX)
+	await h._settle()
 	var rung_of := func(seq: int) -> String:
 		for event in dock._events:
 			if int(event.get("seq", 0)) == seq:
@@ -2336,6 +2355,7 @@ func _feed_states() -> void:
 		(button as Button).pressed.emit()
 	h._assert_hud("feed: Go there centres the tile, and a herd in view where it stands (got %s)" % str(focused),
 		focused.has(Vector2i(SOURCE_X, SOURCE_Y)) and focused.has(Vector2i(SOURCE_X, SOURCE_Y + 1)))
+	dock.set_recent_count(lines_before)
 	dock.queue_free()
 	await h.get_tree().process_frame
 	h._hud.alert_focus_requested.disconnect(jump)

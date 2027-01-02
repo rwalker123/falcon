@@ -8,6 +8,7 @@ extends RefCounted
 ## **THE COMMAND LINES ARE ASSERTED BY EQUALITY** through the real `Main` builders: a payload can carry a
 ## perfectly good order and still be formatted into a line the server parses as something else.
 
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 const EXPECTED_CHECKPOINTS := 66
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -504,17 +505,17 @@ func _open_feed() -> void:
 			"battle=11 field=33,9 units=6"),
 	])
 	await h._settle()
-	h._assert_hud("open feed: a unit battle_started leaves the dock collapsed", not dock.is_expanded())
+	h._assert_hud("open feed: a unit battle_started opens nothing", not h._hud.is_listing_open())
 	for event in dock._events:
-		var label: String = dock._row_label(event)
+		var label: String = dock.words.row_label(event)
 		h._assert_hud("open feed: '%s' keeps the sim's label and never says camp 0" % label,
 			label.find("amp 0") == -1 and label.find("Band 0") == -1 and label.find("in the open") != -1)
-	var phrase := EventDockPanel.detail_phrase("battle=11 field=33,9 units=5,900")
-	h._assert_hud("open feed: the detail words the hex and hides the unit ids (got '%s')" % phrase,
-		phrase.find("In the open (33, 9)") != -1 and phrase.find("900") == -1)
+	var phrase := EventWords.detail_phrase("battle=11 field=33,9 units=5,900")
+	h._assert_hud("open feed: the detail says in the open, with no coordinates or unit ids (got '%s')" % phrase,
+		phrase.find("In the open") != -1 and phrase.find("33") == -1 and phrase.find("900") == -1)
 	dock.ingest_events([_news_row(7103, "battle_started", "Grey wolves attack the camp",
 		"band=1 battle=12 army=8.000 militia=4.000 pack=6.000 species=Grey Wolf Pack")])
-	h._assert_hud("open feed: a pack battle_started leaves the dock collapsed", not dock.is_expanded())
+	h._assert_hud("open feed: a pack battle_started opens nothing", not h._hud.is_listing_open())
 	await h._save("open_battle_feed")
 	dock.queue_free()
 	await h._settle()
@@ -594,7 +595,6 @@ func _war_news() -> void:
 	for channel in HudEventVocab.CHANNEL_ORDER:
 		dock.set_channel_enabled(String(channel), true)
 	dock.reset()
-	dock.set_expanded(true)
 	dock.ingest_events([
 		_news_row(7001, "camp_raided", "Cinderford of Faction 1 raided by us", "band=31 from=1 to=0 side=gained captives=2"),
 		_news_row(7002, "camp_raided", "Saltmarch was raided by Faction 2", "band=7 from=0 to=2 side=lost captives=1"),
@@ -617,7 +617,7 @@ func _war_news() -> void:
 	}
 	for seq in expected:
 		var event: Dictionary = by_seq.get(seq, {})
-		var got: String = dock._row_label(event) if not event.is_empty() else "(no row)"
+		var got: String = dock.words.row_label(event) if not event.is_empty() else "(no row)"
 		h._assert_hud("war news: row %d reads '%s' (got '%s')" % [seq, expected[seq], got], got == expected[seq])
 	h._assert_hud("war news: a raid is Notable on both sides",
 		by_seq[7001]["rung"] == HudEventVocab.RUNG_NOTABLE and by_seq[7002]["rung"] == HudEventVocab.RUNG_NOTABLE)
@@ -626,10 +626,12 @@ func _war_news() -> void:
 	h._assert_hud("war news: a conquest is Alert, including the band we gained",
 		by_seq[7005]["rung"] == HudEventVocab.RUNG_ALERT and by_seq[7006]["rung"] == HudEventVocab.RUNG_ALERT)
 	h._assert_hud("war news: no raw ids or captives token reach the detail phrase",
-		EventDockPanel.detail_phrase("band=31 from=1 to=0 side=gained captives=2") == "")
+		EventWords.detail_phrase("band=31 from=1 to=0 side=gained captives=2") == "")
 	h._assert_hud("war news: every row is in the dock's visible set at the default detail level",
-		dock._visible_events().size() == expected.size())
+		dock.visible_events().size() == expected.size())
+	await EventLog.open(h, dock)
 	await h._save("war_news")
+	await EventLog.close(h)
 	dock.queue_free()
 	await h._settle()
 	FactionNames.reset()

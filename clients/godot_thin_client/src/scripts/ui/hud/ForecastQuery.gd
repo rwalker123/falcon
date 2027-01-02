@@ -36,7 +36,7 @@ const KIND_WORK_PARTY := "work_party_forecast"
 const WORK_PARTY_SOURCE_HUNT := "hunt"
 const WORK_PARTY_SOURCE_FORAGE := "forage"
 const WORK_PARTY_SOURCE_EXTRACT := "extract"
-## **THE DEPOSIT SHEET'S CREW CURVE** (issue #663) — one row per crew size, each the WHOLE crew's cut
+## **A DEPOSIT JOB'S CREW CURVE** (issue #663) — one row per crew size, each the WHOLE crew's cut
 ## this turn at the working's standing rung with the band's kit applied (its carry capping the cut),
 ## how many whole kits the crew holds, and what they would cut once the working stands one rung up. The deposit twin of
 ## `KIND_HUNT_CREW_TAKE`, keyed the same way: on the band's pool, so a stepper tick asks nothing new.
@@ -90,7 +90,7 @@ const STALE_AFTER_MSEC := 400
 ## `HudComposeVocab.FORECAST_FAILED_FORMAT`: every one of these is a CLIENT bug if it ever fires in
 ## normal play, so the token rides one honest failure line rather than earning a sentence for a state
 ## the UI is built to make unreachable. What `invalid_crew` earned instead is the clamp that stops the
-## client asking for it at all (`DrawerComposeController._crew_take_workers`).
+## client asking for it at all (`JobReads.crew_take_workers`).
 ##
 ## `QUERY_ERROR_TRANSPORT` says nothing about the question. A refused connect, the worker's read
 ## timeout, a decode error, a HUD standing up before `Main` has a command client — every one of them

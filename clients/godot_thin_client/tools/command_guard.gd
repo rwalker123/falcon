@@ -60,10 +60,13 @@ const BAND_PANEL_SCENE := preload("res://src/ui/BandCityPanel.tscn")
 const MAP_VIEW_SCRIPT := preload("res://src/scripts/MapView.gd")
 ## `Main`'s command-text builders are pure statics precisely so they can be reached without standing
 ## up the app scene — the `escape_claimant` precedent.
+const NEED := preload("res://src/scripts/ui/hud/Need.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 ## The world's kit roster, shared with both preview harnesses — one roster, one set of ids, so the
 ## `kit <id>` token this guard emits is the token those frames are read against.
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 ## **THE OUTFITTING ORDER THE CARD COMMITS.** The material half is a pick list of one and the kit half
 ## a pre-fill of one, because what this guard reads off the line is the BAND TOKEN — a longer order
@@ -596,7 +599,7 @@ func _drive_send_expedition() -> void:
 	_hud._bandpanel._send_expedition_count = PARTY_WORKERS
 	_hud._bandpanel.rerender()
 	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_EXPEDITION_CONFIRM_META,
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META,
 		"scout verb sheet")
 	await _settle()
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})
@@ -611,6 +614,46 @@ func _open_verb_sheet(mission: String) -> void:
 	_hud.show_unit_selection(band)
 	_hud._bandpanel.dispatch_verb(mission, _hud._band_labor.panel_band())
 
+## Where the open verb's sheet stands: the big view for Scout, Trade and Split, else the left card.
+func _sheet_root() -> Node:
+	var forms: BandFormController = _hud._jobs.forms
+	return forms.view if forms.is_open() else _hud.allocation_panel
+
+## Step a form's spinner (`strangers`, `mode`) to `id` by its own arrow.
+func _press_choice(id: String, block: String, where: String) -> void:
+	var forms: BandFormController = _hud._jobs.forms
+	for _press in HudDealingsVocab.CHOICE_COUNT:
+		var spinner := _find_meta_control_in(forms.view, HudDealingsVocab.CHOICE_META)
+		var found := false
+		for node: Node in _all_with_meta(forms.view, HudDealingsVocab.CHOICE_META):
+			if node.find_child(block + "_next", true, false) != null:
+				spinner = node as Control
+				found = true
+		if not found:
+			break
+		if String(spinner.get_meta(HudDealingsVocab.CHOICE_META)) == id:
+			return
+		var arrow := spinner.find_child(block + "_next", true, false) as Button
+		if arrow.disabled:
+			break
+		arrow.pressed.emit()
+	_fail("diplomacy: the %s offers no live `%s` choice" % [where, id])
+
+## The trade form's `+` for the asked good `key`, turning to the page that holds it.
+func _press_ask(key: String) -> void:
+	var forms: BandFormController = _hud._jobs.forms
+	for _page in forms.view.pages():
+		for node: Node in _all_with_meta(forms.view, HudDealingsVocab.LEG_STEP_META):
+			if node is Button and String(node.get_meta(HudDealingsVocab.LEG_STEP_META)) == key \
+					and (node as Button).text == LookStyle.RAISE_GLYPH:
+				(node as Button).pressed.emit()
+				return
+		var next := forms.view.find_child("page_next", true, false) as Button
+		if next == null or next.disabled:
+			break
+		next.pressed.emit()
+	_fail("diplomacy: the trade form asks for no `%s`" % key)
+
 ## `recall_expedition` — the parties zone's row `✕` (its confirm dialog wraps this same call).
 func _drive_recall_expedition() -> void:
 	_hud._bandpanel._on_recall_expedition_pressed(_party_fixture())
@@ -623,23 +666,29 @@ func _drive_split_band() -> void:
 	_hud._bandpanel._on_split_band_pressed(_band_fixture(), SPLIT_WORKERS)
 	await _settle()
 
-## **A HERD PAST THE APRON COMMITS `assign_labor`** — the herd drawer's sheet, pressed on a herd
+## **A HERD PAST THE APRON COMMITS `assign_labor`** — the herd's job, `Start` pressed on a herd
 ## beyond the band's `band_work_range` (`docs/plan_civilization_steps.md` §One work party). The gate
-## proves the far sheet emits the ordinary hunt line the real parser takes.
+## proves the far job emits the ordinary hunt line the real parser takes.
 ##
 ## **TWO OPENS**, for the reason the kit drives state: the first is the source change (which drops the
-## composed kit so the herd's own default stands), the second re-renders so the commit's `pressed`
-## closure carries the kit written between them.
+## composed kit so the herd's own default stands), the second draws the job on the kit written between
+## them.
 func _drive_far_herd_assign_labor() -> void:
 	var herd := _far_herd_fixture()
+	# The job stands in the hex's panel, so the herd is selected on its hex.
+	herd["tile_info"] = {"x": FAR_HERD_X, "y": FAR_HERD_Y, "visibility_state": "active"}
 	_hud.show_herd_selection(herd)
 	await _settle()
-	_hud._drawercompose.open_herd_compose(herd)
+	_hud._drawercompose.orders.open_herd_job(String(herd["id"]))
 	await _settle()
 	_hud._compose.set_hunt_kit_id(BandFx.KIT_ID_NONE)
-	_hud._drawercompose.open_herd_compose(herd)
+	_hud._drawercompose.orders.open_herd_job(String(herd["id"]))
+	_hud._jobs.open_big()
 	await _settle()
-	_press_meta_button(_hud, HudWidgets.COMPOSE_COMMIT_META, "far herd compose")
+	if not JobReadout.press(_hud._jobs.view, JobVocab.START):
+		_fail("far herd job: no `%s` to press" % JobVocab.START)
+	await _settle()
+	_hud._jobs.close()
 	await _settle()
 
 ## `assign_labor` with the KIT TAIL, on ALL THREE grammars. The drive
@@ -772,15 +821,18 @@ func _drive_assign_labor_kits() -> void:
 ## **`band_order` - THE CHIEF'S ORDERS** (#860). `BandOrdersController` is the one emitter behind every
 ## button on the Work tab and the sheets, so it is driven through its own sends and each payload is run
 ## through `Main.format_band_order`: the text must be the grammar `sim_runtime::command_text` parses.
-## The chief's proposal verbs, off the same orb signal the HUD relays: Approve names the band alone, Not now
+## The chief's proposal verbs, off the signal the HUD relays them on: Approve names the band alone, Not now
 ## names the build key too (a tile build's key carries its tile).
 func _drive_chief_proposal() -> void:
-	var orb: TurnOrb = _hud._turnorb._turn_orb
-	orb.proposal_action_requested.connect(func(p: Dictionary) -> void:
+	_hud.chief_proposal_requested.connect(func(p: Dictionary) -> void:
 		_record("%s_proposal" % String(p.get("action", "")), p, MAIN_SCRIPT.format_chief_proposal(p)))
+	var offer := NEED.Offer.new()
+	offer.band_id = BAND_ID
+	offer.faction = HudConst.PLAYER_FACTION_ID
+	offer.build_key = "food_stores:storage_pit@9,4"
 	for action in ["approve", "defer"]:
-		orb._on_proposal_pressed(action, {"band_id": BAND_ID, "faction": HudConst.PLAYER_FACTION_ID,
-			"build_key": "food_stores:storage_pit@9,4"})
+		# The button an offer's `Approve` / `Not now` presses.
+		_hud._needs._on_offer(offer, action)
 
 ## **`tribe_scout <faction> <band> <range>`** — a tribe member's scout stepper (#862), sent in place of
 ## the `assign_labor ... scout` the sim refuses for a band in a tribe. Driven through the panel's own
@@ -958,7 +1010,8 @@ func _drive_work_priority() -> void:
 			{"x": -1, "y": -1, "herd_id": NEAR_HERD_ID},
 			{"kind": HudConst.LABOR_KIND_EXTRACT, "x": TARGET_X, "y": TARGET_Y, "herd_id": "",
 				"material": DEPOSIT_MATERIAL}]:
-		_hud._bandpanel._commit_work_priority(band, model, HudWorkVocab.WORK_PRIORITY_HIGH)
+		_hud._drawercompose.orders.emit_work_priority(band, String(model.get("kind", "")), int(model["x"]), int(model["y"]),
+			String(model["herd_id"]), String(model.get("material", "")), HudWorkVocab.WORK_PRIORITY_HIGH)
 		await _settle()
 	if not MAIN_SCRIPT.format_work_priority({
 			"faction": HudConst.PLAYER_FACTION_ID, "band_id": BAND_ID,
@@ -968,7 +1021,7 @@ func _drive_work_priority() -> void:
 
 ## **`stop_labor` - A STAFFED ROW'S END** (#871), in the three forms a live control can name: the patch, the
 ## herd and the working. It is emitted by the compose sheet's `Stop working here`
-## (`DrawerComposeController._emit_stop_labor`, reached through the HUD's `_drawercompose`, relayed on
+## (`JobOrders.emit_stop_labor`, reached through the HUD's `_drawercompose`, relayed on
 ## `HudLayer.stop_labor_requested`). The tile-branch, camp-stores and roadwork forms were the retired work
 ## inspector's, so no control names them any more.
 func _drive_stop_labor() -> void:
@@ -978,7 +1031,7 @@ func _drive_stop_labor() -> void:
 			{"kind": SourceForecast.LABOR_KIND_HUNT, "x": -1, "y": -1, "herd_id": NEAR_HERD_ID},
 			{"kind": HudConst.LABOR_KIND_EXTRACT, "x": TARGET_X, "y": TARGET_Y, "herd_id": "",
 				"material": DEPOSIT_MATERIAL}]:
-		_hud._drawercompose._emit_stop_labor(band, String(model["kind"]), int(model["x"]),
+		_hud._drawercompose.orders.emit_stop_labor(band, String(model["kind"]), int(model["x"]),
 			int(model["y"]), String(model["herd_id"]), String(model.get("material", "")))
 		await _settle()
 
@@ -1063,7 +1116,7 @@ func _drive_send_trade_expedition() -> void:
 	# every live tie's band, a click on one sets the destination, and only then is the Send live.
 	_hud.notify_targeting_click({"x": DESTINATION_LAST_SEEN_X, "y": DESTINATION_LAST_SEEN_Y})
 	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META, "trade verb sheet")
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_TRADE_CONFIRM_META, "trade verb sheet")
 	await _settle()
 
 ## Press one cargo row's `+` until the pile is loaded whole — the button DISABLES at the ceiling, which
@@ -1071,7 +1124,7 @@ func _drive_send_trade_expedition() -> void:
 func _load_whole_pile(needle: String) -> void:
 	var presses := 0
 	while presses < CARGO_LOAD_MAX_PRESSES:
-		var plus := _cargo_control(_hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_PLUS)
+		var plus := _cargo_control(_sheet_root(), needle, HudWidgets.CARGO_CONTROL_PLUS)
 		if plus == null:
 			_fail("no cargo row for `%s` on the shipment sheet" % needle)
 			return
@@ -1089,7 +1142,7 @@ func _load_whole_pile(needle: String) -> void:
 ## ceiling. A `Max` that answered a press with nothing would otherwise leave this drive emitting a
 ## manifest line for a row at zero, which `format_send_trade_expedition` drops silently.
 func _load_pile_with_max(needle: String) -> void:
-	var button := _cargo_control(_hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_MAX)
+	var button := _cargo_control(_sheet_root(), needle, HudWidgets.CARGO_CONTROL_MAX)
 	if button == null:
 		_fail("no cargo row for `%s` on the shipment sheet, or its row offers no `Max`" % needle)
 		return
@@ -1099,7 +1152,7 @@ func _load_pile_with_max(needle: String) -> void:
 		return
 	button.pressed.emit()
 	await _settle()
-	var settled := _cargo_control(_hud.allocation_panel, needle, HudWidgets.CARGO_CONTROL_MAX)
+	var settled := _cargo_control(_sheet_root(), needle, HudWidgets.CARGO_CONTROL_MAX)
 	if settled == null or not settled.disabled:
 		_fail("`Max` on the cargo row for `%s` did not take the row to its ceiling — the button must come back disabled"
 			% needle)
@@ -1445,47 +1498,12 @@ func _drive_abandon_working() -> void:
 ## same reason `build_kit` is `SourceAddressed` — *this verb has no band* stays a stated fact about one
 ## variant instead of a hole any un-listed command falls through.
 ##
-## **DRIVEN THROUGH THE ROADWORK ROSTER'S OWN `✕`** (arc #532, issue #600), which is a real control on
-## the shipped HUD now — the road verbs above still go through `Main.format_improvement` directly
-## because `grade`/`pave` have no click path yet. The roster is the ONLY surface that emits this verb
-## for a road, so this is the whole of the client's side of it.
-##
-## The road is pushed and then cleared again: this drive runs last, but a roster block left standing
-## would still be in the zone every later assertion measures.
+## **DRIVEN THROUGH THE ROAD JOB'S `Stop keeping it`** (arc #532, issue #600), the one control that emits this verb
+## for a road.
+
 func _drive_road_abandon() -> void:
-	_hud.update_road_network([{
-		"tile_x": TARGET_X, "tile_y": TARGET_Y,
-		# Read the bool before the id — `0` is a real `BandId` (`native/src/dict/routes.rs`).
-		"has_keeper": true, "keeper_band_id": BAND_ID, "keeper_remoteness": 1.0,
-		"rung": HudRouteVocab.RUNG_KEY_DIRT_ROAD,
-		"build_fraction": HudRouteVocab.ROAD_METER_COMPLETE,
-		"upkeep_demand": 0.0, "upkeep_supplied": 0.0, "upkeep_shortfall": 0.0,
-		"upkeep_workers_needed": 1,
-		"has_neglect_grace": false, "neglect_grace_remaining": 0,
-		"grants_sight": false, "friction_multiplier": 0.6, "holds_link_to_tiles": 10,
-		"build_turns_remaining": SourceForecast.BUILD_TURNS_NO_ESTIMATE,
-	}])
-	_panel.set_active_tab(BandCityPanel.ZONE_WORK)
-	_hud._bandpanel.rerender()
-	await _settle()
-	# The put-down is the road row's INSPECTOR action: a click on the row opens the card.
-	var road_row := _find_meta_control_in(_panel, HudWorkVocab.ROADWORK_ROSTER_ROW_META)
-	if road_row == null:
-		_fail("abandon: the roadwork roster drew no row for a road this band keeps, so the verb has no emitter to drive")
-		return
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	road_row.gui_input.emit(click)
-	await _settle()
-	var drop := _find_meta_button(_hud, HudWorkVocab.ROADWORK_ROSTER_ABANDON_META)
-	if drop == null:
-		_fail("abandon: a click on the road row opened no inspector put-down, so the verb has no emitter to drive")
-		return
-	drop.pressed.emit()
-	await _settle()
-	_hud.update_road_network([])
-	_hud._bandpanel.rerender()
+	_hud._drawercompose.orders.road_stop({"keeper": _hud._band_labor.panel_band(),
+		"tile_info": {"x": TARGET_X, "y": TARGET_Y}})
 	await _settle()
 
 ## The commands whose grammar carries a `kit <id>` tail. Every OTHER kind records `expected_kit` as
@@ -1623,7 +1641,7 @@ const ASSIGN_LABOR_UNKNOWN_ROLE := "stonemason"
 const ASSIGN_LABOR_GRAMMAR_DRIVES := 13
 
 ## …and the BARE `builders` line beside its tailed one — the exact line the pool's `+` emits — plus the
-## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a sheet past the apron sends.
+## FAR HERD's commit (`_drive_far_herd_assign_labor`), the hunt line a job past the apron sends.
 const ASSIGN_LABOR_BARE_DRIVES := 1
 
 ## What `EXPECTED_KINDS` must say for `assign_labor`. Spelled here because a `const` initializer
@@ -2015,20 +2033,6 @@ func _press_sheet_action(where: String) -> void:
 		return
 	(buttons[0] as Button).pressed.emit()
 
-## One of a sheet's mutually exclusive choice buttons, by id.
-func _choice(id: String) -> Button:
-	for button in _all_with_meta(_hud.allocation_panel, HudDealingsVocab.CHOICE_META):
-		if button is Button and String(button.get_meta(HudDealingsVocab.CHOICE_META)) == id:
-			return button as Button
-	return null
-
-func _press_choice(id: String, where: String) -> void:
-	var button := _choice(id)
-	if button == null or button.disabled:
-		_fail("diplomacy: the %s offers no live `%s` choice" % [where, id])
-		return
-	button.pressed.emit()
-
 ## `Add a good` on the Nth leg editor of the open sheet, by the good's key.
 func _add_good(editor_index: int, key: String) -> void:
 	var menus := _all_with_meta(_hud.allocation_panel, HudDealingsVocab.LEG_ADD_META)
@@ -2151,13 +2155,13 @@ func _drive_trade_offer() -> void:
 	_hud._band_labor.reconcile_pending(_hud._band_labor.current_turn() + 1)
 	_open_verb_sheet(HudComposeVocab.COMPOSE_MISSION_TRADE)
 	await _settle()
-	_press_choice(HudDealingsVocab.TRADE_MODE_OFFER, "trade sheet")
+	_press_choice(HudDealingsVocab.TRADE_MODE_OFFER, "mode", "trade sheet")
 	await _settle()
 	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
 	_hud.notify_targeting_click({"x": DESTINATION_LAST_SEEN_X, "y": DESTINATION_LAST_SEEN_Y})
 	await _settle()
 	_expect({"expected_offer": true})
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META, "offer sheet")
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_TRADE_CONFIRM_META, "offer sheet")
 	await _settle()
 
 ## A trade PROPOSED over the standing link: both legs named before any party walks.
@@ -2167,13 +2171,13 @@ func _drive_trade_propose() -> void:
 	await _settle()
 	_hud.notify_targeting_click({"x": DESTINATION_LAST_SEEN_X, "y": DESTINATION_LAST_SEEN_Y})
 	await _settle()
-	_press_choice(HudDealingsVocab.TRADE_MODE_PROPOSE, "trade sheet")
+	_press_choice(HudDealingsVocab.TRADE_MODE_PROPOSE, "mode", "trade sheet")
 	await _settle()
 	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
-	_add_good(0, HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + TRADE_HIDE_MATERIAL)
+	_press_ask(HudDealingsVocab.LEG_KEY_MATERIAL_PREFIX + TRADE_HIDE_MATERIAL)
 	await _settle()
 	_expect({"destination_band_id": DESTINATION_ID, "destination_entity": DESTINATION_ENTITY})
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_TRADE_CONFIRM_META, "propose sheet")
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_TRADE_CONFIRM_META, "propose sheet")
 	await _settle()
 
 ## A scouting party sent with a pack and an order for the first strangers it meets.
@@ -2187,10 +2191,10 @@ func _drive_scout_pack() -> void:
 	_hud._bandpanel._send_expedition_count = PARTY_WORKERS
 	_hud._bandpanel.rerender()
 	await _settle()
-	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
-	_press_choice(HudDealingsVocab.STRANGERS_GIVE, "scout sheet")
+	_press_choice(HudDealingsVocab.STRANGERS_GIVE, "strangers", "scout sheet")
 	await _settle()
-	_press_meta_button(_hud.allocation_panel, HudWidgets.SEND_EXPEDITION_CONFIRM_META, "scout verb sheet")
+	await _load_whole_pile(HudComposeVocab.COMPOSE_CARGO_FOOD_LABEL)
+	_press_meta_button(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META, "scout verb sheet")
 	await _settle()
 	_expect({"expected_strangers": HudDealingsVocab.STRANGERS_GIVE, "expected_pack_len": 1})
 	_hud.notify_targeting_click({"x": TARGET_X, "y": TARGET_Y})

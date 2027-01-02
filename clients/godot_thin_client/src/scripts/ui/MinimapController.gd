@@ -1,308 +1,312 @@
 class_name MinimapController
 extends RefCounted
 
-## Owns the 2D minimap subsystem for MapView: the MinimapPanel instance, its
-## terrain/FoW image (rebuilt only when the grid/data/FoW state changes), and the
-## viewport-indicator overlay + click-to-pan handling. Extracted from MapView
-## (composition — MapView holds one of these and delegates). Behaviour is
-## unchanged; the minimap simply owns its own state now.
+## **MapView's two small pictures of the world**: the small map in the corner and the map view's panel,
+## with the overlay choice both show. `MapView` holds one and calls it; the model behind them is
+## `MapModel`, the views `SmallMapView` and `MapViewPanel`.
 ##
-## MapView still owns `_explored_bounds_world` (a pan-clamp concern the image
-## rebuild happens to compute); this controller writes it through the back-ref.
+## MapView still owns `_explored_bounds_world` (a pan-clamp concern); this writes it from the known
+## land.
 
-const MinimapPanelScript := preload("res://src/scripts/ui/MinimapPanel.gd")
+## The floating layer used without a HUD (the map harnesses).
+const FLOATING_LAYER := 102
+const FLOATING_MARGIN := 16.0
+## Between the map view and what stands beside it.
+const VIEW_MARGIN := 24.0
+## The map view's panel without a HUD to place it.
+const FLOATING_PANEL := Rect2(28.0, 24.0, 444.0, 0.0)
+
+var small: SmallMapView = null
+var panel: MapViewPanel = null
+var choice: OverlayChoice = null
 
 var _view: MapView = null
+var _model: MapModel = null
+## What the land and the painted colours were last read from, and what each surface last drew.
+var _land_stamp: Array = []
+var _paint_stamp: Array = []
+var _shown_small: Array = []
+var _shown_panel: Array = []
+var _marks_queued := false
 
-var _minimap_2d: Node = null  # MinimapPanel instance
-var _minimap_2d_image: Image = null
-var _minimap_2d_last_grid_size: Vector2i = Vector2i.ZERO
-var _minimap_2d_data_version: int = 0  # Incremented when terrain/visibility changes
-var _minimap_2d_last_data_version: int = -1  # Last version used for rebuild
-var _minimap_2d_last_fow_enabled: bool = false  # Track FoW state changes
 
 func _init(view: MapView) -> void:
 	_view = view
+	_model = MapModel.new(view)
 
-## Terrain/visibility changed — the next update() must regenerate the image.
-func bump_data_version() -> void:
-	_minimap_2d_data_version += 1
 
-## Ask the minimap to redraw its viewport indicator (no image rebuild).
+func model() -> MapModel:
+	return _model
+
+
+## A new world: nothing read of the old one still stands.
+func forget() -> void:
+	_land_stamp = []
+	_paint_stamp = []
+
+
+## The view moved or the selection changed.
 func queue_indicator_redraw() -> void:
-	if _minimap_2d != null and _minimap_2d.has_method("queue_indicator_redraw"):
-		_minimap_2d.queue_indicator_redraw()
+	sync_view()
+
 
 func _setup() -> void:
-	_minimap_2d = MinimapPanelScript.new()
-	_view.add_child(_minimap_2d)
+	small = SmallMapView.new()
+	small.setup(_model)
+	panel = MapViewPanel.new()
+	panel.visible = false
+	var hud := _view._hud_layer
+	if hud != null and hud.has_method("get_minimap_container"):
+		hud.get_minimap_container().add_child(small)
+		hud.add_child(panel)
+		var layout: ScreenLayoutController = hud.screen_layout()
+		layout.layout_changed.connect(_place_panel)
+		layout.map_view_close_wanted.connect(_view.close_map_view)
+		layout.map_wanted.connect(_view.open_map_view)
+		layout.map_overlay_cleared.connect(_clear_overlay)
+		_view.aiming_changed.connect(layout.set_aiming)
+	else:
+		var layer := CanvasLayer.new()
+		layer.layer = FLOATING_LAYER
+		_view.add_child(layer)
+		layer.add_child(small)
+		layer.add_child(panel)
+		_place_floating()
+		_view.get_viewport().size_changed.connect(_place_floating)
+	choice = OverlayChoice.new(_view)
+	choice.changed.connect(_show_choice)
+	_view.aiming_changed.connect(small.set_aiming)
+	small.pan_requested.connect(_on_pan_requested)
+	small.open_requested.connect(_view.open_map_view)
+	small.zoom_requested.connect(_view.zoom_step)
+	small.overlay_cleared.connect(_clear_overlay)
+	panel.close_asked.connect(_view.close_map_view)
+	panel.overlay_picked.connect(func(key: String) -> void: choice.pick(key))
+	_view.map_view_toggled.connect(_on_view_toggled)
+	_view.zoom_changed.connect(small.set_zoom)
+	_view.tree_exiting.connect(_release, CONNECT_ONE_SHOT)
+	_view.map_camera().area = _view_area
+	ClientSettings.changed.connect(_on_settings_changed)
+	small.set_zoom(_view.zoom_factor)
 
-	# Prefer embedded mode if HUD reference is available
-	var embedded := false
-	if _view._hud_layer != null and _view._hud_layer.has_method("get_minimap_container"):
-		var container: Control = _view._hud_layer.get_minimap_container()
-		if container != null:
-			_minimap_2d.setup_embedded(container)
-			embedded = true
-
-	if not embedded:
-		# Fallback to floating mode (legacy behavior)
-		_minimap_2d.setup(_view, MinimapPanelScript.MINIMAP_CANVAS_LAYER)
-
-	_minimap_2d.pan_requested.connect(_on_pan_requested)
-	_minimap_2d.connect_indicator_draw(_draw_viewport_indicator)
-	# The picker on the panel's top border drives the MapView's overlay channel and reads its channel
-	# roster and legend — so the MapView handle is all the wiring it needs, and the `overlays` payload
-	# no longer has to be routed anywhere for a player to pick a channel.
-	if _minimap_2d.overlay_picker != null:
-		_minimap_2d.overlay_picker.set_map_view(_view)
 
 func update() -> void:
 	if _view.grid_width == 0 or _view.grid_height == 0:
 		return
-
-	# Lazy initialization: set up minimap on first call (after Main.gd has a chance to set HUD reference)
-	if _minimap_2d == null:
+	# Set up on the first call, once `Main` has had its chance to give the map the HUD.
+	if small == null:
 		_setup()
+	read()
+	# Deferred: the bands' troubles are read once the HUD has the same snapshot.
+	if not _marks_queued:
+		_marks_queued = true
+		_refresh_marks.call_deferred()
 
-	_minimap_2d.set_visible(true)
 
-	# Check if we need to regenerate the minimap image
-	var current_size := Vector2i(_view.grid_width, _view.grid_height)
-	var size_changed := _minimap_2d_last_grid_size != current_size
-	var data_changed := _minimap_2d_last_data_version != _minimap_2d_data_version
-	var fow_changed := _minimap_2d_last_fow_enabled != _view._fow_enabled
-	var needs_rebuild := _minimap_2d_image == null or size_changed or data_changed or fow_changed
-
-	if needs_rebuild:
-		_minimap_2d_last_grid_size = current_size
-		_minimap_2d_last_data_version = _minimap_2d_data_version
-		_minimap_2d_last_fow_enabled = _view._fow_enabled
-		_rebuild_image()
-
-	# Update viewport indicator
-	_minimap_2d.queue_indicator_redraw()
-
-func _rebuild_image() -> void:
-	if _view.grid_width == 0 or _view.grid_height == 0:
+## Read again only what changed: the land and the fog, then the painted colours. Each is told by its
+## own contents, so a snapshot that moved neither costs the hashing of them.
+func read() -> void:
+	if small == null:
 		return
+	var fow := _view.is_fow_enabled()
+	var land := [Vector2i(_view.grid_width, _view.grid_height), _view._wrap_horizontal, fow,
+		hash(_view._visibility_array()) if fow else 0]
+	if land != _land_stamp:
+		_land_stamp = land
+		_read_land()
+	var paint := [land, hash(_view.terrain_overlay), _view.active_overlay_key, _painted_hash()]
+	if paint != _paint_stamp:
+		_paint_stamp = paint
+		_model.drop_mesh()
+		small.refresh_land()
+		if _view.map_view_open():
+			_view.queue_redraw()
 
-	# Cache terrain colors lookup for faster access
-	var colors := _view._get_terrain_colors()
-	var fallback_color := Color(0.2, 0.2, 0.2, 1.0)
-	var fog_color := _view._fow_fog_fill_color  # Dark color for unexplored
-	var mist_color := _view._fow_mist_color  # Light gray-blue mist for explored-but-not-visible
 
-	# Get visibility data for FoW (if enabled)
-	var visibility_data: PackedFloat32Array = PackedFloat32Array()
-	if _view._fow_enabled:
-		visibility_data = _view._visibility_array()
-
-	# The minimap always renders the FULL grid so its shape/aspect ratio stays
-	# constant whether FoW is on or off; unexplored tiles are painted as fog in
-	# the pixel loop below (standard 4X behaviour — no unseen terrain is revealed).
-	# Explored bounds are still computed when FoW is on so that panning stays
-	# clamped to discovered space (see _clamp_pan_offset).
-	var img_width := _view.grid_width
-	var img_height := _view.grid_height
-
-	# Pre-allocate byte array for RGB8 image data (3 bytes per pixel)
-	var pixel_count := img_width * img_height
-	var data := PackedByteArray()
-	data.resize(pixel_count * 3)
-
-	# Track the bounding box of explored tiles while painting (FoW only), so pan
-	# clamping can use it without a second full pass over the visibility array.
-	# Gate fog on _fow_enabled alone (not on visibility_data being populated): when
-	# FoW is on but the visibility channel hasn't streamed yet, the per-tile lookup
-	# below falls back to vis == 0.0, so every tile paints as fog rather than leaking
-	# the unexplored map as full terrain. Explored bounds simply stay empty.
-	var min_col := _view.grid_width
-	var max_col := -1
-	var min_row := _view.grid_height
-	var max_row := -1
-
-	# Fill byte array with terrain colors
-	var byte_index := 0
-	for grid_row in range(img_height):
-		for grid_col in range(img_width):
-			var grid_index := grid_row * _view.grid_width + grid_col
-
-			var terrain_id := int(_view.terrain_overlay[grid_index]) if grid_index < _view.terrain_overlay.size() else -1
-			var color: Color = colors.get(terrain_id, fallback_color)
-
-			# Apply Fog of War visibility
-			if _view._fow_enabled:
-				var vis: float = visibility_data[grid_index] if grid_index < visibility_data.size() else 0.0
-				if vis <= 0.0:
-					# Unexplored - show dark fog
-					color = fog_color
-				else:
-					# Explored (discovered or active) - grow the explored bounds
-					min_col = mini(min_col, grid_col)
-					max_col = maxi(max_col, grid_col)
-					min_row = mini(min_row, grid_row)
-					max_row = maxi(max_row, grid_row)
-					if vis <= _view.FOW_VISIBLE_THRESHOLD:
-						# Explored but not currently visible - show terrain with light mist overlay
-						# Desaturate slightly and blend with mist to show "remembered" state
-						color = color.lerp(mist_color, _view._fow_mist_blend)
-					# else: vis > FOW_VISIBLE_THRESHOLD - fully visible, use terrain color as-is
-
-			# Convert Color (0-1 floats) to RGB bytes (0-255)
-			data[byte_index] = int(color.r * 255.0)
-			data[byte_index + 1] = int(color.g * 255.0)
-			data[byte_index + 2] = int(color.b * 255.0)
-			byte_index += 3
-
-	# Update world bounds for pan clamping (at unit radius, scaled in _clamp_pan_offset).
-	# Cleared when FoW is off (full map) or nothing is explored yet.
-	if _view._fow_enabled and max_col >= 0:
-		var explored := Rect2i(min_col, min_row, max_col - min_col + 1, max_row - min_row + 1)
-		_view._explored_bounds_world = _view._compute_explored_bounds_world(explored, 1.0)
+func _read_land() -> void:
+	_model.rebuild_land()
+	var known := _model.known
+	if _view.is_fow_enabled() and not known.is_empty():
+		_view._explored_bounds_world = _view._compute_explored_bounds_world(
+			Rect2i(known.cut, known.row_min, known.span, known.rows()), 1.0)
 	else:
 		_view._explored_bounds_world = Rect2()
+	# The open view fits what is known now, so that a hex is pressed where it is drawn.
+	_view.map_camera().take_land(known)
+	if _view.map_view_open():
+		_view.settle_layout()
 
-	# Create image from byte array
-	_minimap_2d_image = Image.create_from_data(img_width, img_height, false, Image.FORMAT_RGB8, data)
 
-	# Create texture from image and update panel
-	var tex := ImageTexture.create_from_image(_minimap_2d_image)
-	_minimap_2d.set_texture(tex)
-	_minimap_2d.set_grid_size(img_width, img_height)
+## What the painted channel's colours are worked out from.
+func _painted_hash() -> int:
+	var key := _view.active_overlay_key
+	if _view.terrain_art_showing():
+		return 0
+	if key == MapView.TERRAIN_TAGS_OVERLAY_KEY:
+		return hash(_view.terrain_tags_overlay)
+	var steps := _view.overlay_steps()
+	return hash([_view._overlay_array(key), _view._overlay_raw_array(key), steps.breaks, steps.slots,
+		_view.highlighted_culture_layer_ids])
 
-## Draw the viewport indicator rectangle on the 2D minimap.
-##
-## This shows which portion of the map is currently visible in the main view.
-## The coordinate transformation uses the same axial hex math as _point_to_offset:
-##
-## Screen-to-Hex Coordinate Conversion (pointy-top hexes):
-##   1. Subtract origin and divide by hex radius to get relative position
-##   2. Convert to axial coordinates (q, r) using pointy-top hex formulas:
-##      q = (sqrt(3)/3 * x - 1/3 * y)
-##      r = (2/3 * y)
-##   3. Round to nearest hex using cube coordinate rounding
-##   4. Convert axial (q, r) to offset (col, row) coordinates
-##
-## The resulting hex coordinates are then normalized to [0,1] range and
-## mapped to pixel positions within the minimap texture display area.
-func _draw_viewport_indicator() -> void:
-	if _minimap_2d == null or _view.grid_width == 0 or _view.grid_height == 0:
+
+func _refresh_marks() -> void:
+	_marks_queued = false
+	if small == null:
 		return
-	if _view.last_hex_radius <= 0:
+	var hud := _view._hud_layer
+	var endangered: Array = hud.endangered_wards() if hud != null and hud.has_method("endangered_wards") else []
+	var before := _model.marks.duplicate()
+	_model.rebuild_marks(endangered)
+	sync_view()
+	if _model.marks != before:
+		small.refresh_marks()
+		if _view.map_view_open():
+			_view.queue_redraw()
+
+
+## The view frame and the selection ring.
+func sync_view() -> void:
+	if small == null or _view.last_hex_radius <= 0.0:
 		return
+	var columns := Rect2(_view._last_visible_col_start, _view._last_visible_row_start,
+		_view._last_visible_col_end - _view._last_visible_col_start,
+		_view._last_visible_row_end - _view._last_visible_row_start)
+	small.show_view(columns, _model.selected_hex())
 
-	var viewport_size := _view._get_adjusted_viewport_size()
-	if viewport_size.x <= 0 or viewport_size.y <= 0:
+
+## The overlay changed or was rebuilt: its colours on the small map, its name and key, the panel.
+func _show_choice() -> void:
+	read()
+	var key := choice.selected_key
+	var label := ""
+	var legend: Dictionary = {}
+	if key != OverlayChannels.NO_OVERLAY_KEY:
+		label = OverlayChannels.short_label(_view, key)
+		legend = _legend()
+	if [label, legend] != _shown_small:
+		_shown_small = [label, legend]
+		small.show_overlay(label, legend)
+		var hud := _view._hud_layer
+		if hud != null and hud.has_method("screen_layout"):
+			hud.screen_layout().set_map_overlay(label)
+	_refresh_panel()
+
+
+## The legend the map last published, which saves working it out again.
+func _legend() -> Dictionary:
+	return choice.legend if not choice.legend.is_empty() else _view.current_overlay_legend()
+
+
+func _clear_overlay() -> void:
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
+
+
+## Rebuilds the panel when what it shows changed, or always with `force` (its room or a switch moved).
+func _refresh_panel(force: bool = false) -> void:
+	if not _view.map_view_open():
 		return
+	var key := choice.selected_key
+	var legend := _legend().duplicate()
+	var descriptor := OverlayChannels.descriptor_for(_view, key)
+	if StringName(descriptor.get("legend_kind", OverlayLegend.KIND_RAMP)) == OverlayLegend.KIND_FACTS:
+		var facts: Array = []
+		for line in OverlayChannels.facts_for(_view, descriptor):
+			facts.append({"text": line})
+		legend = {"key": key, "description": descriptor.get("description", ""), "facts": facts,
+			"rows": [{"color": _view.overlay_color_for(key), "label": String(descriptor.get("label", ""))}]}
+	var rows := OverlayChannels.map_rows(_view)
+	if not force and [rows, key, legend] == _shown_panel:
+		return
+	_shown_panel = [rows, key, legend]
+	panel.show_rows(rows, key, legend)
 
-	# Use the visible column/row range stored during the last render
-	# This ensures the indicator matches exactly what's being drawn
-	var tl_col_f: float = _view._last_visible_col_start
-	var tl_row_f: float = _view._last_visible_row_start
-	var br_col_f: float = _view._last_visible_col_end
-	var br_row_f: float = _view._last_visible_row_end
 
-	# Normalize hex coordinates to [0,1] range for minimap positioning.
-	# The minimap image spans the full grid (FoW or not), so normalize against it.
-	var view_left: float
-	var view_right: float
-	var view_top: float
-	var view_bottom: float
+func _on_view_toggled(open: bool) -> void:
+	panel.visible = open
+	small.visible = not open
+	var hud := _view._hud_layer
+	if open:
+		panel.open_at_choice()
+	if hud != null and hud.has_method("screen_layout"):
+		hud.screen_layout().set_map_view_open(open)
+	if open:
+		_place_panel()
+		_refresh_panel(true)
 
-	if _view._wrap_horizontal:
-		# When wrapping, don't clamp X - allow values outside [0,1] to indicate wrap
-		view_left = tl_col_f / float(_view.grid_width)
-		view_right = br_col_f / float(_view.grid_width)
-		view_top = clampf(tl_row_f / float(_view.grid_height), 0.0, 1.0)
-		view_bottom = clampf(br_row_f / float(_view.grid_height), 0.0, 1.0)
-	else:
-		# Full grid normalization with clamping
-		view_left = clampf(tl_col_f / float(_view.grid_width), 0.0, 1.0)
-		view_right = clampf(br_col_f / float(_view.grid_width), 0.0, 1.0)
-		view_top = clampf(tl_row_f / float(_view.grid_height), 0.0, 1.0)
-		view_bottom = clampf(br_row_f / float(_view.grid_height), 0.0, 1.0)
 
-	# Map normalized coords to pixel positions within minimap texture display area
-	var texture_display_rect: Rect2 = _minimap_2d.get_texture_display_rect()
-	var indicator_color := Color(1.0, 1.0, 1.0, 0.8)
+func _on_settings_changed() -> void:
+	if _view.map_view_open():
+		panel.rebuild.call_deferred()
 
-	# Calculate viewport width in normalized coords
-	var viewport_width_norm := view_right - view_left
 
-	# When wrapping is enabled and viewport spans the wrap boundary, may need split rectangles
-	# But if viewport shows >= entire map width, draw full-width indicator instead
-	if _view._wrap_horizontal and (view_left < 0.0 or view_right > 1.0):
-		if viewport_width_norm >= 1.0:
-			# Viewport shows entire map width or more - draw full-width indicator
-			var rect := Rect2(
-				texture_display_rect.position.x,
-				texture_display_rect.position.y + view_top * texture_display_rect.size.y,
-				texture_display_rect.size.x,
-				(view_bottom - view_top) * texture_display_rect.size.y
-			)
-			_minimap_2d.viewport_indicator.draw_rect(rect, indicator_color, false, 2.0)
-		else:
-			# Wrap the normalized coordinates to [0,1] range
-			var wrapped_left := fposmod(view_left, 1.0)
-			var wrapped_right := fposmod(view_right, 1.0)
+## The map goes: what stands in the HUD goes with it, and nothing of the HUD reaches it any more.
+func _release() -> void:
+	var hud := _view._hud_layer
+	if is_instance_valid(hud) and hud.has_method("screen_layout"):
+		var layout: ScreenLayoutController = hud.screen_layout()
+		if layout != null and layout.layout_changed.is_connected(_place_panel):
+			layout.layout_changed.disconnect(_place_panel)
+			layout.map_overlay_cleared.disconnect(_clear_overlay)
+	if ClientSettings.changed.is_connected(_on_settings_changed):
+		ClientSettings.changed.disconnect(_on_settings_changed)
+	for surface: Control in [small, panel]:
+		if is_instance_valid(surface):
+			surface.queue_free()
 
-			# If viewport spans wrap, wrapped_right < wrapped_left
-			if wrapped_right < wrapped_left:
-				# Draw left portion (from wrapped_left to right edge)
-				var rect_left := Rect2(
-					texture_display_rect.position.x + wrapped_left * texture_display_rect.size.x,
-					texture_display_rect.position.y + view_top * texture_display_rect.size.y,
-					(1.0 - wrapped_left) * texture_display_rect.size.x,
-					(view_bottom - view_top) * texture_display_rect.size.y
-				)
-				_minimap_2d.viewport_indicator.draw_rect(rect_left, indicator_color, false, 2.0)
 
-				# Draw right portion (from left edge to wrapped_right)
-				var rect_right := Rect2(
-					texture_display_rect.position.x,
-					texture_display_rect.position.y + view_top * texture_display_rect.size.y,
-					wrapped_right * texture_display_rect.size.x,
-					(view_bottom - view_top) * texture_display_rect.size.y
-				)
-				_minimap_2d.viewport_indicator.draw_rect(rect_right, indicator_color, false, 2.0)
+func _place_panel() -> void:
+	var hud := _view._hud_layer
+	if hud == null or not panel.visible:
+		return
+	var layout: ScreenLayoutController = hud.screen_layout()
+	var room := layout.rect(ScreenLayout.LIST_TEXT)
+	var resized := panel.size != room.size
+	panel.position = room.position
+	panel.size = room.size
+	if resized:
+		_refresh_panel(true)
+	_view.queue_redraw()
+
+
+func _place_floating() -> void:
+	var canvas := _view.get_viewport().get_visible_rect().size
+	small.size = small.custom_minimum_size
+	small.position = canvas - small.size - Vector2(FLOATING_MARGIN, FLOATING_MARGIN)
+	panel.position = FLOATING_PANEL.position
+	panel.size = Vector2(FLOATING_PANEL.size.x, canvas.y - FLOATING_PANEL.position.y * 2.0)
+
+
+## Where the map view fits the land, in canvas units: right of the panel's place, and clear of the
+## turn orb where the two would meet.
+func _view_area() -> Rect2:
+	var hud := _view._hud_layer
+	if hud == null:
+		var canvas := _view.get_viewport().get_visible_rect().size
+		var left := FLOATING_PANEL.end.x + VIEW_MARGIN
+		return Rect2(left, VIEW_MARGIN, canvas.x - left - VIEW_MARGIN, canvas.y - VIEW_MARGIN * 2.0)
+	var layout: ScreenLayoutController = hud.screen_layout()
+	var room := layout.rect(ScreenLayout.ROOM)
+	var left := layout.rect(ScreenLayout.LIST_SOLID).end.x + VIEW_MARGIN
+	var area := Rect2(left, room.position.y + VIEW_MARGIN,
+		room.end.x - VIEW_MARGIN - left, room.size.y - VIEW_MARGIN * 2.0)
+	var orb := layout.rect(ScreenLayout.CORNER)
+	var unit := _model.known.unit_size()
+	if orb.has_area() and unit.x > 0.0:
+		var scale := minf(area.size.x / unit.x, area.size.y / unit.y)
+		var land := Rect2(area.get_center() - unit * scale * 0.5, unit * scale)
+		if land.intersects(orb):
+			# Whichever cut leaves the bigger hexes.
+			var beside := minf((orb.position.x - left) / unit.x, area.size.y / unit.y)
+			var above := minf(area.size.x / unit.x, (orb.position.y - area.position.y) / unit.y)
+			if beside >= above:
+				area.size.x = orb.position.x - area.position.x
 			else:
-				# Viewport doesn't span wrap, just draw single rectangle at wrapped position
-				var rect := Rect2(
-					texture_display_rect.position.x + wrapped_left * texture_display_rect.size.x,
-					texture_display_rect.position.y + view_top * texture_display_rect.size.y,
-					(wrapped_right - wrapped_left) * texture_display_rect.size.x,
-					(view_bottom - view_top) * texture_display_rect.size.y
-				)
-				_minimap_2d.viewport_indicator.draw_rect(rect, indicator_color, false, 2.0)
-	else:
-		# Standard non-wrapping case
-		var rect := Rect2(
-			texture_display_rect.position.x + view_left * texture_display_rect.size.x,
-			texture_display_rect.position.y + view_top * texture_display_rect.size.y,
-			(view_right - view_left) * texture_display_rect.size.x,
-			(view_bottom - view_top) * texture_display_rect.size.y
-		)
-		_minimap_2d.viewport_indicator.draw_rect(rect, indicator_color, false, 2.0)
+				area.size.y = orb.position.y - area.position.y
+	return area
 
-## Handle minimap click/drag to pan the main view.
-##
-## Converts the normalized minimap position (0-1) to hex grid coordinates,
-## then calculates the pan_offset needed to center that hex in the viewport.
-##
-## normalized_pos: Position within minimap texture, (0,0)=top-left, (1,1)=bottom-right
-func _on_pan_requested(normalized_pos: Vector2) -> void:
-	if _view.grid_width == 0 or _view.grid_height == 0:
-		return
-	if _view.last_hex_radius <= 0:
-		return
 
-	# Convert normalized [0,1] position to hex grid coordinates (col, row).
-	# The minimap image spans the full grid, so denormalize against it directly;
-	# _clamp_pan_offset() still confines the resulting pan to explored space.
-	# normalized_pos is clamped to [0,1], so x/y == 1.0 must map to the LAST
-	# column/row; clamp the source index here so the wrap branch's posmod() below
-	# doesn't turn a right-edge click (col == grid_width) into column 0.
-	var target_col := mini(int(normalized_pos.x * float(_view.grid_width)), _view.grid_width - 1)
-	var target_row := mini(int(normalized_pos.y * float(_view.grid_height)), _view.grid_height - 1)
-	_view.focus_on_tile(target_col, target_row)
+func _on_pan_requested(hex: Vector2i) -> void:
+	if _view.last_hex_radius <= 0.0:
+		return
+	_view.focus_on_tile(hex.x, hex.y)
+	_view._map_moved = true

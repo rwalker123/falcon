@@ -710,15 +710,6 @@ static func runway_clause(deposit: Dictionary) -> String:
 		return DEPOSIT_RUNWAY_ONE
 	return DEPOSIT_RUNWAY_FORMAT % turns
 
-## The row's INK, forked on the hazard mark the composer above puts there rather than on a second
-## reading of the working — `HudRouteVocab.road_value_hex`'s shape, so a working at risk reads in the
-## same amber a slipping patch does.
-static func deposit_value_color(deposit: Dictionary, ladder: Array[Dictionary] = [],
-		cutters: int = CUTTERS_UNSTATED, useful: int = CUTTERS_UNCAPPED,
-		row_floor: float = ROW_FLOOR_UNSTATED) -> Color:
-	return HudStyle.WARN if deposit_row_value(deposit, ladder, cutters, useful, row_floor).contains(
-		HudSelectionVocab.RUNG_HAZARD_GLYPH) else HudStyle.INK_DIM
-
 # ---- THE FIGURES, AND WHERE THEY GO NOW --------------------------------------------------------
 #
 # ⛔ **RETIRED — THE `Workings ▸` POPUP AND EVERY CONST THAT ONLY IT READ** (issue #650): `CARD_TITLE`,
@@ -1063,6 +1054,18 @@ static func ladder_rung_name(ladder: Array[Dictionary], rung_key: String) -> Str
 	var entry := ladder_entry_of(ladder, rung_key)
 	return catalog_display_name(entry) if not entry.is_empty() else rung_key
 
+## What a working is called on screen: the rung's name, except stone picked up off the ground, which is
+## `Loose stone` rather than the act of gathering it. The hex panel and the detail card both read this.
+static func ground_name(ladder: Array[Dictionary], rung_key: String) -> String:
+	if rung_key.get_slice(":", 1) == GATHERING_RUNG or rung_key == GATHERING_RUNG:
+		return NAME_LOOSE_STONE
+	return ladder_rung_name(ladder, rung_key)
+
+const GATHERING_RUNG := "gathering"
+const NAME_LOOSE_STONE := "Loose stone"
+const STOCK_HERE_FORMAT := "%d here"
+const FLOOR_VALUE_FORMAT := "%s, %s"
+
 ## The branch's FREE FLOOR — its lowest row. `{}` for a branch the catalog does not carry. It is what
 ## a rung's payoff is measured AGAINST: *reaches 85% of the seam* is a claim about the gap between this
 ## rung's reach and the floor's.
@@ -1205,6 +1208,12 @@ static func deposit_lines(deposit: Dictionary, ladder: Array[Dictionary],
 static func deposit_land_value(deposit: Dictionary, ladder: Array[Dictionary]) -> String:
 	var clauses: Array[String] = [deposit_stock_clause(deposit),
 		ladder_rung_name(ladder, rung_of(deposit))]
+	# What is picked up by hand off a branch's floor is named first, in the panel's words: `Loose stone, 30 here`.
+	if rung_of(deposit) == catalog_rung_key(branch_floor_entry(ladder, branch_of(deposit))):
+		var stock := stock_of(deposit)
+		var amount := STOCK_HERE_FORMAT % int(stock) if stock >= capacity_of(deposit) \
+			else deposit_stock_clause(deposit)
+		clauses = [FLOOR_VALUE_FORMAT % [ground_name(ladder, rung_of(deposit)), amount]]
 	var hazard := hazard_clause(deposit)
 	if hazard == "" and overdraws(deposit):
 		# **THE OVER-CUT WORD IS THE SECOND HAZARD THIS ROW CAN CARRY**, and it is the food webs' own
@@ -1494,7 +1503,7 @@ const DEPOSIT_TAKE_PENDING := "Costing what this crew cuts…"
 const DEPOSIT_TAKE_UNKNOWN_DEPOSIT := "This ground holds none of that material any more."
 
 ## **ON A FAR WORKING, WHAT THE CREW CUTS AT THE WORKING** — the crew curve's take, stated beneath the
-## headline that `DrawerComposeController._with_home_rate` has turned into the rate ARRIVING HOME.
+## headline that `JobReads.with_home_rate` has turned into the rate ARRIVING HOME.
 ## Args: `[magnitude, material]`.
 const DEPOSIT_TAKE_AT_SOURCE_FORMAT := "Cut at the working: %s %s a turn"
 ## The line's handle, so a harness reads it by identity rather than by face.
@@ -1751,7 +1760,7 @@ static func deposit_verdict(deposit: Dictionary, ladder: Array[Dictionary],
 ## which has no runway to state.
 const DEPOSIT_RUNWAY_ASIDE_FORMAT := "Runs out in %d turns at this rate."
 const DEPOSIT_RUNWAY_ASIDE_ONE := "Runs out next turn at this rate."
-const DEPOSIT_RUNWAY_ASIDE_IDLE := "Nobody is cutting it, so it is running out at no rate at all."
+const DEPOSIT_RUNWAY_ASIDE_IDLE := "Nobody is cutting it yet."
 
 static func runway_aside(deposit: Dictionary, assignment: Dictionary = {}) -> String:
 	if renews(deposit):

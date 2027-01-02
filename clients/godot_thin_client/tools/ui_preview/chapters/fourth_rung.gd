@@ -18,6 +18,8 @@ const EXPECTED_CHECKPOINTS := 16
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const ForageFx := preload("res://tools/ui_preview/fixtures_forage.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 const HerdFx := preload("res://tools/ui_preview/fixtures_herd.gd")
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
@@ -92,18 +94,20 @@ func _terrace_states() -> void:
 	var tile := _field_tile(0.0)
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	var view: BigView = h._job_patch(tile)
 	await h._settle()
 	await h._save("fourth_rung_terrace_offered")
 	h._assert_hud("…while an UNSTARTED Terrace draws no card row, only the offer",
 		not h._hud.tile_detail.get_parsed_text().contains(TERRACE_LABEL))
-	var sheet = h._hud._drawercompose._compose_sheet
 	h._assert_hud("a Farm with a catalog step above it OFFERS that step: the `terrace` control is live",
-		ForageFx.improvement_state(sheet, TERRACE_VERB) == ForageFx.IMPROVEMENT_STATE_OFFERED)
+		JobReadout.improve_button(view, TERRACE_VERB) != null
+			and not JobReadout.improve_button(view, TERRACE_VERB).disabled)
 	h._assert_hud("…it is named by the catalog's own label on the rung card, not a client table",
 		_track_names(tile, "").any(func(n: String) -> bool: return n.contains(TERRACE_LABEL)))
-	h._assert_hud("…and the rung below it is a DONE state, not a second offer",
-		ForageFx.improvement_state(sheet, "sow") == ForageFx.IMPROVEMENT_STATE_DONE)
+	var farm := JobReadout.improve_row(view, JobModel.rung_name("sow", tile,
+		HudComposeVocab.FORAGE_FORECAST_PREFIX))
+	h._assert_hud("…and the rung below it is a DONE state, not a second offer (got `%s`)" % farm,
+		JobReadout.improve_button(view, "sow") == null and farm == "")
 	var ladder: Array = SourceForecast.improvement_ladder(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	h._assert_hud("the source's ladder is the catalog's, in climb order (%s)" % str(ladder),
 		ladder == ["cultivate", "sow", TERRACE_VERB])
@@ -121,13 +125,12 @@ func _terrace_states() -> void:
 	_knowledge(UNKNOWN, KNOWN)
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tile)
-	h._compose_forage(tile)
+	view = h._job_patch(tile)
 	await h._settle()
 	await h._save("fourth_rung_terrace_locked")
 	h._assert_hud("the step's knowledge unlearned: no live control for it",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet, TERRACE_VERB)
-			!= ForageFx.IMPROVEMENT_STATE_OFFERED)
-	h._hud._drawercompose.close_compose_sheet()
+		JobReadout.improve_button(view, TERRACE_VERB) == null)
+	h._close_job()
 	_knowledge(KNOWN, KNOWN)
 
 	# The catalog's `requires_held_rung_below` on Terrace: a patch holding only Tended is not offered it,
@@ -138,16 +141,15 @@ func _terrace_states() -> void:
 	RungFx.stamp_patch(tended_only, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	h._hud._compose.reset_forage_source()
 	h._show_tile(tended_only)
-	h._compose_forage(tended_only)
+	view = h._job_patch(tended_only)
 	await h._settle()
 	h._assert_hud("a patch holding only Tended is NOT offered Terrace",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet, TERRACE_VERB)
-			!= ForageFx.IMPROVEMENT_STATE_OFFERED)
+		JobReadout.improve_button(view, TERRACE_VERB) == null)
 	var gates := RungGates.source_gates(tended_only, HudComposeVocab.FORAGE_FORECAST_PREFIX,
 		{"cultivation": KNOWN, "seed_selection": KNOWN, KNOWLEDGE_TERRACING: KNOWN})
 	h._assert_hud("…and the step's own gate says the rung below is not held (%s)" % str(gates),
 		gates.has(TERRACE_VERB))
-	h._hud._drawercompose.close_compose_sheet()
+	h._close_job()
 
 func _stud_states() -> void:
 	_knowledge(KNOWN, KNOWN)
@@ -162,14 +164,14 @@ func _stud_states() -> void:
 	RungFx.stamp_herd(herd)
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(herd)
-	h._compose_herd(herd)
+	var view: BigView = h._job_herd(herd)
 	await h._settle()
 	await h._save("fourth_rung_stud_offered")
-	var sheet = h._hud._drawercompose._compose_sheet
+	var stud := JobReadout.improve_button(view, STUD_VERB)
 	h._assert_hud("a Pen with a catalog step above it OFFERS that step: the `stud` control is live",
-		ForageFx.improvement_state(sheet, STUD_VERB) == ForageFx.IMPROVEMENT_STATE_OFFERED)
+		stud != null and stud.text == JobVocab.IMPROVE_GO and not stud.disabled)
 	h._assert_hud("…named by the catalog's own label on the rung card",
 		_track_names(herd, "", false).any(func(n: String) -> bool: return n.contains(STUD_LABEL)))
 	h._assert_hud("…and a penned herd is enclosed by the catalog's trait, not by a flag",
 		RungQuotes.is_enclosed(herd, ""))
-	h._hud._drawercompose.close_compose_sheet()
+	h._hud._jobs.close()

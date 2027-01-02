@@ -231,7 +231,7 @@ const PEN_FOOTPRINT_OUTLINE_WIDTH := 2.0
 # ⛔ **THE ON-TILE PILL AND ITS WHOLE CHROME ARE GONE** (issue #650). Selecting a band put ~20
 # floating elements over four hexes; a rate pill is ~90px and two markers in one hex's edge slots sit
 # ~55px apart, so a rate could not live above its own marker — that is arithmetic, not tuning, and a
-# collision/lift pass shipped and was reverted rather than kept. The rate is now the work bar's chip, and `YIELD_LABEL_SIZE_FACTOR` / `_MIN_FONT` / `_MAX_FONT`
+# collision/lift pass shipped and was reverted rather than kept. The rate is now on the band panel's group, and `YIELD_LABEL_SIZE_FACTOR` / `_MIN_FONT` / `_MAX_FONT`
 # / `_OFFSET_FACTOR` / `_PLATE_BG` / `_PLATE_PAD_FACTOR` went with the plate that used them.
 #
 # **WHAT SURVIVES IS THE VOCABULARY, and it is the ROW's producer now** — the same composition, the
@@ -472,7 +472,7 @@ var _worked_workings: Dictionary = {}
 ## reads this; it never re-walks the bands.
 var _source_crew: Dictionary = {}
 ## THE SELECTED BAND'S SOURCE ROWS this frame — see `compute_source_rows`. Rebuilt (and emptied) by
-## `draw_band_work_highlights`; read by `MapView`, which hands them to the work bar and the animation
+## `draw_band_work_highlights`; read by `MapView`, which hands them to the band panel's groups and the animation
 ## layer, and by this file's own outline and ring passes.
 var _source_rows: Array[Dictionary] = []
 ## The selected band's token centre in MAP-LOCAL units this frame, `Vector2.ZERO` with nothing selected.
@@ -1120,6 +1120,9 @@ func badge_rung(entry: Dictionary) -> Dictionary:
 ## Render (and drain) the deferred badge batch — the crew count, and the ⌃ chevron when the source can
 ## climb. Drawn in `flush_yield_labels` alongside the build arcs, i.e. LAST in `_draw`.
 func _draw_source_badge(entry: Dictionary) -> void:
+	# Worker counts step aside while an overlay paints the map.
+	if not _view.terrain_art_showing():
+		return
 	# The marker did not draw (overflowed past the visible cap, or LOD-suppressed) — the entry exists
 	# for the ROW's sake (see `_queue_source_badge`), and there is nothing on the hex to dock a plate
 	# under. The `+N` chip reports what the cap hid.
@@ -1412,7 +1415,7 @@ const ATTENTION_OVER_CUT := 3
 const ATTENTION_BUILD_STALLED := 4
 
 ## **ONE ROW PER STAFFED SOURCE, ACROSS ALL THREE WEBS** — THE model behind the selected band's work
-## overlay: the outline arcs and trails on the map, the attention marks and the work bar's chips
+## overlay: the outline arcs and trails on the map, the attention marks and the band panel's groups
 ## (`WorkOverlayModel`). Each row also carries what `_work_facts` resolves: wanted crew, the build crew
 ## and progress, the goods accounts and the attention mark.
 ##
@@ -1459,7 +1462,7 @@ func compute_source_rows(radius: float, origin: Vector2, band_override: Dictiona
 			# **THE COLUMN IS GUARDED WITH THE ROW, the shape both siblings use** — the hunt arm
 			# below and `draw_worked_source_marks`' own forage arm. A row with `target_x == -1` is
 			# keyed on tile `(-1, y)` and hangs its leader line off an anchor resolved from a
-			# negative column: the row's CLICK is refused one layer out (the work bar), the LINE
+			# negative column: the row's CLICK is refused one layer out (the band panel), the LINE
 			# is not, so the drop belongs here where the row is made.
 			if tx < 0 or trow < 0 or trow >= _view.grid_height:
 				continue
@@ -2329,7 +2332,7 @@ func source_badge_rects() -> Array[Rect2]:
 ## pending overlays and targeting — so nothing paints over either.
 ##
 ## **THE NAME OUTLIVED THE LABELS ON PURPOSE.** The per-source RATE PILLS this batch was built for are
-## gone: they became the selected band's work overlay (outlines, trails and the work bar),
+## gone: they became the selected band's work overlay (outlines, trails and the band panel's groups),
 ## because a ~90px pill cannot live over its own marker when two markers in one hex's edge slots sit
 ## ~55px apart — that is arithmetic, and a collision/lift pass shipped here and was reverted (Ray, on
 ## the live frame: *"having 1 way up there is worse then letting them overlapp a bit"*). What survives

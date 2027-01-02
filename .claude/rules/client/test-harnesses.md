@@ -41,6 +41,7 @@ keeps two worktrees adding states to different harnesses off the same file.
 | `harness-headless-guards.md` | The `--headless` decode/field/alias guards | `decode_guard.gd` + the five other `tools/*_guard.gd`/`.tscn` pairs it lists |
 | `harness-live-seat.md` | `live_seat_probe` — the ONE test harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |
 | `harness-site-shots.md` | `site_shots` — retakes the website's two game screenshots from a live server | `site_shots.gd`, `site_shots.tscn`, `scripts/site/refresh_shots.sh` |
+| `harness-look.md` | `look_preview` and `look_shots`, the new look over a real map | `look_preview.gd`, `look_shots.gd`, `scripts/look_shots.sh` |
 
 ## `tools/preview_watchdog.gd`
 
@@ -378,7 +379,7 @@ being dropped into one. `cargo xtask fauna-icon-guard` does not either: it stats
 used to reassemble the answer from each web's private flags (`is_cultivated` / `is_field` /
 `corralled`, with `Tame` a special case against a meter), which is why a fixture could once state
 those alone and be understood. It cannot now: **a source dict that omits `current_rung` reads as
-NOTHING HAS BEEN BUILT HERE**, which quietly changes what a compose sheet offers, what a work row
+NOTHING HAS BEEN BUILT HERE**, which quietly changes what a job offers, what a work row
 says and what a badge draws — a perfectly plausible frame, with every other assertion green.
 
 **So every fixture states its rung through `tools/ui_preview/fixtures_rung.gd`**, the one
@@ -410,21 +411,19 @@ abandon test passed under sabotage because its fixture sat in the one state the 
 
 **The rule the sweep left behind:**
 
-- **Reach the control by IDENTITY, never by face** — `ForageFx.find_improvement_control` (by
-  `HudWidgets.IMPROVEMENT_CONTROL_META`), `Q.find_policy_rung` (by `HudWidgets.POLICY_RUNG_META`),
-  `Readout.stepper_value` (structural: the value Label beside a stepper's `−`). A face
-  carries live numbers and has already been restyled twice; a text match on one quietly finds nothing
+- **Reach the control by IDENTITY, never by face** — by its meta, or by the part of a job it stands
+  in (`ui_preview/job_readouts.gd`: `improve_button`, `max_stepper`, `plant_rows`, `kit_row`). A face
+  carries live numbers; a text match on one quietly finds nothing
   and passes. **Add a finder rather than widening a search.** A finder used by one chapter is a method
-  on that chapter (`_policy_rung_metric` is `chapters/forage_accounts.gd`'s and reachable from nowhere
-  else); one used by two belongs in `node_query.gd` / `readouts.gd` as a `static func`.
+  on that chapter; one used by two belongs in `node_query.gd` / `readouts.gd` / `job_readouts.gd` as a
+  `static func`.
 - **A whole-subtree text search is legitimate only when "this text appears somewhere" IS the claim** —
   typically a NEGATIVE ("no knowledge percent leaks into the drawer") over ONE named node, and it needs
   a positive companion on the same frame, or it also passes on a surface that never rendered.
 - **A needle must be one no other copy can satisfy.** `str(4)` matched the meter beside it (`Tame — 4%`)
   and would have matched a coordinate; the Herders row's whole rendered value cannot.
 - **Assert the RENDER, not the model the harness just wrote.** `_compose.forage_policy() == "sustain"`
-  is a test that the harness can set a field. Read the rung's own selected fill back instead
-  (`Readout.rung_is_selected`).
+  is a test that the harness can set a field. Read the drawn control's own state back instead.
 - **Drive the CONTROL, never `emit_signal` its own signal on its behalf.** `picker.emit_signal(
   "item_selected", 0)` calls the connected lambda directly, so it passes on a control whose popup never
   opens, whose entries cannot be reached, and — the case that shipped — whose selection **the engine
@@ -432,7 +431,7 @@ abandon test passed under sabotage because its fixture sat in the one state the 
   fakes the signal cannot fail for a broken widget; it only asserts that the callback the harness just
   invoked runs. Push real input through `InputProbe` (`ui_preview/input_probe.gd`) instead, and where
   the gesture is more than one press — a popup opens on the press, so the release is a separate
-  event — drive the halves apart. `chapters/hunt.gd`'s `Band:` picker (`_pick_actor_band`) is the worked
+  event — drive the halves apart. `chapters/hunt.gd`'s `Who` row press (`_pick_actor_band_job`) is the worked
   example, in `harness-ui-preview.md`.
 - **Count the terms a "states all THREE" claim names.** Matching the middle term alone survives losing
   either of the others.

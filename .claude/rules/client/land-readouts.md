@@ -25,17 +25,17 @@ paths:
   **ground's** (see "Fog splits a stock from its CAPACITY" below); the cross-ref is an explicit key list, so a decoded field left
   off it is absent on the plant web alone — see `labor-ui.md` → "THE PATCH'S FORECAST FIELDS REACH THE
   SHEET THROUGH `tile_info`"). The
-  card shows a **Cultivation** row: "N%" while the patch is being tended, "🌾 Tended Patch"
+  land's lines carry a **Cultivation** row: "N%" while the patch is being tended, "🌾 Tended Patch"
   (SIGNAL tint via `_cultivation_value_hex`) once `is_cultivated` — and, beside it, its own
   **Field** row for plant rung 3: "Sowing N%" → "▦ Field" (`patch_field_progress` / `patch_is_field`,
   `_field_label` / `_field_value_hex`). The two are **independent meters on one source** and never
   merge: `Sow` needs no prior patch (seed travels), so a Field may stand on ground that was never
   tended. See `core_sim` intensification ladder — cultivation, and the two-meter split above.
-  The patch's stock and its **ecology phase** ride the **`Foraging`** row (see "The tile card's TWO
+  The patch's stock and its **ecology phase** ride the **`Foraging`** row (see "The TWO
   FOOD-WEB ROWS" below), not rows of their own. The module's internal `seasonal_weight` is **not**
   printed anywhere (it is a yield coefficient, meaningless to the player); it still drives the sim's
   yield. ui_preview: `food_tile` (Thriving) / `food_tile_stressed` (⚠ Stressed) / `tended_tile`.
-- **The tile card's TWO FOOD-WEB ROWS — `Foraging` above `Grazing`, and nothing between them**
+- **The TWO FOOD-WEB ROWS — `Foraging` above `Grazing`, and nothing between them**
   (`SubjectDrawerController._tile_terrain_lines` + its `_graze_stock_lines` / `_stock_value` leaves;
   keys in `HudFloraVocab.FORAGING_KEY` / `GRAZING_KEY`). One row per web, each `stock / ceiling ·
   phase`, with the human web's basket indented beneath it:
@@ -66,15 +66,15 @@ paths:
   `DetailFormat.patch_capacity(tile_info) > 0.0`, NOT the raw `patch_carrying_capacity`**
   (`SubjectDrawerController.gd`), because that field is **redacted on a remembered hex** and the
   accessor falls back to `patch_tile_capacity`; reading the raw field drops the row entirely on
-  exactly the tiles the card exists to remember. `Grazing` gates on `graze_capacity > 0`.
+  exactly the tiles the card exists to remember. `Grazing` gates on `graze_capacity > 0`. `MapView.tile_graze`
+  holds only tiles that carry pasture, as the sim's `GrazeRegistry` does, so "no pasture" is an absent
+  reading.
   **AND THE `Foraging` ROW HAS A SECOND GATE THE `Grazing` ROW DOES NOT: the ground must be a
   GATHERING SITE** (`DetailFormat.tile_is_gathering_site`, issue #464). The row's label is a **VERB**,
   and the sim's plant rungs 1–3 all carry `requires_gathering_site`, so on ground that is not one the
   verb is impossible and the row is a property readout for a capability the player does not have.
   It rendered `Foraging 205 / 205 · Thriving` over a Wild Emmer basket on ground no crew could ever be
-  put on, while the land row two rows above said `No forage` and the drawer offered no compose block —
-  every signal in the block reading *go here*, the card arguing with itself, and the stand being the
-  half that was lying. **The asymmetry with `Grazing` is the point, not an oversight**: pasture feeds
+  put on, while the land said `No forage`. **The asymmetry with `Grazing` is the point, not an oversight**: pasture feeds
   herds with no player action at all, so it is a fact about the ground rather than an offer, and it
   keeps its row on ground nobody gathers. See "The row is an AFFORDANCE" below.
   **A REMEMBERED TILE STATES BOTH ROWS WITH BOTH STOCKS WITHHELD** — see "Fog splits a stock from its
@@ -86,71 +86,13 @@ paths:
   ui_preview: `tile_food_layers` (the three-role reference tile) / `food_tile` (staples only) /
   `tile_pasture_stressed` (the phase inline and amber) / `tile_pasture_none` + `tile_panel_no_forage`
   (each web absent) / `tile_sight_remembered` (both webs, capacity only).
-- **The tile card's BASKET — the plant COMPOSITION, as the `Foraging` row's decomposition** (Flora
-  Roster F1/F5; snapshot `ForagePatchState.composition:[FloraShareInfo]` →
-  decoded in `native/src/dict/subsistence.rs` as a `composition` array of
-  `{species, display_name, share, role, …}`, cross-refed by `MapView._tile_info_at` as
-  `patch_composition`). **One indented row per realized plant, always visible, directly under
-  `Foraging`** (`DetailFormat.flora_composition_lines` → `SubjectDrawerController._tile_terrain_lines`):
-  a **role icon**, the plant's display name, its **share**, and the **absolute biomass** that share
-  amounts to — `🌾 Wild Tubers 38%  (77)`.
-  - **THE HEADING AND THE DISCLOSURE ARE BOTH GONE.** A quiet `What grows here` header above the rows
-    made the list read as a FOURTH resource standing beside the stocks; the indent under `Foraging`
-    says "these decompose the row above" without a word, and always-visible is what lets a player see
-    at a glance that (on the reference tile) **62% of what grows here is not food**.
-  - **EACH ROW STATES ITS ABSOLUTE, AND THAT ABSOLUTE IS THE WIRE'S OWN.**
-    `ForagePatchState.compositionStandingBiomass` is index-aligned with the basket and folded onto
-    each entry by the decoder, so `DetailFormat._flora_biomass_split` READS it. It used to re-derive
-    `percent × stock` off the already-rounded percent — which agreed with the wire in production and
-    is exactly the shape this arc has shipped three defects of: two seams answering one question,
-    drifting the first time either moves. The compose sheet's species chips read the same key, so
-    the card and the sheet cannot come to spell one stand two ways.
-    - **THE ROUNDING RECONCILIATION STAYS, and it is display-only.** A share is a ratio and cannot be
-      added to anything, so each figure is rounded and the remainder folded into the largest row —
-      the same fold `flora_basket_entries` applies to the percentages — and the column therefore sums
-      to the `Foraging` row above it EXACTLY. That adjusts PRESENTATION of the wire's numbers; it
-      does not produce them.
-    - **A BASKET THE WIRE QUOTED NO QUANTITY FOR FALLS BACK TO THE SHARE SPLIT, all-or-nothing.** A
-      column mixing stated and derived figures would be two producers inside one list; the fallback
-      is the "the server stated nothing" case, not a second opinion about a stand it did state.
-  - **EACH ROW LEADS WITH ITS CROP ROLE** (`FoodIcons.for_crop_role`, from `FloraShareInfo.role`):
-    staple / fodder / cash. The marks are **BUNDLED ART** (`CropRoleSprites`, issue #463) rendered as
-    `[img]` BBCode, with the three borrowed emoji (🌾 / 🐄 / 🧵) as a live fallback — see
-    `sprites-widgets.md` → the `CropRoleSprites` row for why the art replaced them (COLLISION: two of
-    the three still mean something else elsewhere in this HUD) and for the sub-style ~13px forced.
-    **The BOX SIZE is threaded in from the host label's own font size** — `flora_composition_lines`
-    takes an `icon_px`, resolved by `SubjectDrawerController._role_icon_px()` off `%TileDetail`,
-    because a static producer cannot ask a label how big its text is and a literal would be the
-    hardcoded pixel size the discoveries strip already refuses to write. `0` means "text only".
-    **`""` MEANS UNSTATED, NOT "staple"**: the row renders a blank slot that holds its width —
-    `FoodIcons.crop_role_spacer` (a transparent image boxed exactly like a mark), falling back to
-    `FLORA_ROLE_ICON_UNSTATED` — because defaulting a missing tag into a real category would invent a
-    fact about the plant, and dropping the slot would shift every name in the list out of column. **Never re-derive a role from the payoff fields** — they are rung-2/rung-3
-    numbers folding in the weeding and conversion gains, and they read all-zero for a species that
-    cannot climb on this ground, which is exactly where the role is still true and useful.
-    **THE MARK IS A FOUR-STEP CHAIN, AND THE ROLE IS ITS SECOND STEP** (issue #339):
-    `FoodIcons.for_flora_species` (this plant's OWN bundled art, `FloraSprites`) → the role mark above
-    → `crop_role_spacer` → `FLORA_ROLE_ICON_UNSTATED`. **SPECIES OUTRANKS ROLE BECAUSE IT IS THE MORE
-    SPECIFIC FACT**: the icon's job on this list is to make a row findable at a glance, and *"this is
-    Wild Emmer"* locates a row that *"this is a staple"* cannot — three marks cannot separate five
-    rows. The role is not demoted by that; it remains the reading on every row without species art —
-    **coverage is 32 of 33**, and the one gap is PERMANENT rather than pending: `hay_grass` is the
-    roster's only `fodder` species, so the fodder mark already names it uniquely and `icon_prompts.txt`
-    ships 32 prompts for 33 species by design. So the role tier is what a hay row wears, not a state
-    the family is passing through. **The two never render TOGETHER**
-    — species art REPLACES the role mark rather than sitting beside it, because two glyph families
-    adjacent at one weight is the axis collision `labor-ui.md` records twice. **There is deliberately
-    NO per-species emoji fallback**: the palette collapses the roster (grains all 🌾, nuts 🌰, berries
-    🫐, mushrooms 🍄), which is exactly why #339 chose art over an emoji map, so an emoji answered here
-    would re-introduce the collapse while SUPPRESSING the role — a distinction the palette CAN carry.
-    The `[img]` box is the SAME `icon_px` in both tiers (`FoodIcons.BASKET_ROW_IMG_FORMAT`, renamed
-    from `CROP_ROLE_IMG_FORMAT` when it grew a second art family), so a row with species art and a row
-    with a role mark occupy identical width and the name column cannot go ragged.
-  - **The rows are tinted NEUTRAL ink**, not the ▲/▼ two-tone — a share is descriptive, not a
-    good/bad signal. `detail_bbcode` now has ONE indented-sub-row branch that tints by the SIGN GLYPH
-    (▲ healthy / ▼ warn / **neither → neutral**), because the leading mark here is a role icon that is
-    one of three or nothing at all and no literal can identify these rows. The old pair keyed its
-    neutral branch off the single 🌿 sprig every basket row then wore.
+- **The BASKET — the plant COMPOSITION** (Flora Roster F1/F5; snapshot
+  `ForagePatchState.composition:[FloraShareInfo]` → decoded in `native/src/dict/subsistence.rs` as a
+  `composition` array of `{species, display_name, share, role, …}`, cross-refed by
+  `MapView._tile_info_at` as `patch_composition`). The big view of the land lists it as its own plants
+  section (`AboutData._plants`): each plant's name with its role and `crop` tags, its **share**, and on
+  the hover the biomass standing. A patch's job lists the same plants as its take rows
+  (`JobModelGather`). `DetailFormat.flora_composition_lines` builds the indented lines under `Foraging`.
   It names the plants the tile's forage capacity is MADE OF — **naming decomposes, it does not add**.
   Three rules: the wire list is **already sorted** (share DESC, then species key ASC) and is rendered
   **verbatim, never re-sorted**; the **displayed percentages always sum to 100** —
@@ -207,339 +149,48 @@ paths:
   frame) / `food_tile_crop_tended` (the completed Tended Patch, the basket visibly weeded). **All three
   states are needed:** a fixture covering only "committed" passes without ever testing the
   building-vs-complete distinction, which is the whole defect.
-- **The CROP PICKER — committing is a DECISION, not a server default** (Flora Roster S1,
-  `Hud._build_crop_picker` inside `_build_forage_assign_controls`; `FloraShareInfo.canCultivate` /
-  `canSow` → decoded beside `share` as `can_cultivate` / `can_sow`). It renders **only under the two
-  COMMITTING rungs** (`FLORA_COMMITTING_POLICIES` = Cultivate + Sow) — the extractive rungs gather the
-  whole basket and choose nothing, so a crop control there would be noise. One row per basket entry in
-  **wire order** (`Wild Emmer 34%`), sharing the F1 percentages through the extracted
-  `SourceForecast.flora_basket_entries` (the ONE decomposition of the composition list, rounding already resolved),
-  so the picker and the "What grows here" row can never quote different numbers for one plant.
-  **THE TWO FLAGS ARE SPECIES-GLOBAL** — "can this plant *ever* climb this rung", not "is this a good
-  idea here" — and the gate reads **the composed rung's own flag** (`_flora_entry_allows`), which is
-  why Hazel is pressable under Cultivate and greyed under Sow. An illegal entry stays **visible and
-  disabled with its reason in the tooltip, never hidden**: that a tile carries Oak Mast you cannot farm
-  is information about the LAND, and hiding it would make the tile read poorer than it is.
-  **THE HEADER IS PER RUNG, because "commit" is true of only ONE of the two committing rungs**
-  (`FLORA_CROP_TEND_HEADER` *"Crop to tend to"* under Cultivate, `FLORA_CROP_PICKER_HEADER` *"Crop to
-  commit to"* under Sow, `FLORA_CROP_COMMITTED_HEADER` on an already-committed patch). Sow forces the
-  favored species to 100% of the stand (`forage.rs::planted` — a Field has no volunteers), so
-  committing is exactly what its picker does; Cultivate only weeds that share UPWARD by
-  `tended_weeding_gain` and leaves the rest of the basket standing (`forage.rs::weeded`), so a tended
-  patch keeps growing everything it grew before. Calling that a commitment overstates the rung — and
-  it is the belief issue #433 already had to delete from the tile card, where a 64/36 tile read as
-  100% one crop the moment a crop was picked. `_build_crop_picker` already takes the rung as its
-  `policy` parameter, so the split needed none. Asserted as a PAIR (`forage_crop_picker` expects
-  `CROP TO TEND TO`, `forage_crop_picker_sow` expects `CROP TO COMMIT TO` *and* the absence of the
-  other), because a header hard-wired to either string passes one frame alone. **A
-  legal-but-marginal crop is NEVER disabled** — a 20%-share plant is a bad choice, not an illegal one,
-  and being free to make it is the decision §4.3 exists to create; only the two flags disable anything.
-  The selection (`_forage_assign_species`) is re-resolved **every render** by `_resolve_crop_selection`
-  — the player's pick while it is still legal on this tile+rung, else the **highest-share legal** entry,
-  which is the sim's own `default_species_for_rung`, so picking nothing and accepting the default behave
-  identically. `""` is always a valid thing to send (non-committing rung, nothing legal, or an
-  **already-committed** patch, which gets a **locked** picker instead of an editable one, since the
-  commitment is one-way until it lapses). **A locked picker still lists the WHOLE basket** — same rows,
-  same order, every one disabled, the committed species marked with `HudStyle.apply_button(btn,
-  "primary", true)`, i.e. the policy picker's `selected_when_disabled` idiom, and the
-  `FLORA_CROP_COMMITTED_HINT` line *beneath* the rows rather than in place of them. It collapsed to a
-  lone crop name until #433 and that was a bug (playtest): the tile card two panels away listed
-  `56% / 25% / 19%` while the sheet showed `Wild Emmer` alone, so the two surfaces disagreed about
-  whether the tile grew one plant or three. **The test a surface has to pass is not "does this code
-  reason about the basket" but "can this panel be READ as claiming the tile grows one plant"** — the
-  first test is what let this site through the initial sweep. Both surfaces show the **standing**
-  basket, never the projected weeded one, so they cannot drift apart mid-build. It rides the existing emit path: `_emit_assign_labor` gained
-  a trailing `species` (defaulted `""`, so no other caller changed) → the payload → `Main` →
-  `assign_labor <f> <b> forage <x> <y> [floor] [species] <workers>` — the **second** optional token,
-  worker count always last, omitted entirely when empty. (The first is the FLOOR, an `f32`; the two
-  are disambiguated by whether the token parses as one, which is also why a retired stance word
-  cannot slip into either slot.)
-  **THE PAYOFF, BESIDE THE SHARE** (`cultivateYieldRatio` / `sowYieldRatio` → `cultivate_yield_ratio` /
-  `sow_yield_ratio`, read per rung by `_flora_entry_ratio`): a row reads `Wild Emmer 34% · 2.7×` —
-  what committing this tile to this plant yields **relative to gathering it wild**. The sim folds the
-  share AND the species' conversion rate into it through the same seams the real payout uses, so the
-  client only **formats** it (`FLORA_CROP_RATIO_CLAUSE_FORMAT`, one decimal — the question is "better or
-  worse than wild", not a second significant figure); **never do arithmetic on it here**, and note the raw
-  per-species rate is deliberately unpublished (meaningless alone, and it would put the payoff formula
-  in two places). Below `FLORA_CROP_BREAK_EVEN_RATIO` the row is **WARN-inked and fully pressable** —
-  the ratio exists to stop a bad idea being invisible, never to forbid it, so nothing is hidden,
-  clamped, sorted by or disabled on it. **`0` is the "cannot climb this rung" SENTINEL, not a number**
-  (a real ratio is never 0), so a row greyed by the climbability flags prints no ratio at all.
-  **ABOVE 1.0 IS THE NORM, so the verdict wording is keyed to 1.0 and never to an impression of the
-  numbers.** The sim's ratio once omitted `tended_regrowth_gain` and understated every Cultivate figure
-  by exactly 2× — a genuinely strong crop rendered `0.9×` over a tooltip calling it poor. Fixed sim-side;
-  best-country ratios now run 2.3–2.7×. The tooltip therefore has **three tiers**, all relative to
-  `FLORA_CROP_BREAK_EVEN_RATIO`: below it *"it loses to simply gathering here"*, at/above
-  `FLORA_CROP_STRONG_RATIO` *"strong ground for it"*, and the honest middle *"worth committing to"*.
-  Amber is now the exception rather than the rule on good ground, which is the intended read.
-  **AND THE `→ then` TERM FOLLOWS THE SELECTED CROP** (`cultivatePayoff` / `sowPayoff` →
-  `cultivate_payoff` / `sow_payoff`, carried through `SourceForecast.flora_basket_entries` and substituted by
-  `_forecast_for_selected_crop`). Without it the forecast quoted a species-BLIND patch, so committing to
-  Ground Nut displayed Wild Emmer's payoff and **the picker appeared to change nothing above it**. Same
-  units and output-multiplier convention as the forecast `payoff` it replaces, so this is a
-  **SUBSTITUTION, not a calculation** — do no arithmetic on it here. Only `payoff` is substituted; the
-  ceiling and per-worker rate still describe the PATCH, which is what caps the stepper. The picker's own
-  handler rebuilds the whole controls, so changing the crop moves the line on the same frame — pinned by
-  the `forage_crop_then_emmer` / `forage_crop_then_groundnut` pair, whose assertion is that the two
-  frames' forecast lines **differ** (`+1.35` vs `+0.45`); asserting the line merely *exists* would pass
-  against a hardcoded one. **Carrying the payoff through `SourceForecast.flora_basket_entries` is the load-bearing
-  half** — the substitution silently no-ops if the basket entry drops the field, which is exactly how it
-  first failed. **A ZERO payoff is SUBSTITUTED, not skipped** (#419): the substitution used to bail on
-  `payoff <= 0.0` and leave the *previous* crop's number standing, so picking a crop that pays no food on
-  this rung left the `→ then` line asserting food it never delivers. The case is real — a sown Field is
-  100% its crop, so a cash crop's `sow_payoff` is exactly `0` — and zero is the honest answer there.
-  **A ROW STATES EVERY ACCOUNT IT PAYS, NOT ONE** (issue #419; `.claude/rules/client/labor-ui.md` → "A
-  hunt pays TWO products" is the shared rule, and `SourceForecast.has_component` the shared gate). The
-  face is COMPOSED — `FLORA_SHARE_FORMAT` base plus a ratio clause, a hay clause and ONE CLAUSE PER
-  MATERIAL, each rendered only where its component exists (`_flora_row_face`), and the tooltip composed
-  the same way — so a tended staple reads `Wild Emmer 70% · 2.7× · 0.04 fibre` and a cash crop
-  `Flax 30% · 0.3× · 0.29 fibre`.
-  - **It was three mutually exclusive whole-row formats picked by an if/elif chain**, so a row could
-    state exactly ONE account, and the chain detected "cash crop" from the then-live
-    `trade_payoff > 0`. **Every staple carried `trade_goods_per_biomass: 0.005`**, so that test fired on
-    all 27 of them and printed every crop as trade-only — `Wild Emmer 39% · 0.4 trade`, with the ratio the rung exists to compare
-    nowhere on the row. There is deliberately **no `role` on the wire and no threshold**: the components
-    self-route, which is the client twin of the sim's own "the vector is the behaviour, the role is a
-    display tag never branched on" (`flora_config.rs`). A payoff being non-zero says an account is
-    *paid*, never which account *dominates*.
-  - **THE NON-FOOD PAYOFFS ARE PER RUNG** — `_flora_entry_fodder_payoff` /
-    `_flora_entry_material_payoff` take the `policy` and read `cultivate_*` or `sow_*`, exactly as
-    `_flora_entry_ratio` already did. They read `sow_*` unconditionally before, so the Cultivate row
-    quoted a *sown Field's* number. The tooltips name the rung's own noun (`FLORA_CROP_RUNG_NOUNS`) for
-    the same reason.
-  - **TWO decimals on the absolute accounts, one on the ratio.** The ratio's single decimal is the
-    deliberate "no second significant figure" choice; the non-food clauses are absolute rates spanning
-    two orders of magnitude within one basket (0.04 fibre for a tended grain's volunteers beside 1.08
-    for a sown cotton Field on the same ground), and one decimal flattens the small end to `0.0` and
-    loses exactly the comparison the row exists for. It is also `SourceForecast.picker_products`'
-    precision.
-  - **A cash crop's food ratio is a WARN-inked LOSS at rung 2, and must not be exempted.** The old chain
-    let a non-food payoff suppress the food verdict entirely; but rung 2 *weeds* rather than replaces,
-    so a tended cotton patch really does keep paying its volunteers' calories at a rate below gathering
-    the tile wild. That surrendered calorie is the cost its material clause is the benefit of — the
-    land-use tension, rendered.
-  ### THE PATCH'S OWN MATERIAL RATES ARE A DIFFERENT QUESTION FROM THE PICKER'S
-
-  Two surfaces on this card quote a plant's materials and they answer different questions. Confusing
-  them is the easiest mistake here, because both are `{material_id, amount}` rows.
-
-  | | asks | reads | renders on |
-  |---|---|---|---|
-  | **the CROP PICKER's rows** | what would ONE SPECIES pay if you built on it? | `sow_material_payoff` / `cultivate_material_payoff`, per composition entry, per RUNG | each basket row of the picker |
-  | **the PATCH's rates** | what does THIS GROUND pay the crew standing on it now? | `patch_material_per_biomass` / `patch_per_worker_material` | the compose sheet's yields row |
-
-  **THE COMPOSE SHEET'S ROW WAS MISSING FOR A RELEASE, and the client half was one argument.** A tile
-  32% cotton and 26% tobacco composed a forage sheet reading `0.24 → 0.18 FOOD · — FODDER` and never
-  mentioned the fibre and tobacco the gather actually banks (reported from a screenshot):
-  `_forage_yield_model` passed FOUR arguments to `yield_rows` where its hunt twin passed five. Now it
-  reads `0.32 → 0.15 FOOD · 0.09 FIBRE · 0.06 TOBACCO`, one row per material beside the food and the
-  feed, through the same `forecast_inputs` composition the animal web uses — the keys are
-  prefix-aware, so a patch and a herd are one derivation. `labor-ui.md` → "THE PLANT WEB GOT THE SAME
-  ARGUMENT" owns the mechanism; **`forage_cash_crop_gather` is the frame.**
-
-  **A TILE-LEVEL RUNG FIGURE WOULD BE WRONG, not merely redundant** — it would sum across the basket,
-  and summing is the retired trade axis under a new name. That is why `FORECAST_PAYOFF_MATERIAL_KEYS`
-  has HERD rungs only and the plant web is deliberately absent from it.
-
-  ### WHAT A CASH CROP PAYS, PER MATERIAL (arc #527)
-
-  The row's non-food clause used to be a single `trade` scalar. **That account is retired** — the sim
-  wrote it on every harvest and read it nowhere, while a `credit_material_yield` beside every credit
-  site already accounted the same take's concrete materials — so the row states MATERIALS now, and it
-  states them **one clause per material**.
-
-  - **`FloraShareInfo.sowMaterialPayoff` / `cultivateMaterialPayoff`** decode as
-    `sow_material_payoff` / `cultivate_material_payoff` on each `composition` entry: an `Array` of
-    `Dictionary`, each `{material_id: String, amount: float}` in units per turn, merged by id and
-    ordered by the sim. `SourceForecast._material_payoff_rows` normalizes them (dropping a row that
-    names no material — an id is what a row is FOR) and `flora_basket_entries` carries them through;
-    `DrawerComposeController._flora_entry_material_payoff` picks the rung's own vector.
-  - **NEVER SUM THEM INTO ONE FIGURE.** A "materials/turn" total is the retired trade axis under a new
-    name, and it re-collapses the very distinction the materials model exists to keep — a mammoth hide
-    and a hare pelt are both `hide` and are not the same thing.
-  - **THE KEY IS ALWAYS PRESENT, AN EMPTY ARRAY INCLUDED, AND EMPTY IS A REAL ANSWER.** It means *this
-    plant pays no material*, which must render as **no clause** — never as a `0.00`. That is the
-    render-only-when-non-zero rule reaching one account further out, and it is why the fixture that
-    carries it (`fodder_basket_tile_fixture`, both plants, both rungs) states `[]` EXPLICITLY rather
-    than omitting the key.
-  - **THE TWO RUNGS LEGITIMATELY DIFFER, and the picker renders each rung's own vector.** A sown Field
-    is 100% its crop, so a grain Field quotes nothing; a *tended* patch keeps its neighbours as
-    volunteers and honestly quotes the fibre they pay. On the reference tile that reads
-    `Wild Emmer 70% · 3.2×` under Sow beside `Wild Emmer 70% · 2.7× · 0.04 fibre` under Cultivate —
-    the same plant, two rungs, and the tended one is the one with the flax in it.
-  - **THE MATERIAL NAMES ITSELF, AND THAT IS THE MARK IT WEARS.** `⇄` earned its job by being ONE mark
-    for a whole scalar product; a material has a NAME (`fibre`, `hide`, `tobacco` — the catalogue ships
-    no display name, so the id IS the display word), and a name is a better mark than an arrow saying
-    only "not food". So a clause reads `0.29 fibre`, exactly as its neighbour reads `1.80 hay`, and
-    there is no generic account left for a generic glyph to stand for. **Do not add one.**
-  - **A ZERO FOOD SURVIVES BESIDE A MATERIAL CLAUSE, and that pairing is the whole land-use bargain.**
-    `_crop_payoff_terms` renders the deal row's food figure through `picker_products`, whose
-    `zero_account` keeps the honest `0.00 food` — so a sown cotton Field reads `0.00 food · 0.29 fibre`,
-    which is exactly the trade the player is making.
-  - **CROP_ROLE_CASH SURVIVES; only what it SAYS changed.** The role is still on the wire and still
-    leads its basket row; its mark is `🧵` (`FoodIcons.CROP_ROLE_ICONS`, with `CropRoleSprites`' bundled
-    art in front of it), and it now means *this plant pays a material, not calories* rather than *this
-    plant pays trade goods*.
-
-  **Frames:** `forage_crop_picker_cash` (Sow — the grain quoting nothing beside `Flax 30% · 0.72 fibre`)
-  · `forage_crop_picker_cash_cultivate` (Cultivate — the SAME basket, the grain now quoting
-  `0.04 fibre`, which is the two-rungs-differ pair and neither half is a claim alone) ·
-  `forage_crop_committed` (the TWO-MATERIAL case: `Flax Fields 21% · 1.42 fibre · 0.31 grape`, which is
-  the one frame a summed figure could not fake) · `forage_crop_picker_fodder` (the empty-array case —
-  both plants, both rungs, and no material clause anywhere on the list).
-
-  **A PICKER ROW WEARS THE SPECIES' OWN ART, ON THE BUTTON'S `icon` PROPERTY** (issue #339,
-  `FloraSprites.texture_for`) — the same per-species family the basket rows above lead with, reaching
-  its OTHER host kind. A row is a `Button`, which carries art natively, so it is **NOT** routed through
-  `HudWidgets.build_marker_icon`: that builder's host is a `Label` in an `HBoxContainer` and it returns
-  a `Control`, and the rule is written on the builder itself with the quarry picker as its precedent
-  (`sprites-widgets.md` → "The host widget decides the mechanism"). Set **only when the texture is
-  non-null**, so a no-art build is byte-identical rather than merely equivalent — with `expand_icon`
-  and `HudFloraVocab.FLORA_CROP_ICON_MAX_WIDTH` (16), held under the 22.0 `FLORA_CROP_ROW_HEIGHT` so a
-  256px source cannot set the row's minimum and break the MEASURED cap below. Drawn UNTINTED — nothing
-  may set `modulate` on it, the map markers' rule — a plant carrying no state and a row's state riding
-  its ink and chrome.
-
-  **SIZING — the picker's LIST scrolls within itself, and the cap is MEASURED**
-  (`FLORA_CROP_LIST_MAX_HEIGHT`, derived as `FLORA_CROP_LIST_VISIBLE_ROWS × row + separations`, with the
-  rows on the work board's compact idiom via `HudWidgets.compact` — default button chrome pads 9px top AND
-  bottom and makes the whole picker unaffordable). The ComposeSheet's `CARD_MAX_HEIGHT` is deliberately
-  NOT raised (that cap belongs to every compose card), so the picker lives in the room the sheet has
-  left. **Five rows, so NO SHIPPED BASKET EVER HIDES A CROP** — the longest a tile can carry today is 5
-  (the navigable-hex valley+fishery blend), and a picker that hides the best crop behind a scroll is the
-  guess the payoff ratio exists to remove. Measured: the worst realistic compose (5 plants under
-  Cultivate, Sow locked) lands the sheet at **528 of its 560 cap**. The cap is still a live guard, not
-  dead code — F5 refines this coarse roster into a fine-grained one and baskets lengthen — and
-  `forage_crop_picker_overlong` (a **synthetic 8-plant** tile, longer than any real one, labelled as such
-  in the fixture) keeps the scroll path RENDERED so it cannot rot unseen. The marginal-crop warning rides
-  each row's TOOLTIP rather than a standing hint line for the same budget reason (a line under the list
-  costs ~40px, and the commit button is what pays). **What bought the rows was collapsing the OTHER
-  rung's gate reasons, and issue #442 bought them outright instead** — the picker holds four stances
-  and no gates at all, so there is no second rung's prerequisites on the card to collapse.
-  `HudWidgets.build_policy_picker`'s `gates` parameter, its `collapse_other_gates` opt-in and the
-  `▦ Sow — locked (2 requirements unmet)` rendering are all deleted (`labor-ui.md` → "What this
-  deleted"); only ONE improvement is ever offered, and its reasons are the improvement control's own
-  text. **The ui_preview ASSERTIONS that pinned the height claim survive and must stay green**:
-  `forage_crop_picker` asserts the sheet has nothing left to scroll (i.e. `Forage` is on screen — it
-  caught a 124px regression eyeballing would have shipped) **and**, in place of the retired collapse
-  check, that exactly one improvement control is on the card (the Cultivate box present, no Sow box —
-  asked of the CONTROLS, since the whole-sheet text search it replaced passed on an empty sheet);
-  `forage_crop_picker_overlong` asserts the same at 8 plants. Change the row count and let the
-  assertions answer, never assume. (Byte-diffing frames is **not** a
-  valid instrument here — the harness has time-based pulses, so most frames differ run to run.) ui_preview: `forage_crop_picker` (Cultivate, the 5-plant navigable-hex basket —
-  default lands on the highest-share legal row `1.4×`, a WARN `0.7×` still pressable, greyed rows with no
-  ratio, the list scrolling internally + the assertion) / `forage_crop_marginal` (the all-marginal
-  RollingHills tile — every legal crop below `1.0×`, all warn-inked, all pressable, the default still the
-  highest-share one) / `forage_crop_picker_overlong` (the SYNTHETIC 8-plant tile — the internal scroll's
-  only frame, plus its own on-screen-button assertion) / `forage_crop_picker_sow` (the SAME basket one rung up — only Wild Emmer survives
-  and reads `4.2×`, which is what proves both the gate and the ratio are per-rung) /
-  `forage_crop_committed` (the locked readout) / `forage_cultivate` (the 3-entry reference tile) /
-  `forage_crop_then_emmer` + `forage_crop_then_groundnut` (the selection-tracking PAIR).
-- **The forage compose's TWO ZERO-WORKER SUBMITS** (`_build_forage_assign_controls`; playtest defect,
-  pre-existing). `workers == 0` is the **sim's unassign** (`server.rs`: *"Unassigning (`workers == 0`) is
-  always allowed"*) and the Work zone's unassign paths depend on it, so the submit is gated on **"would
-  this change anything"**, never on a raw count — a client-side floor of 1 would fix the no-op and break
-  the unassign. `current` (pending-aware standing staffing on this tile for THIS band) splits the two,
-  and **the button and the forecast line must agree in each**:
-  - **0 and NOT currently assigned** → the command would do nothing: button **disabled**, still reading
-    `Forage`, and the forecast drops its `→ then` promise. `Preparing` is staffing-scaled while the
-    payoff is not, so an unstaffed row used to read `Preparing: +0.00 /turn → then +1.20 /turn` — a
-    sequence the player is explicitly NOT on track for, since an unstaffed build meter never advances.
-    It now states the payoff as a CONDITION (`INVESTMENT_FORECAST_UNSTAFFED_FORMAT` — *"Assign foragers
-    to begin — prepared, this pays +1.20 /turn"*), keeping the number, which is how you decide the tile
-    is worth staffing at all. The copy is deliberately SHORT — `Assign foragers — +1.20 /turn` — because
-    the moment one worker is on it the full `Preparing: … → then …` line renders anyway. It doubles as
-    the dead button's explanation, per the `_forecast_worker_cap` "a dead button is always explained"
-    precedent.
-  - **0 and currently assigned** → a real unassign: button **enabled**, renamed `Unassign`, and the
-    forecast row is **suppressed entirely** — "assign foragers to begin" above an `Unassign` button
-    tells the player two opposite things. No new warning was invented for it: what abandoning costs is
-    already on the card in the rung's own policy hint (*"It must stay staffed or it goes feral"*).
-  The unstaffed copy lives in the SHARED `_forecast_yield_row`, so the hunt/herd investment rungs get the
-  same fix; it takes a `crew_label` so the sentence names hunters/herders/foragers correctly. ui_preview:
-  `forage_unstaffed` / `forage_unassign`, each with assertions on the button state AND on the copy, so
-  the pair cannot drift back into contradicting itself.
-- **The GRAZE layer's wire terms** (Grazing Phase 2a, `docs/plan_grazing_foundation.md`).
-  `TileState.grazeBiomass` / `grazeCapacity` / `grazeEcologyPhase` are decoded in
-  `native/src/dict/map.rs tile_to_dict` (plain floats, not fixed-point; the ubyte phase code is
-  resolved THERE into the same phase *strings* the herd/patch payloads carry, so the client keeps ONE
-  ecology vocabulary), cached in `MapView.tile_graze` — **only for tiles that actually carry
-  pasture**, mirroring the sim's `GrazeRegistry`, so "no pasture" is an *absent* reading — and
-  cross-referenced onto `tile_info` by `_tile_info_at`. The trio **SPLITS across
-  `FOW_DISCOVERED_HIDDEN_KEYS`** — and that list holds DECODED DICT KEYS, so it names
-  `graze_biomass` / `graze_ecology_phase` (in it) beside `graze_capacity` (deliberately not),
-  **not** the camelCase schema fields above. Exactly as the plant web's three split; see "Fog splits
-  a stock from its CAPACITY" below. How the row itself reads — and why it sits directly under
-  `Foraging` — is "The tile card's TWO FOOD-WEB ROWS" above.
-- **Sedentarization — the faction page's SETTLING block** (`Hud.gd` `update_sedentarization`,
-  dispatched from `Main.gd`, INGESTED by `FactionReadouts` and rendered by
-  `FactionRollup._build_settling_block`): the player faction's `SedentarizationState.score` (snapshot
-  `sedentarization[]`) reads as a head plus one row, the row keyed by the STAGE and valued by a
-  block-glyph meter — `Settling / soft ▰▰▰▱▱ 62/100`.
-  **It was a compact top-bar meter** (`SedentarizationLabel` in `TurnBlock`) until issue #450 retired
-  that block. Two of its rules went with the label and one did not: the amber/cyan stage tint and the
-  `score < 1.0` hide are gone (both were presentation choices for a one-line strip — the accessor
-  hands the raw entry over and the zone decides), while `HudFormat.meter_bar` still takes a **0–100
-  SCORE** and the score is already on that scale, so it goes in RAW. Its wider `METER_BAR_CELLS`
-  companion went with the strip; the zone draws at the knowledge tracks' 5.
-  The soft/hard threshold prompts themselves arrive in the command feed
-  (`CommandEventKind::SedentarizationPrompt`). See `core_sim` Campaign Loop — Sedentarization.
-- **The Intensification Ladder — THE TWO-METER SPLIT** (`docs/plan_intensification_ladder.md` §4.1;
-  the arc's root fix). Two meters advance from one action and they are **different kinds of thing**;
-  the client's whole job here is to never let them read as two numbers in a list:
-  - **FACTION KNOWLEDGE — the faction page's KNOWLEDGE zone, and the ONLY place a knowledge meter
-    appears.** `Hud.update_intensification` (dispatched from `Main.gd`) INGESTS **every track the row
-    carries**, off the wire's own `knowledges` map rather than a client-side list of names
-    (`intensification_knowledge[]`, decoded in `native/src/dict/subsistence.rs`
-    `intensification_knowledge_to_array`) — which today is — `cultivation` / `seed_selection` / `herding` / `penning` — and `FactionRollup._build_knowledge_block` renders one row each, in
-    `KNOWLEDGE_TRACK_LABELS` order (each web's ladder, bottom rung first, so the block reads as two
-    ladders climbing). A track is hidden until the faction begins it (the row is sparse), reads
-    `known` once complete, else a **5-cell** bar + the live percent.
-    **THIS WAS A TOP-BAR STRIP** — `⚒ Your people know: Cultivation ✔ · Herding ▰▰▱▱▱ 41%`,
-    `IntensificationLabel` in `TurnBlock` — until issue #450 retired that block, and three of its
-    rules were the strip's own and went with it: the `⚒ Your people know:` PREFIX (load-bearing there,
-    because a bare strip read as a stat of whatever was selected; a zone under its own `KNOWLEDGE`
-    head needs no such disclaimer), the bare `✔` badge the prefix's verb allowed, and the
-    `KNOWLEDGE_STRIP_TRACKS_PER_LINE` wrap. That wrap is worth remembering as a HAZARD rather than a
-    rule: the label lived in a content-sized block where Godot autowrap could not engage, so four
-    tracks on one line ran off the right edge (the "Penning clipped" playtest report) and the fix was
-    explicit rows. A zone is one row per track and cannot reach that failure.
-    **The 5-cell bar survived and is now shared by name**: `FactionRollup.KNOWLEDGE_METER_CELLS` reads
-    `FactionReadouts`' own const, so the page and the ingest cannot disagree about what half-learned
-    looks like. **`HudFormat.meter_bar` grades a 0–100 SCORE**, so a `0..1` track is scaled by
-    `PROGRESS_PERCENT_SCALE` on the way in — passing the bare fraction fills zero cells below 0.5, and
-    that is exactly how every meter on the faction page shipped empty once.
-  - **PER-SOURCE PROGRESS — the source's own drawer row, never the strip.** A herd's `Husbandry`
-    (`domestication`) + `Corral` (`corral_progress`); a patch's `Cultivation` (`cultivation_progress`)
-    + `Field` (`patch_field_progress`). Local to ONE source, decays if abandoned.
-  - **THE BRIDGE — a gated verb's reason line** (`_hunt_policy_gates` / `_forage_policy_gates`,
-    rendered under the policy picker by `HudWidgets.build_policy_picker`). This is the one place the two meet,
-    and the one line that teaches the ladder: a KNOWLEDGE reason names the track, its live percent
-    and the **practice** that fills it (`Your people know Penning 45% — ♻ Sustain-hunt a tamed herd
-    to learn it`); a SOURCE reason names the meter and the **verb** that fills it (`This herd is 40%
-    tamed — ◎ Tame it to finish`). Judge on `two_meter_split.png`, which since #442 stages a FULLY
-    TAMED herd: the improvement control offers one rung, so a gated Corral needs Tame retired, and the
-    KNOWLEDGE reason is the only one that surface can show. The SOURCE reason still renders where the
-    gates are read for other purposes; it is `RungGates.hunt_gates`' answer, not the control's.
-  - **The `KNOWLEDGE_UNLOCK_NOTES` one-shot feed nudge** fires per track on a real `<1 → >=1`
-    transition (player faction only). Note `herding`'s note now names **Tame**, not Corral — see the
-    gate reshuffle below.
-  See `core_sim` intensification ladder — knowledge.
+- **THE CROP — committing is a DECISION, not a server default** (`FloraShareInfo.canCultivate` / `canSow`
+  → decoded beside `share` as `can_cultivate` / `can_sow`). A patch's job states it as a Crop column and
+  big-view rows (`JobModelGather.crop_rows`, over `SourceForecast.flora_basket_entries`, wire order);
+  the rung card's crop step asks the same question when a rung is declared (`RungLadder.crop_choices` /
+  `build_crop_step`).
+  - **THE TWO FLAGS ARE SPECIES-GLOBAL** — "can this plant *ever* climb this rung"
+    (`JobReadsForage._flora_entry_allows`), not "is this a good idea here". A plant that cannot
+    be grown stays **visible and disabled with its reason**: that a tile carries Oak Mast you cannot farm
+    is information about the LAND. **A legal-but-marginal crop is NEVER disabled.**
+  - `_resolve_crop_selection` re-resolves the pick every render: the player's while it is still legal on
+    this tile and rung, else the **highest-share legal** entry, which is the sim's own
+    `default_species_for_rung`. `""` is always a valid thing to send.
+  - The wire line is `assign_labor <f> <b> forage <x> <y> [floor] [species] <workers>` — the worker count
+    is always last, the species omitted when empty, and the FLOOR is told from the species by whether the
+    token parses as a number.
+  - **Each crop's payoff is per rung and per account** (`_flora_entry_payoff` /
+    `_flora_entry_fodder_payoff` / `_flora_entry_material_payoff`, the `cultivate_*` / `sow_*` figures on
+    the basket entry). They are the sim's own numbers: no arithmetic on them. A zero payoff is an answer
+    and is said. The two rungs legitimately differ: a sown Field is 100% its crop, a tended patch keeps
+    its neighbours as volunteers.
+  - **NEVER SUM MATERIALS INTO ONE FIGURE.** Each is stated by name (`0.29 fibre`); an empty array means
+    this plant pays none and renders no clause, never `0.00`.
+  - **THE PATCH'S OWN MATERIAL RATES ARE A DIFFERENT QUESTION.** `sow_material_payoff` /
+    `cultivate_material_payoff` say what one SPECIES would pay if built on;
+    `patch_material_per_biomass` / `patch_per_worker_material` say what THIS GROUND pays the crew
+    gathering it now.
+  - ui_preview: `ui_preview/chapters/forage_crop.gd`.
+- **`workers == 0` is the sim's unassign**, always allowed, so an unassign is never gated on a raw count:
+  a job's `Stop` sends it (`patch_stop`).
 
 ## The row is an AFFORDANCE, not a property — one predicate, three surfaces
 
-**`DetailFormat.tile_is_gathering_site(tile_info)` is the ONE test** behind all three of the tile
-card's answers to *"can anyone work this ground?"*, and it exists because they used to disagree:
+**`DetailFormat.tile_is_gathering_site(tile_info)` is the ONE test** behind all three of the
+client's answers to *"can anyone work this ground?"*, and it exists because they used to disagree:
 
 | Surface | What it does on ground that is not a gathering site |
 |---|---|
-| `SelectionCardController._land_row_meta` | reads `No forage` |
-| `DrawerComposeController._forage_compose_available` | offers no **Assign foragers** button |
+| `LandPanelController` | offers no gathering column |
+| `JobReadsForage.forage_compose_available` | opens no gathering job |
 | `SubjectDrawerController._tile_terrain_lines` | **states no `Foraging` row and no basket** (#464) |
 
-The third disagreed with the other two for as long as the block existed. Each had open-coded the same
-`String(tile_info.get("food_module", "")).strip_edges() != ""` — except the drawer, which had never
-asked the question at all.
+All three ask this one predicate.
 
 **It is the module KEY, never its label** — a tile with no site still ships the label `"None"`, which
 would render as a site called "None". And **the wire only ever carries the curated sites**
@@ -560,7 +211,7 @@ rule itself.
 no site test and cannot: `food_module` is in `FOW_DISCOVERED_HIDDEN_KEYS`, so a remembered tile has no
 reading to gate on, and inferring "not a site" from the redacted key would drop the `Foraging: — / K`
 row from **every** remembered hex — the exact card `_assert_fog_stock_parity` exists to prevent. A
-remembered card states each web's capacity and withholds its stock; whether the ground can be worked
+remembered tile states each web's capacity and withholds its stock; whether the ground can be worked
 *now* is a question about the present, which is what a remembered tile does not know. The build meters
 (`Crop` / `Cultivation` / `Field`) are likewise ungated — they state a standing INVESTMENT, and hiding
 one would hide work already paid for.
@@ -649,49 +300,24 @@ at all — it was that turn's live value, arriving through a hole in the redacti
   `STOCK_UNKNOWN_GLYPH` so the row and the harness searching it cannot drift. The em-dash holds the
   numerator's place rather than the row being dropped, which keeps the pair parallel with the live
   card — and it is the one glyph that cannot be misread as a quantity. **That is the whole point of
-  the form**: the `Remembered` chip, the unknown-contents note and the map's mist tint were all
+  the form**: the `Remembered` word, the unknown-contents sentence and the map's mist tint were all
   already on screen when the confusion happened. They label the TILE; nothing labelled the NUMBER.
 
 ### An unseen hex says so ONCE, and promises nothing it cannot do
 
-**BOTH unseen states carried the same sentence twice**, plus the Sight chip saying it a third time:
+**`_tile_terrain_lines` emits ROWS and no fog-of-war sentence.** Each unseen state's one sentence is
+`AboutData._ground_rows`' (`HudConst.OCCUPANTS_UNKNOWN_REMEMBERED` / `_UNEXPLORED`, or
+`OCCUPANTS_UNSEEN_OTHERS_HINT` where something of yours stands there).
 
-| | chip | the drawer's line (**deleted**) | the roster note (**kept**) |
-|---|---|---|---|
-| Discovered | `Remembered` | `Last seen — information incomplete. Scout to update.` | `You remember the ground here, but not what's on it now.` |
-| Unexplored | `Unexplored` | `Not yet scouted — send a band to reveal this area.` | `Nobody has been here. Send a band to reveal what's on this ground.` |
-
-**The drawer emits ROWS; the one sentence is the roster's** (`_render_unknown_contents_note`, which
-renders directly beneath the drawer's label, so the pair read as one paragraph saying one thing
-twice). That is the cut — not "keep the better sentence", but *whose job is a sentence at all*.
-
-**The remembered pair also promised what the verb cannot deliver.** Both its forms closed on
-scouting, and scouting makes a hex **Discovered** — precisely the state being described — so it can
-never take a hex out of it. Current contents need **sight**: a band standing there now. Reported from
-play by a player who scouted a hex and found it already back to `Remembered` by the time they reached
-camp, i.e. the copy was telling them to redo what they had just done. `OCCUPANTS_UNKNOWN_REMEMBERED`
-is therefore trimmed to a bare statement, while **`OCCUPANTS_UNKNOWN_UNEXPLORED` keeps its verb** —
+**A remembered hex's sentence names no verb.** Scouting makes a hex **Discovered** — precisely the state being described — so it can
+never take a hex out of it. Current contents need **sight**: a band standing there now.
+`OCCUPANTS_UNKNOWN_REMEMBERED` is therefore a bare statement, while **`OCCUPANTS_UNKNOWN_UNEXPLORED` keeps its verb** —
 there sending a band genuinely does make the hex discovered. **FoW copy names a verb only where the
 verb changes the state being described.**
 
-**An unexplored hex now produces NO drawer rows at all** (nothing about that ground is knowable), the
-first state in which `_tile_terrain_lines` returns empty — so `_render_land_drawer` gates
-`_tile_detail.visible` on `lines.is_empty()`. A visible empty `RichTextLabel` is not free: it still
-claims its line height and the drawer's separation, and would read as a blank gap between the land
-row and the note. Frames: `tile_sight_unexplored` / `tile_panel_unseen` / `tile_sight_remembered`.
-
-**AND THE SAME `lines.is_empty()` IS WHAT FORCES THE NOTE** — `_render_land_drawer` passes it to
-`_render_unknown_contents_note(force)`, which otherwise skips itself on a NON-empty roster (there the
-list's own `OCCUPANTS_UNSEEN_OTHERS_HINT` is the sentence, and the note would be a second copy). The
-two rules collide on one real hex: an **Unexplored** tile carrying your own party, which is routine
-because the sim excludes expeditions from fog reveal. With no rows, no compose block and the note
-suppressed, every child of the drawer is hidden at once and the LAND subject renders as a blank capped
-area under the divider — the whole card's content gone. The invariant is therefore a pair: *the LAND
-drawer on an unseen hex is never empty, and the card never states the same unseen-contents sentence
-twice.* Frame + four assertions: `tile_panel_unexplored_own_band` (two preconditions — no terrain rows,
-a non-empty roster — then the note's visibility and its text, asserted on `%OccupantDetail` itself
-because a PNG cannot tell a blank drawer from one that rendered fine). Sabotage-verified against the
-unconditional roster skip: both content assertions fail, both preconditions still pass.
+**An unexplored hex produces no rows at all**, so the sentence is all the ground says there. Frames:
+`tile_sight_unexplored` / `tile_panel_unseen` / `tile_sight_remembered` /
+`tile_panel_unexplored_own_band`.
 
 **The harvest-floor chart still correctly disappears**, and not because the capacity is hidden:
 `SourceForecast.floor_chart_model`'s `known` gate needs `patch_regrowth_samples` (redacted) as well as
@@ -715,23 +341,21 @@ and the ceiling are the same number, so it cannot see which one was picked. That
 ## The Farm row, Worked Land and the teaching line (issue #175)
 
 The field rung is named **Farm** (`plant:farm`) everywhere. On ground that is not a gathering site the
-card's forage block and Assign control show only where the server's quote admits (`tile_is_workable`);
-where it answers `needs_lesson` the card carries one `Farming` row, `Learn Worked Land — work a farm`
+gathering rows and job show only where the server's quote admits (`tile_is_workable`);
+where it answers `needs_lesson` the land carries one `Farming` row, `Learn Worked Land — work a farm`
 (two lines at most), built from the knowledge roster's name and the catalog's teaching rung. Barren tiles
 carry no patch quotes and `RungFx.stamp_source` conjures none for them.
 
 ## A meter row for another people's build names the people
 
-On the tile card a rung row (`Cultivation` / `Field`) whose rung is unreached and whose patch is owned by
+A rung row (`Cultivation` / `Field`) whose rung is unreached and whose patch is owned by
 another people (`patch_has_owner` and `patch_owner != PLAYER_FACTION_ID`) reads `⚑ Lothari · 20%`
 (`HudSelectionVocab.RUNG_FOREIGN_FORMAT`, composed by `DetailFormat.foreign_rung_value`) instead of the
 crew-dependent readings of `rung_row_value`, and takes WARN ink through the `RUNG_FOREIGN_MARK` needle in
 `rung_value_hex`. A rung already reached keeps its ordinary built row. Our own build on the same patch is
-unchanged. The herd card's Husbandry / Corral rows do the same off the herd's own `has_owner`/`owner` (`⚑ Lothari · 30%`); a rung with no meter yet states no row. Frame `other_people_build_herd`.
+unchanged. A herd's Husbandry / Corral rows do the same off the herd's own `has_owner`/`owner` (`⚑ Lothari · 30%`); a rung with no meter yet states no row. Frame `other_people_build_herd`.
 Frame: `other_people_build_tile` (`chapters/worked_land_ranch.gd`, with the owned-by-us control by equality).
 
-The tile card's foreign meter row names the band AND the people when the builder is on the roster:
-`⚑ Netherford, Lothari · 86%` (`HudFormat.band_with_people`); the same `Band, People` form heads every band
-row of the tile panel's roster, ours included (`SelectionCardController._band_row_name`). With the builder
-unnamed or off the roster it falls back to the people alone. The widest roster row is asserted to fit the
-list (250 of 310 px with a two-name pair), so no ellipsis is needed. Frame `tile_panel_band_people`.
+The foreign meter row names the band AND the people when the builder is on the roster:
+`⚑ Netherford, Lothari · 86%` (`HudFormat.band_with_people`). With the builder unnamed or off the roster
+it falls back to the people alone.

@@ -8,8 +8,6 @@ extends RefCounted
 const ID_KNOWLEDGE := "knowledge"
 const ID_ARMY := "army"
 const ID_PRODUCTION := "production"
-## The store page (a tile store or monument of ours): one id, one tab, whose title is the kind word of the store shown.
-const ID_STORE := "store"
 ## The "Shared sites" work screen: another people's places, and what you can do about each.
 const ID_WARN_PLACES := "warn_places"
 ## The name prefix of a surface's slot under the stage root (`StageController._attach`).
@@ -43,6 +41,8 @@ const STRIP_HEIGHT := 34.0
 ## The strip is centred over the surfaces and never wider than the widest of them, so `Back` stays near the panel on an
 ## ultrawide window. One width for every surface: the tabs do not jump when another is brought forward.
 const STRIP_MAX_WIDTH := HudArmyVocab.VIEW_MAX_WIDTH
+## The narrowest a stage screen may be beside the small map; narrower, the map hides and the screen keeps the width.
+const BESIDE_MAP_MIN_WIDTH := 960.0
 ## The gap between the strip and the room the surfaces are centred in.
 const STRIP_GAP := 8.0
 const STRIP_PAD_X := 10

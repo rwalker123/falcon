@@ -95,6 +95,7 @@ func _show_tribe(roster: Array, block: Dictionary) -> void:
 		if int((band as Dictionary).get("tribe_id", 0)) != 0:
 			(band as Dictionary)[HudTribeVocab.KEY_SETTLEMENT_PROGRESS] = block.duplicate(true)
 	h._hud.update_band_alerts(roster)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud._bandpanel.render_tribe(TribeChapter.TRIBE_ID)
 
 func run(harness) -> void:
@@ -104,10 +105,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, &"band_panel", edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_BOTTOM)
 	h._hud.set_band_city_panel(panel)
 	var bandpanel = h._hud._bandpanel
 
@@ -173,6 +170,7 @@ func run(harness) -> void:
 	var lone: Dictionary = roster[3]
 	lone[HudTribeVocab.KEY_SETTLEMENT_PROGRESS] = _village_block()
 	h._hud.update_band_alerts(roster)
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.show_unit_selection(lone)
 	await h._settle()
 	h._assert_hud("a band in no tribe carries the block on its own page, headed `Toward Village`",
@@ -183,6 +181,7 @@ func run(harness) -> void:
 		_collect(_row("people"), HudTribeVocab.SETTLEMENT_NOTE_META).is_empty())
 	await h._save("toward_village_band")
 	lone[HudTribeVocab.KEY_SETTLEMENT_PROGRESS] = _empty_block()
+	_panel().set_active_tab(BandCityPanel.ZONE_BAND)
 	h._hud.show_unit_selection(lone)
 	await h._settle()
 	h._assert_hud("an empty stage_id draws no block on the band page", _collect(_panel(), HudTribeVocab.SETTLEMENT_BLOCK_META).is_empty())
@@ -197,3 +196,6 @@ func run(harness) -> void:
 	# ---- leave the harness as it was ----------------------------------------------------------------------------
 	bandpanel._tribe_page_id = HudTribeVocab.NO_TRIBE
 	h._hud.update_band_alerts(tribe._roster())
+	h._hud.set_band_city_panel(null)
+	panel.queue_free()
+	await h._settle()

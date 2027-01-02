@@ -19,17 +19,17 @@ const ACT_REFUSE := "refuse"
 const ACT_PLACE := "place"
 
 # ---- the words ---------------------------------------------------------------------------------------------------
-## After the people's name: `Sarnavi want you to leave`.
-const WHAT_DEMAND := "want you to leave"
-const WHAT_STAY_OFFER := "offer to pay to stay"
-const WHAT_PEACE := "offer peace"
-const WHAT_TREATY := "propose a treaty"
-const WHAT_OFFER := "offer a trade"
-const WHAT_GIFT := "offer a gift"
-const WHAT_PROPOSAL := "propose a trade"
-const WHAT_COUNTER := "want a different trade"
-const WHAT_REPLY := "name a return"
-const WHAT_FALLBACK := "ask something of you"
+## After the people's name: `Sarnavi wants you to leave`.
+const WHAT_DEMAND := "wants you to leave"
+const WHAT_STAY_OFFER := "offers to pay to stay"
+const WHAT_PEACE := "offers peace"
+const WHAT_TREATY := "proposes a treaty"
+const WHAT_OFFER := "offers a trade"
+const WHAT_GIFT := "offers a gift"
+const WHAT_PROPOSAL := "proposes a trade"
+const WHAT_COUNTER := "wants a different trade"
+const WHAT_REPLY := "names a return"
+const WHAT_FALLBACK := "asks something of you"
 const NAME_FORMAT := "%s %s"
 
 const CARD_TITLE := "Asked of you"
@@ -50,9 +50,6 @@ const REFUSE_TIP_DEMAND := "Stay. It does not make you enemies."
 # ---- the turn orb's rows -----------------------------------------------------------------------------------------
 ## The orb's `Open ▸` on this kind brings that ask's card forward (`TurnOrbController`).
 const ATTENTION_KIND := "ask_answer"
-const ATTENTION_OVERFLOW_LABEL_FORMAT := "%d more want your answer"
-const ATTENTION_OVERFLOW_DETAIL := "Open the first"
-const ATTENTION_MAX_ROWS := 3
 
 # ---- the card ----------------------------------------------------------------------------------------------------
 const PANEL_NAME := "DealingAsk"
@@ -114,15 +111,10 @@ static func what_of(dealing: Dictionary) -> String:
 	return WHAT_FALLBACK
 
 
-## The ask in one line, the people first: `Sarnavi want you to leave`.
+## The ask in one line, the people first: `Sarnavi wants you to leave`.
 static func sentence(dealing: Dictionary) -> String:
 	return NAME_FORMAT % [FactionMark.faction_name(int(dealing.get("sender_faction", HudConst.NO_FACTION_ID))),
 		what_of(dealing)]
-
-
-## Each answer's picture (`HudWidgets.draw_as_picture`): the same ones the Shared sites screen draws.
-const ACT_MARKS := {ACT_ACCEPT: HudWarnVocab.MARK_ACCEPT, ACT_LEAVE: HudWarnVocab.MARK_LEAVE, ACT_PAY: HudWarnVocab.MARK_PAY,
-	ACT_COUNTER: HudWarnVocab.MARK_PAY, ACT_REFUSE: HudWarnVocab.MARK_REFUSE}
 
 
 ## The buttons the kind offers, in order: `[{id, text, variant, tip}]`. Every kind has a no.

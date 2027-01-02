@@ -29,7 +29,7 @@ SHEETS = {
     "herd1": "mammoth mammoth2 - - reindeer reindeer2 - - elk elk2 - - runner runner2 - -",
     "herd2": "marsh marsh2 - - goat goat2 - - sheep sheep2 - - gazelle gazelle2 - -",
     "herd3": "ibex ibex2 - - rabbit rabbit2 - - hare hare2 - - seal seal2 - -",
-    "places": "offerings - - - - - - - - - - - - - - -",
+    "places": "offerings cave cave2 sinkhole - - - - - - - - - - - -",
     "wonder_life": "cloud cloud2 cloud3 cloud4 egret egret2 egret3 egret4 blossom daisies bigfern moss drift ice snowrock snowpine",
     "stores": "- - storage_pit - - - - pit_dug - - - storehouse storehouse_frame - granary_frame -",
     "city": "- cityhouse - - - cityhall - - - - - - - cityhouse2 - townhouse",

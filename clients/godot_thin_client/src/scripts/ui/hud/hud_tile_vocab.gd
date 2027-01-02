@@ -78,10 +78,6 @@ const RUNG_MARKS := {
 static func rung_mark(entry: Dictionary) -> String:
 	return String(RUNG_MARKS.get(HudDepositVocab.catalog_rung_key(entry), ""))
 
-## The mark of a branch's BUILT rung -- the first rung above the root that declares a verb. `""` for none.
-static func branch_mark(ladder: Array[Dictionary], branch: String) -> String:
-	return rung_mark(first_buildable(ladder, branch))
-
 # ---- THE TILE'S STATE OF A BRANCH ------------------------------------------------------------------
 
 ## A `tile_improvements` row normalised to the shape the shared deposit readers take: `rung` is the
@@ -131,13 +127,6 @@ static func refusal_hover(refusal: Dictionary) -> String:
 			parts.append(part)
 	return REFUSAL_HOVER_SEPARATOR.join(parts)
 
-## The build sheet: eyebrow `BUILD`, the branch's name as the title, the `Band:` picker, the ladder chip and ONE button named for
-## the first rung (`Build storage pit`: `Build` and the catalog's rung name, lower case). No crew count: the game sends the workers.
-const BUILD_SHEET_EYEBROW := "Build"
-const BUILD_BUTTON_FORMAT := "Build %s"
-
-## The build sheet's work strip (its ladder chip is the way to the step card).
-const STRIP_META := "tile_branch_strip"
 
 ## Does this tile's card offer the branch at all? The first buildable rung's lesson is known, or the tile
 ## already holds an improvement of the branch -- so a fresh game's tile card does not carry two greyed

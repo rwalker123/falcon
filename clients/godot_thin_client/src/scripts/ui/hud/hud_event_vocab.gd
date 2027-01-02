@@ -7,20 +7,14 @@ class_name HudEventVocab
 ## notification system into one undifferentiated stream:
 ##   • CHANNEL — where it came from. `world` is the sim (a birth, a raid, a discovery); `system` is
 ##     the client's own plumbing (the command socket dropped, a command was rejected).
-##   • RUNG — how loudly. Exactly three, and a kind sits on exactly one. The rung picks the accent
-##     and the glyph, and decides which events win a slot when the bar shows fewer than it has.
+##   • RUNG — how loudly. Exactly three, and a kind sits on exactly one. The rung picks a row's ink
+##     and decides which events win a slot when fewer rows show than there are events.
 ##   • DETAIL FLOOR — how much. The player's preference is a FLOOR ON THE RUNG LADDER, not a second
 ##     taxonomy, which is what keeps it three legible options rather than a checklist of kinds.
 ##
-## A vocabulary leaf (`hud-modules.md`) — `const` throughout **except the three THEMED style tables
-## and the one function that fills them**: a themed `HudStyle` colour is a `static var`, so a `const`
-## table holding one is a parse error and a static-var initializer would freeze at whatever palette
-## was loaded before the theme was installed. Everything else here is still a `const`, and it reads only
-## `HudStyle`, which reads nothing — so it cannot enter a class-load cycle. The RESOLUTION rules
-## that consult these tables live in `EventDockPanel`; the tables live here so a new kind is one
-## row in one file rather than a fresh `const` on `HudLayer`.
-
-const HudStyle := preload("res://src/scripts/ui/HudStyle.gd")
+## A vocabulary leaf (`hud-modules.md`), `const` throughout. The RESOLUTION rules that consult these
+## tables live in `EventDockPanel`; the tables live here so a new kind is one row in one file rather
+## than a fresh `const` on `HudLayer`.
 
 # ---- the three importance rungs --------------------------------------------
 ## "Something was lost, or needs you." Holds its slot until the player has seen it.
@@ -39,6 +33,7 @@ const RUNG_ORDER: Array[String] = [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE]
 const DEFAULT_RUNG := RUNG_ROUTINE
 
 ## An army event's `hex=x,y` token, and the `side=` of an overrun headquarters the reader took.
+const SPECIES_TOKEN := "species="
 const HEX_TOKEN := "hex="
 const OVERRUN_SIDE_ATTACKER := "attacker"
 
@@ -61,7 +56,7 @@ const KIND_BATTLE_STARTED := "battle_started"
 const KIND_BATTLE_ROUND := "battle_round"
 const KIND_BATTLE_GROUP_BROKE := "battle_group_broke"
 const KIND_BATTLE_ENDED := "battle_ended"
-## The kinds whose detail is the engine's own numbers; rendered by `EventDockPanel.battle_detail_phrase`.
+## The kinds whose detail is the engine's own numbers; rendered by `EventWords.battle_detail_phrase`.
 const BATTLE_KINDS := [KIND_BATTLE_STARTED, KIND_BATTLE_ROUND, KIND_BATTLE_GROUP_BROKE, KIND_BATTLE_ENDED]
 ## One side's losses on a battle row: "6 of yours dead, 1 wounded" (dead first; a side with no losses says nothing).
 const BATTLE_YOURS_DEAD_FORMAT := "%d of yours dead"
@@ -263,7 +258,7 @@ const IGNORED_KINDS := {
 # ---- kind → rung -----------------------------------------------------------
 ## Straight from §02 of the proposal. Two entries are worth reading twice:
 ##   • **`died` SPLITS ON THE BRACKET, and the entry here is the ELDER half plus the fallback.**
-##     `DETAIL_STATUS_STYLE` below claims `bracket=working` and `bracket=child` for `RUNG_ALERT`;
+##     `DETAIL_STATUS_RUNG` below claims `bracket=working` and `bracket=child` for `RUNG_ALERT`;
 ##     `bracket=elder` is deliberately absent and lands here, on Notable.
 ##
 ##     **The elder half is unchanged and its reasoning still holds:** bands lose elders to cold as a
@@ -313,6 +308,7 @@ const RUNG_BY_KIND := {
 	# **WARN OFF A SOURCE** (#844): these two are Notable receipts, and an Alert only when the line is bad news for the
 	# viewer (a crew of OURS scattered, hostility someone else opened): `HudWarnVocab.is_bad_news`, read by the dock's
 	# `_resolve_rung`. A scatter WE did to them is not bad news. A hold ending, a raze and a take are Notable.
+	HudAttentionVocab.ATTENTION_KIND_KNOWLEDGE_LEARNED: RUNG_NOTABLE,
 	HudWarnVocab.KIND_HOSTILITY: RUNG_NOTABLE,
 	HudWarnVocab.KIND_SOURCE_SCATTERED: RUNG_NOTABLE,
 	HudWarnVocab.KIND_SOURCE_HOLD_ENDED: RUNG_NOTABLE,
@@ -361,7 +357,7 @@ const RUNG_BY_KIND := {
 	# event as two rows, `side=lost|gained`.
 	#
 	# **BOTH SIDES ARE ALERT, and the gained side would have been Notable if it could be.** The only
-	# per-row override this vocabulary has is `DETAIL_STATUS_STYLE`, which matches a `key=value`
+	# per-row override this vocabulary has is `DETAIL_STATUS_RUNG`, which matches a `key=value`
 	# fragment on ANY kind — so a `side=gained` row there would demote `band_changed_hands`' gained
 	# half too. One rung per kind, and the louder one is right for the side that lost people.
 	#
@@ -391,7 +387,7 @@ const RUNG_BY_KIND := {
 	# `kind` (hidden below) and `name` add nothing as raw tokens.
 	"leader_emerged": RUNG_NOTABLE,
 	# **A LEADER JOINING THE POOL OR TAKING A POST** (#956): who speaks for whom changed, nothing is lost.
-	# Their `leader=` details are ids and repeats of the label, so `EventDockPanel.detail_phrase` shows none.
+	# Their `leader=` details are ids and repeats of the label, so `EventWords.detail_phrase` shows none.
 	HudLeaderVocab.EVENT_ROSE: RUNG_NOTABLE,
 	HudLeaderVocab.EVENT_POSTED: RUNG_NOTABLE,
 	# A leader grown old: there is still time to choose who follows.
@@ -423,14 +419,14 @@ const RUNG_BY_KIND := {
 	# investment is falling down. Edge-gated sim-side like it.
 	"bench_material_short": RUNG_NOTABLE,
 	# **A KIT CROSSING A `life_readout` SEAM** — and its RUNG is the seam, not the kind, so this entry
-	# is the FALLBACK for a line carrying no `severity=` token at all. `DETAIL_STATUS_STYLE` below
+	# is the FALLBACK for a line carrying no `severity=` token at all. `DETAIL_STATUS_RUNG` below
 	# claims `severity=warn` (Notable) and `severity=danger` (Alert); the quieter of the two is the
 	# honest default for an unlabelled one, because a kit wearing out is a thing to know about and
 	# only the inner seam is a thing to stop for.
 	"kit_life": RUNG_NOTABLE,
 	# Notable — the world changed in a way worth knowing.
 	# **THE ELDER HALF OF `died`, and the fallback for a line carrying no `bracket=` token.**
-	# `DETAIL_STATUS_STYLE` claims `bracket=working` / `bracket=child` for Alert; see the split's
+	# `DETAIL_STATUS_RUNG` claims `bracket=working` / `bracket=child` for Alert; see the split's
 	# reasoning above the table. Same shape as `kit_life`, whose rung is its `severity=` token.
 	"died": RUNG_NOTABLE,
 	"migrated": RUNG_NOTABLE,
@@ -476,6 +472,16 @@ const RUNG_BY_KIND := {
 	"scout": RUNG_ROUTINE,
 	"cancel_order": RUNG_ROUTINE,
 	"expedition_sent": RUNG_ROUTINE,
+	"follow_herd": RUNG_ROUTINE,
+	"campaign_founded": RUNG_ROUTINE,
+	"road": RUNG_ROUTINE,
+	"extraction": RUNG_ROUTINE,
+	"craft": RUNG_ROUTINE,
+	"hunt_report": RUNG_ROUTINE,
+	"expedition_recalled": RUNG_ROUTINE,
+	# A herd short of hands is a loss under way.
+	"herd_under_herded": RUNG_ALERT,
+	"starting_loadout": RUNG_ROUTINE,
 }
 
 # ---- kind → channel --------------------------------------------------------
@@ -517,121 +523,52 @@ const CHANNEL_BY_KIND := {
 	"bench_material_short": DEFAULT_CHANNEL,
 }
 
-# ---- rung → glyph + accent -------------------------------------------------
-## The accent a row wears when no kind- or detail-specific style claims it. `HudStyle` is the
-## palette authority — there are no hexes here.
-## **BUILT IN `apply_palette` BELOW, NOT HERE** — every entry carries a themed `HudStyle` colour, which
-## is a `static var`, so a `const` table is a parse error and a static-var initializer would freeze at
-## whatever palette was loaded before the theme was installed. Same for the two tables under it.
-static var RUNG_STYLE := {}
-
-## THREAT / CASUALTY kinds carry the SAME danger hue as the map overlay that draws them, so the bar
-## accent and the map wash speak one danger language. Absorbed verbatim from the retired
-## `CommandFeedController.KIND_STYLE` (Predators Phase 3). Consulted only for the kinds it names;
-## every other kind takes its rung's style above.
-static var KIND_STYLE := {}
-
-## **AN INVESTMENT LOST, ON A CHANNEL THAT OTHERWISE CARRIES GOOD NEWS** (issue #442). A rung going
-## feral, and an assignment dropped because the band ran out of people, ride their VERB's own kind
-## (`cultivate` / `sow` / `forage` / `hunt`) — deliberately, so a rung's whole life reads on one
-## channel — which means the loss is the same KIND as the completion that preceded it. `KIND_STYLE`
-## cannot separate them; the sim's own `status=` token can.
+# ---- the status override ----------------------------------------------------
+## **A LOSS ON A CHANNEL THAT OTHERWISE CARRIES GOOD NEWS** (issue #442). A rung going feral, or an
+## assignment dropped because the band ran out of people, rides its VERB's own kind (`cultivate` /
+## `sow` / `forage` / `hunt`), so the loss is the same KIND as the completion before it. Only the sim's
+## own `status=` / `severity=` / `reason=` / `bracket=` token separates them, and a row carrying one of
+## these takes its rung from here, whatever its kind says.
 ##
-## **MATCHED AS A WHOLE SPACE-DELIMITED `key=value` FRAGMENT, NEVER A BARE SUBSTRING** — the sim
-## writes `"status=feral reason=untended …"`, and a substring test on `feral` would also fire on a
-## species key or a tile label containing the word. WARN amber rather than the raid crimson: this is
-## a loss the player caused by looking away and can still reverse, not an attack.
+## **MATCHED AS A WHOLE SPACE-DELIMITED `key=value` FRAGMENT, NEVER A BARE SUBSTRING**, which would
+## also fire on a species key or a tile label containing the word.
 ##
-## **A ROW THIS TABLE CLAIMS TAKES ITS `rung` FROM HERE, WHATEVER ITS KIND SAYS** — that is the whole
-## point of it, and it is the only override above `RUNG_BY_KIND`. The rung rides in the STYLE entry
-## rather than in a second table beside it, deliberately: two tables would be two memberships, and a
-## token added to one and forgotten in the other is a row that wears the loss accent at the kind's own
-## rung — i.e. looks perfectly right in a frame and is invisible at the player's floor.
+##   • ALERT — something is GONE: a rung reverted (`feral`), a labor row destroyed with its queued
+##     build (`lapsed`), a kit at its danger seam (`severity=danger`), a material running out
+##     (`outrunning`), a worker or a child dead (`bracket=`).
+##   • NOTABLE — the player has less than they set and nothing is destroyed: a crew cut (`trimmed`), a
+##     take narrowed (`pruned`), a bench left idle (`stalled`), a kit at its warn seam, a post or a
+##     delivery ended without being asked.
+##   • ROUTINE — `slipping`, a meter still reversible by staffing the keeping.
 ##
-## **THE FIVE TOKENS SPLIT ACROSS TWO RUNGS, and the ladder's own words decide which:**
-##   • ALERT — `feral` and `lapsed`, both listed under Alert in §02. An investment is GONE: a rung has
-##     reverted, or a labor row has been destroyed outright and taken its queued build with it.
-##   • NOTABLE — `trimmed`, `pruned` and `stalled`, where the player has less than they set and
-##     nothing is destroyed.
-##     Routine is *"bracket transitions, and receipts for things the player asked for"*, and a crew
-##     cut is the opposite of a receipt: the player asked for six and got three. Notable is *"the
-##     world changed in a way worth knowing"*, which is exactly what a shrunken crew is. **Not
-##     Alert** — this ladder's own calibration puts a DEATH at Notable (see `RUNG_BY_KIND`), and a
-##     shed crew is a consequence of one.
+## `trimmed`, `pruned` and `stalled` ride kinds that are Routine, under the default detail floor, so
+## without a row here a crew going 6 -> 3 is told to nobody. `craft` is not in `RUNG_BY_KIND` at all.
 ##
-## ⛔ **`stalled` IS THE THIRD NOTABLE TOKEN, AND NEITHER OF THE OTHER TWO WOULD HAVE BEEN TRUE**
-## (`systems::labor::announce_shed_bench`). A short band thins the crafting BENCH, and on the last
-## hand the job stops: `trimmed` says *the crew is smaller and the source is still worked*, and a
-## bench at zero is not worked; `lapsed` says *the row is GONE and its investment with it*, and the
-## bench keeps its recipe, its progress, its finished count and the materials it had already drawn —
-## re-staffing resumes rather than restarts. So `lapsed` would be false AND would shout, on a state
-## one command undoes.
-##
-## **A BENCH THAT STILL HAS HANDS ON IT IS A `trimmed`**, in that token's own terms, and reuses it —
-## `kind=bench` rather than a fourth token. This one exists only for the state neither describes.
-##
-## **AND IT NEEDED A ROW HERE AT ALL BECAUSE `craft` IS NOT IN `RUNG_BY_KIND`**, so it takes
-## `DEFAULT_RUNG` (`RUNG_ROUTINE`) — under the dock's own default floor. Without this entry a craft
-## crew disappearing would announce itself to nobody, which is the exact defect the `trimmed` /
-## `pruned` split was added to close, one web over.
-##
-## **AND THE TWO RUNGS ARE DRAWN APART** — `STATUS_SHED_GLYPH` against `STATUS_REDUCED_GLYPH`, below.
-## For a release they were not, which left this split filter-only and unreadable on the line.
-##
-## **WITHOUT THE SPLIT BOTH NEW TOKENS WERE SILENT.** `trimmed` and `pruned` ride their VERB's kind
-## (`forage` / `hunt` / `cultivate` / `corral`), every one of which is `RUNG_ROUTINE`, and the dock's
-## `DEFAULT_DETAIL_LEVEL` is `RUNG_NOTABLE` — so a band going 6 → 3 announced itself to nobody on
-## default settings, which is the exact defect the sim-side announcement was added to close.
-##
-## ⛔ **THE GLYPH TRACKS THE RUNG, AND THAT IS A RULE RATHER THAN A COINCIDENCE.** All four tokens wore
-## `⚠` for a release, so the split above did real work in FILTERING and was invisible on the line — and
-## a player reading two identically-drawn rows at two different rungs concludes the ladder is
-## arbitrary. Reported from play as *"losing hunts and scouts is an alert but foragers are notable"*,
-## which is not the rule at all: the rule is trimmed-vs-lapsed, and it only LOOKS like a kind split
-## because a scout usually stands one or two hands and lapses on the first shed, where a forage row
-## trims several times first.
-##
-## So the mark is the RUNG's, not the status's:
-##   • `STATUS_SHED_GLYPH` (`⚠`) on the ALERT pair, and nowhere else in this table. It means *something
-##     is wrong* everywhere else in this HUD, and it means that here too: the row is gone.
-##   • `STATUS_REDUCED_GLYPH` (`▾`) on the NOTABLE set. A downward mark says *less than you set* —
-##     fewer hands on the row, a narrower take from it, or a bench standing idle — which is exactly
-##     what those three tokens report, and it is the difference the `⚠` was swallowing.
-##
-## **THE COLOUR DOES NOT MOVE.** Both pairs stay `HudStyle.WARN`: a trim is still unwelcome and still
-## the player's to reverse, so demoting the amber would trade an over-loud row for an invisible one.
-## The glyph is what carries the rung; the amber carries *this is not good news*.
-##
-## **NOTHING ELSE MOVES EITHER** — no rung, no `RUNG_ORDER`, no detail-level floor, no filtering. This
-## is a render fix for a ladder that was already correct and could not be seen.
-##
-## **A FUTURE STATUS ADDED AT `RUNG_NOTABLE` WEARING `⚠` IS VISIBLY WRONG**, and that is the whole
-## reason this is written down beside the table rather than left to be inferred from it — the two
-## consts are named for their RUNGS, so the wrong pairing does not even read as a sentence.
-##
-## **THE TABLE IS NOT `status=`-ONLY, AND THE TWO `severity=` ROWS ARE WHY IT SAYS `key=value`**
-## (`docs/plan_standing_upkeep.md` §4.9 item 12). A `kit_life` line's rung is the `life_readout` SEAM
-## it crossed, which the sim writes as `severity=warn|danger` — resolved by
-## `snapshot::crafting::life_severity` off `equipment.json`'s own `warn_fraction` 0.34 /
-## `danger_fraction` 0.10, so ⛔ **no threshold is invented on this side.** The mechanism this table
-## already is — a rung overridden by a whole space-delimited fragment — is exactly the job, so the
-## split rides it rather than a parallel table beside it.
-##
-## **THE GLYPH TRACKS THE RUNG THERE TOO**: `⚠` on `severity=danger`, `▾` on `severity=warn`. A kit at
-## a tenth of its life is an investment about to be lost; one at a third is *less than you had*, which
-## is precisely what the reduced mark means everywhere else here.
-##
-## **`status=outrunning` AGREES WITH ITS KIND RATHER THAN OVERRIDING IT** — `material_shortfall` is
-## already Alert. It is listed for the two things only a member of this table gets: the `⚠` its rung
-## names, and eligibility for `DETAIL_STATUS_WORK_LINK`'s band jump, which `_detail_status_key`
-## returns no token for otherwise. **Warn amber, not the raid crimson**, exactly as `feral` and
-## `lapsed`: a loss the player can still head off by crafting or by holding less, not an attack.
-##
-## **BUILT IN `apply_palette` BELOW, NOT HERE** — every entry carries a themed `HudStyle` colour,
-## which is a `static var`, so a `const` table is a parse error. The `rung` beside the colour is NOT
-## themed and does not change with the palette; it rides in the same entry because a row's rung and
-## its accent are one membership.
-static var DETAIL_STATUS_STYLE := {}
+## `bracket=elder` is deliberately absent: it falls through to `died`'s own Notable.
+const DETAIL_STATUS_RUNG := {
+	"status=feral": RUNG_ALERT,
+	"status=lapsed": RUNG_ALERT,
+	"status=trimmed": RUNG_NOTABLE,
+	"status=pruned": RUNG_NOTABLE,
+	"status=stalled": RUNG_NOTABLE,
+	"status=slipping": RUNG_ROUTINE,
+	"severity=warn": RUNG_NOTABLE,
+	# Hospitality withdrawn or the host gone. The player's own recall (`reason=recalled`) is a receipt.
+	"reason=hospitality_closed": RUNG_NOTABLE,
+	"reason=host_gone": RUNG_NOTABLE,
+	# The party's HOME band is gone, so the post ends.
+	"reason=home_gone": RUNG_NOTABLE,
+	# A line that also carries `status=lapsed` matches that token first and keeps the Alert rung.
+	"reason=no_way_through": RUNG_NOTABLE,
+	# The host or the receiving band was not where the tie last saw them.
+	"reason=host_not_found": RUNG_NOTABLE,
+	"reason=destination_not_found": RUNG_NOTABLE,
+	"severity=danger": RUNG_ALERT,
+	"status=outrunning": RUNG_ALERT,
+	"status=bench_short": RUNG_NOTABLE,
+	"bracket=working": RUNG_ALERT,
+	"bracket=child": RUNG_ALERT,
+}
 
 ## **A TREATY BROKEN BY THE OTHER PEOPLE** (early diplomacy, #233) -- the one line the status table cannot
 ## claim, because it is told to BOTH sides with the same `status=ended` and the difference is a comparison:
@@ -663,7 +600,7 @@ const PROMISE_NOTABLE_STATUS_TOKENS: Array[String] = [
 ]
 
 ## Is this line one of those moments? A treaty line is Notable only when it is `status=offered` to us (a
-## treaty ending is `is_treaty_end`'s). It is decided here rather than in `DETAIL_STATUS_STYLE` because
+## treaty ending is `is_treaty_end`'s). It is decided here rather than in `DETAIL_STATUS_RUNG` because
 ## that table's glyph is the rung's WARNING mark (`▾` on Notable, "less than you had") and an answer is
 ## not a loss: the row takes the Notable rung's own `✦` and ink.
 static func is_notable_dealing_line(kind: String, detail: String) -> bool:
@@ -705,127 +642,11 @@ static func breach_against_us(kind: String, detail: String) -> bool:
 			breaker_id = token.substr(BREACH_BREAKER_KEY.length() + 1)
 	return ended and with_id != "" and with_id == breaker_id
 
-## The mark a breach against the viewer wears: the reduced-and-unwelcome amber the table above uses for
-## "less than you had", built in `apply_palette` for the same reason the others are.
-static var BREACH_STYLE := {}
-
-## **THE ALERT PAIR'S MARK** — `feral` and `lapsed`, an investment GONE. The same `⚠` the ladder's own
-## `RUNG_ALERT` style wears and the same one every hazard in this HUD wears, which is exactly why it
-## is worth keeping exclusive: a mark that also appears on a routine crew cut means nothing anywhere.
-const STATUS_SHED_GLYPH := "⚠"
-
-## **THE NOTABLE PAIR'S MARK** — `trimmed` and `pruned`, the source still worked and by less than the
-## player set. `▾` rather than a second hazard: it points DOWN, which is the whole content of both
-## tokens, and it reads as a quantity changing rather than as a fault.
-##
-## **IT IS ONE MARK FOR ALL THREE, BECAUSE THEY ARE ONE CLASS.** A trim cuts the hands, a prune
-## narrows what the hands still standing there take, and a stall leaves a bench with none — three
-## mechanisms, one sentence to the player (*you asked for more than you are getting*), one rung, and
-## therefore one mark. A per-status pictogram would put the glyph back to tracking the MECHANISM,
-## which is the thing this rule exists to stop, and `stalled` is the first token added since the rule
-## was written — it takes the mark its RUNG names and nothing else is decided about it.
-const STATUS_REDUCED_GLYPH := "▾"
-
-## Install the current `HudStyle` palette into the three style tables above and the turn stamp's ink.
-## Called by `HudPalette.apply()` after `HudStyle.apply_palette`; takes no palette of its own, because
-## every value here is a HUD colour this module only re-states in an event's vocabulary.
-static func apply_palette() -> void:
-	RUNG_STYLE = {
-		RUNG_ALERT: {"glyph": "⚠", "color": HudStyle.DANGER},
-		RUNG_NOTABLE: {"glyph": "✦", "color": HudStyle.SIGNAL},
-		RUNG_ROUTINE: {"glyph": "◦", "color": HudStyle.INK_FAINT},
-	}
-	KIND_STYLE = {
-		HudLeaderVocab.EVENT_ROSE: {"glyph": "★", "color": HudStyle.SIGNAL},
-		HudLeaderVocab.EVENT_POSTED: {"glyph": "★", "color": HudStyle.SIGNAL},
-		KIND_BATTLE_STARTED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_BATTLE_ROUND: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_BATTLE_GROUP_BROKE: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_BATTLE_ENDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_MILITIA_SHORT: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
-		KIND_CAMP_RAIDED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		HudWarnVocab.KIND_HOSTILITY: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		HudWarnVocab.KIND_SOURCE_SCATTERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		HudWarnVocab.KIND_SOURCE_HOLD_ENDED: {"glyph": "⚔", "color": HudStyle.WARN},
-		HudWarnVocab.KIND_SOURCE_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		HudWarnVocab.KIND_SOURCE_TAKEN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_ARMY_GOT_AWAY: {"glyph": "⚔", "color": HudStyle.WARN},
-		KIND_ARMY_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
-		KIND_SCOUTS_SIGHTED: {"glyph": "⚔", "color": HudStyle.WARN},
-		KIND_ARMY_CLOSING: {"glyph": "⚔", "color": HudStyle.WARN},
-		KIND_ARMY_AT_GATES: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_PREDATOR_SIGHTED: {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
-		KIND_PREDATOR_CLOSING: {"glyph": "⚠", "color": HudStyle.THREAT_ACCENT},
-		KIND_CAMP_RAZED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_CAMP_WITHDRAWN: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		KIND_BATTLE_WITNESSED: {"glyph": "⚔", "color": HudStyle.INK_DIM},
-		KIND_CAMP_CONQUERED: {"glyph": "⚔", "color": HudStyle.THREAT_ACCENT},
-		"hunt_danger": {"glyph": "⚠", "color": HudStyle.HUNT_DANGER_ACCENT},
-	}
-	DETAIL_STATUS_STYLE = {
-		"status=feral": {"glyph": STATUS_SHED_GLYPH, "color": HudStyle.WARN, "rung": RUNG_ALERT},
-		"status=lapsed": {"glyph": STATUS_SHED_GLYPH, "color": HudStyle.WARN, "rung": RUNG_ALERT},
-		"status=trimmed": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN, "rung": RUNG_NOTABLE},
-		"status=pruned": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN, "rung": RUNG_NOTABLE},
-		"status=stalled": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN, "rung": RUNG_NOTABLE},
-		# **A RUNG SLIPPING IS ROUTINE, its loss is the Alert.** The sim's `announce_rung_decay` writes
-		# one Info line per slip (`Field at (44, 24) is slipping — 94%`) and one `status=feral` line
-		# per loss. The slip is a meter moving, still reversible by staffing the keeping, so it takes
-		# the reduced mark in warn amber and stays below the default floor.
-		"status=slipping": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_ROUTINE},
-		"severity=warn": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		# **A POST THAT ENDS WITHOUT THE PLAYER ASKING IS NOTABLE** (issue #774): hospitality withdrawn from the
-		# party or the host gone. The player's own recall
-		# (`reason=recalled`) is a receipt for something asked for and stays on the kind's Routine rung.
-		"reason=hospitality_closed": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		"reason=host_gone": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		# The party's HOME band is gone: nobody is left to feed or hear them, so the post ends.
-		"reason=home_gone": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		# **NO WAY THROUGH** — a party turns home, or a band stops or keeps trying, without the player asking. A line
-		# that also carries `status=lapsed` matches that token first and keeps the Alert rung.
-		"reason=no_way_through": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		# **ARRIVING AT THE REMEMBERED PLACE AND FINDING NOBODY** — the host (station) or the receiving
-		# band (trade) was not where the tie last saw them. Same rung as `host_gone`: a post or a
-		# delivery ended without the player asking. `destination=<id>` / `host=<id>` carry the band.
-		"reason=host_not_found": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		"reason=destination_not_found": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-		"severity=danger": {"glyph": STATUS_SHED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_ALERT},
-
-		"status=outrunning": {"glyph": STATUS_SHED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_ALERT},
-		# The bench forecast: less than you asked for, nothing lost — the reduced mark of its rung.
-		"status=bench_short": {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN,
-			"rung": RUNG_NOTABLE},
-
-		# **A DEATH'S RUNG IS ITS BRACKET** (issue #614). `bracket=elder` is deliberately NOT here:
-		# it falls through to `died`'s own `RUNG_NOTABLE`, which is the half of the old rule that
-		# survived. These two are the half that did not — see the split above `RUNG_BY_KIND`.
-		#
-		# **DANGER, not the WARN every other row in this table wears.** The amber ones are an
-		# investment lost or a crew cut, which the player can still reverse; a person is dead. This is
-		# the ladder's own `RUNG_ALERT` ink, and the glyph tracks the rung exactly as it does above.
-		"bracket=working": {"glyph": STATUS_SHED_GLYPH, "color": HudStyle.DANGER,
-			"rung": RUNG_ALERT},
-		"bracket=child": {"glyph": STATUS_SHED_GLYPH, "color": HudStyle.DANGER,
-			"rung": RUNG_ALERT},
-	}
-	BREACH_STYLE = {"glyph": STATUS_REDUCED_GLYPH, "color": HudStyle.WARN}
-	TURN_STAMP_COLOR = HudStyle.INK_DIM
-
 ## **THE STATUS TOKENS WHOSE ROW OFFERS THE WORK TAB** — a labor row the sim changed without being
 ## asked, so the player is owed a way to go and look at what is left of it. `EventDockPanel` renders
 ## `WORK_TAB_LINK_TEXT` on such a row and emits `band_work_tab_requested`.
 ##
-## **A SUBSET OF `DETAIL_STATUS_STYLE`, NOT A COPY OF IT.** `feral` is a SOURCE reverting — nothing on
+## **A SUBSET OF `DETAIL_STATUS_RUNG`, NOT A COPY OF IT.** `feral` is a SOURCE reverting — nothing on
 ## the band's work board changed, so the Work tab answers nothing there. The four here are the ones
 ## where a crew is smaller or gone than the player left it: `trimmed` cut it, `lapsed` destroyed the
 ## row, `pruned` narrowed what the crew still standing there takes, and `stalled` took the last hand
@@ -871,10 +692,15 @@ const DETAIL_STATUS_WORK_LINK := {
 	"status=bench_short": true,
 }
 
+## Notices about a good, said by every band short of it. The event lines say one such line a turn; All events
+## keeps a row per band.
+const ONE_LINE_KINDS: Array[String] = ["bench_material_short", "material_shortfall"]
+
 ## The link's own words. Deliberately the same string as `HudComposeVocab.WORK_TAB_LINK_TEXT` and
 ## deliberately a SEPARATE const: the compose sheet's copy is a word inside a sentence, this one is a
-## control at the end of a row, and this file is a cycle-free leaf that reads only `HudStyle`.
-const WORK_TAB_LINK_TEXT := "Work tab"
+## control at the end of a row.
+const WORK_TAB_LINK_TEXT := "Work"
+const KNOWLEDGE_LINK_TEXT := "Knowledge"
 
 # ---- the detail floor ------------------------------------------------------
 ## A floor admits its own rung and everything LOUDER. Three settings, no more: the preference is a
@@ -885,7 +711,7 @@ const DETAIL_FLOOR := {
 	RUNG_ROUTINE: [RUNG_ALERT, RUNG_NOTABLE, RUNG_ROUTINE],
 }
 const DETAIL_FLOOR_LABELS := {
-	RUNG_ALERT: "Alerts only",
+	RUNG_ALERT: "Trouble",
 	RUNG_NOTABLE: "Notable",
 	RUNG_ROUTINE: "Everything",
 }
@@ -959,13 +785,15 @@ const BAND_ID_TOKEN_LABELS := {
 ## identifier on a player-facing surface. The tokens exist for the client to PARSE (the `band=` join,
 ## the `status=` alert promotion); what the player sees is rendered from them.
 ##
-## `EventDockPanel.detail_phrase` walks these three tables in order; the tables live here because
+## `EventWords.detail_phrase` walks these three tables in order; the tables live here because
 ## they are vocabulary, the walk lives there beside the other detail parsing.
 
 ## Keys the LABEL already carries, dropped rather than said twice: `band` is substituted INTO the
 ## label, `count` is why the label reads "Two children…" / "Four left…", and an `expedition` entity
 ## id was never for reading.
 const DETAIL_KEY_HIDDEN := {
+	# Coordinates mean nothing to a player, and `acting=1` is said by its line ("takes over in 5 turns").
+	"x": true, "y": true, "at": true, "acting": true,
 	# The warn-off lines (#844) say the unit, the place and the people in their LABEL; these are the join keys.
 	"unit": true,
 	"source": true,
@@ -985,7 +813,7 @@ const DETAIL_KEY_HIDDEN := {
 	# different notations. `wounded` deliberately stays: it is the half the label never carries.
 	"killed": true,
 	# A battle in the open names the units in it by id (`units=5,900`): ids are join keys, and the label
-	# already says "marching forces". Its `field=<x>,<y>` is the hex, which `DETAIL_FIELD_FORMAT` words.
+	# already says "marching forces". Its `field=<x>,<y>` is the hex, which `DETAIL_FIELD_WORDS` words.
 	"units": true,
 	# **`band_changed_hands`' THREE REMAINING TOKENS, and all three are said by its label.** The sim
 	# writes `band=3 from=0 to=1 side=lost` beside *"Band 3 left us for People 1"* / *"Band 3 joined
@@ -1029,6 +857,11 @@ const DETAIL_KEY_HIDDEN := {
 	# The tribe lines' `tribe=` is a machine handle and `leader=` the person the label already names.
 	"tribe": true,
 	"leader": true,
+	# Ids of a herd, a city, a camp and a band's parent: join keys, never words.
+	"herd": true,
+	"city": true,
+	"camp": true,
+	"parent": true,
 }
 
 ## **KEYS HIDDEN ONLY ON LINES CARRYING ONE `status=` TOKEN** — the rung-decay pair
@@ -1045,6 +878,22 @@ const DETAIL_KEY_HIDDEN_BY_STATUS := {
 	# A pen reaching a size tier (`status=tier action=extend_pen tier=ranch herd=... radius=2`): the tier
 	# and the ring count read as the line's detail, and the three machine tokens stay out of it.
 	"status=tier": {"status": true, "action": true, "herd": true},
+}
+
+## A party home again: the label says only that it is back, so the line under it says what it brought.
+const DETAIL_RETURNED_STATUS := "status=returned"
+const DETAIL_RETURNED_KEY := "materials"
+const DETAIL_RETURNED_FORMAT := "brought home %s goods"
+
+## **LINES WHOSE LABEL IS THE WHOLE STORY**: the sim's own sentence says it, and the tokens beside it are its
+## figures, ids and machine states. No detail is drawn for a line carrying one of these; the dock still reads them.
+const DETAIL_SILENT_STATUSES := {
+	"status=under_herded": true, "status=outrunning": true, "status=bench_short": true,
+	"status=wearing": true, "status=store_lost": true, "status=starving": true, "status=escaped": true,
+	"status=left_behind": true, "status=split": true, "status=finished": true,
+	"status=applied": true, "status=queued": true, "status=declared": true, "status=committing": true,
+	"status=committed": true, "status=complete": true, "status=extending": true, "status=extended": true,
+	"status=cancelled": true,
 }
 
 ## **WHOLE `key=value` FRAGMENTS THE LABEL ALREADY SAYS, hidden by exact match** (issue #702). Not
@@ -1124,46 +973,37 @@ const DETAIL_VALUE_LABELS := {
 const DETAIL_PHRASE_SEPARATOR := " · "
 ## A coordinate arrives from the sim as `(64,36)` and is re-spaced to `(64, 36)`. Ray asked for the
 ## hex coordinates to stay; only their typography changes.
-const DETAIL_COORDINATE_FORMAT := "(%d, %d)"
-## A battle in the open carries no band: `field=<x>,<y>` is where, and reads "In the open (x, y)", never a camp.
+## A battle in the open carries no band: `field=<x>,<y>` is where, and reads "In the open", never a camp.
 const DETAIL_FIELD_KEY := "field"
-const DETAIL_FIELD_FORMAT := "In the open %s"
+const DETAIL_FIELD_WORDS := "In the open"
 ## `Warriors 3` — a NUMERIC value is meaningless without its key, where an enumerated one is
 ## meaningless with it (`Category Settle site`). That split is what makes the generic fallback
 ## readable for tokens no table names. The number itself goes through
-## `EventDockPanel._trimmed_number` first, so the wire's `{:.3}` never reaches the row as `3.000`.
+## `EventWords._trimmed_number` first, so the wire's `{:.3}` never reaches the row as `3.000`.
 const DETAIL_NUMERIC_FORMAT := "%s %s"
 
-# ---- row chrome ------------------------------------------------------------
-## The `T47` stamp on every row. `INK_DIM` rather than a bespoke blue: the turn is METADATA beside
-## the label, and a colour of its own would be a fourth accent competing with the three rungs.
-static var TURN_STAMP_COLOR: Color = Color()   # DERIVED in `apply_palette`
+# ---- row words -------------------------------------------------------------
 const TURN_STAMP_FORMAT := "T%d"
+## The events' own turn tag, on rows older than this turn.
+const ROW_TURN_FORMAT := "turn %d"
+## A headline of this many words or more is a sentence, and needs no detail after it on the bar.
+const SENTENCE_WORDS := 4
+## How the sim ends the headline of an order it refused (`command_failure_summary`).
+const FAILED_SUFFIX := " failed"
+const KIND_SITE_DISCOVERED := "site_discovered"
+const DETAIL_CATEGORY_KEY := "category"
+const CATEGORY_SETTLE_SITE := "settle_site"
+const SETTLE_SITE_LABEL := "Good place to settle: %s"
 ## A client-side note has no sim turn behind it, so it wears the turn the client last saw — and
 ## before the first snapshot there is none. That case prints this instead of a fabricated `T0`.
 const TURN_STAMP_UNKNOWN := "T—"
-## What the bar says when the floor admits nothing.
+## What All events says when the floor admits nothing.
 const EMPTY_TEXT := "Nothing to report."
-## The one-line title the bar becomes while the log is open. THE BAR IS THE COLLAPSED STATE: keeping
-## the recent rows while the log is open prints the log's own newest turn-group a second time,
-## directly beneath it, which is what the four-row prototype made unmissable.
-const EXPANDED_TITLE_FORMAT := "All events — turns %d–%d"
 const LOG_TURN_HEAD_FORMAT := "Turn %d"
-const LOG_RETENTION_FORMAT := "showing %d of %d retained turns · the sim keeps %d"
-const EARLIER_TURNS_TEXT := "Earlier turns"
-const EARLIER_TURNS_EXHAUSTED_TEXT := "No earlier turns"
-const CHANNELS_LABEL := "Channels"
-const DETAIL_LABEL := "Detail"
-const ROWS_LABEL := "Rows"
-const DOCK_LABEL := "Dock"
-const MORE_TEXT := "more"
-const CLOSE_TEXT := "close"
-## Caret glyphs for the expander. It always points AWAY from the docked edge — i.e. at the map the
-## log will open into — so the control reads as a direction rather than as decoration.
-const CARET_UP := "▴"
-const CARET_DOWN := "▾"
-const DOCK_TOP_GLYPH := "▲"
-const DOCK_BOTTOM_GLYPH := "▼"
+## The link that opens the log, the one that shuts it, and the quiet count of events it holds beyond
+## the rows.
+const ALL_EVENTS_TEXT := "All events"
+const MORE_FORMAT := "%d more"
 
 ## One side's losses as a battle row words them, `""` when the side lost nobody: "6 of yours dead, 1 wounded" (dead and
 ## wounded apart), "1 of yours wounded" when nobody died. `dead_format` / `wounded_format` name the side.
@@ -1171,3 +1011,30 @@ static func battle_side_phrase(dead_format: String, wounded_format: String, dead
 	if dead > 0:
 		return (dead_format % dead) + ((BATTLE_WOUNDED_TAIL_FORMAT % wounded) if wounded > 0 else "")
 	return wounded_format % wounded if wounded > 0 else ""
+
+# ---- the sim's sentences in the player's words ---------------------------------------------------------
+## `[pattern, replacement]`, in order: coordinates go (a semicolon that followed one becomes a comma), and the
+## words the game does not say.
+const PLAIN_WORDS := [
+	["^\\(\\d+, ?\\d+\\)", "That hex"],
+	["reached \\(\\d+, ?\\d+\\)", "arrived"],
+	["\\btile \\(\\d+, ?\\d+\\)", "the hex"],
+	[" (?:(?:at|from|->) )?\\(\\d+, ?\\d+\\);", ","],
+	[" (?:(?:at|from|->) )?\\(\\d+, ?\\d+\\)", ""],
+	["\\bworkers\\b", "hands"],
+	["\\bWorkers\\b", "Hands"],
+	["\\bworker\\b", "hand"],
+	["\\btile\\b", "hex"],
+]
+const COORDINATES_PATTERN := "\\(\\d+, ?\\d+\\)"
+## A hunt's report the sim names without a verb (`The Wild Boar hunt`) is said from its own figures.
+const KIND_HUNT_REPORT := "hunt_report"
+const HUNT_BARE_LABEL_PATTERN := "^The .+ hunt(?=$|\\.)"
+const HUNT_KILLED_ONE_FORMAT := "Hunters killed 1 %s"
+const HUNT_KILLED_FORMAT := "Hunters killed %d %s"
+const HUNT_GOT_AWAY_FORMAT := "The %s got away from the hunters"
+const HUNT_NOTHING_FORMAT := "Hunters found no %s"
+## The working-age dead are people, not hands (`bracket=working`).
+const BRACKET_WORKING := "working"
+const KIND_PEOPLE_DIED := "died"
+const PLAIN_DEATH_WORDS := [["\\bworkers\\b", "people"], ["\\bworker\\b", "person"]]

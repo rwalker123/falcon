@@ -6,6 +6,8 @@ extends RefCounted
 ## leaders; and the sheets at 3840x1050. Rows are shaped as the native decoder shapes them. Appended LAST so no
 ## earlier frame moves.
 
+const NeedV = preload("res://src/scripts/ui/hud/hud_needs_vocab.gd")
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const V := preload("res://src/scripts/ui/hud/hud_leader_vocab.gd")
@@ -14,7 +16,7 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const Lead := preload("res://tools/ui_preview/fixtures_leadership.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 
-const EXPECTED_CHECKPOINTS := 416
+const EXPECTED_CHECKPOINTS := 415
 
 const TURN := 7
 const TICK := TURN - 1
@@ -237,14 +239,10 @@ func run(harness) -> void:
 	_panel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(_panel)
 	await h.get_tree().process_frame
-	_panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, _panel)))
 	h._hud.set_band_city_panel(_panel)
 	# No army from an earlier chapter: its units would be places on the sheet.
 	h._hud.update_army([])
 	h._hud.leader_command_requested.connect(func(payload: Dictionary) -> void: _sent.append(payload))
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
 
 	await _rules()
@@ -329,7 +327,6 @@ func _units_count_label() -> Label:
 func _statistics() -> void:
 	h._hud.forecast_query().set_sender(_send_query)
 	_panel.visible = false
-	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
 	h._hud.update_band_alerts(_army_bands())
 	var world := _stat_world()
 	var platoons := Lead.ids_at(world[0], 1)
@@ -495,7 +492,6 @@ func _footer_reads(sheet: LeaderSheet) -> String:
 func _away_from_camp() -> void:
 	h._hud.forecast_query().set_sender(_send_query)
 	_panel.visible = false
-	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
 	h._hud.update_band_alerts(_away_bands())
 	var world := _away_world()
 	var units: Array = world[0]
@@ -625,10 +621,6 @@ func _away_from_camp() -> void:
 		h._assert_hud("footer %s: and back again" % mode, _footer_reads(sheet).contains(pooled))
 		sheet.close()
 
-	h._assert_hud("orb: a leader grown old or dead of old age wears the leader star",
-		TurnOrb.KIND_ICON.get(V.ORB_OLD_KIND, "") == TurnOrb.KIND_ICON[V.ORB_RISEN_KIND]
-		and TurnOrb.KIND_ICON.get(V.ORB_DIED_KIND, "") == TurnOrb.KIND_ICON[V.ORB_RISEN_KIND])
-
 	_oob().close()
 	_oob().map_view_controller().close()
 	h._hud.forecast_query().set_sender(Callable())
@@ -669,7 +661,6 @@ func _stages_drawn(root: Node, leaders: Array, ids: Array) -> bool:
 
 func _stages() -> void:
 	_controller().reset_world_state()
-	_panel.set_dock(SIDE_LEFT)
 	h._hud.update_overlay(LATE_TURN, {})
 	var roster := _roster(false)
 	# Old: Sela (Stillmere), Hale (the tribe), Tamsin (Pinewold, and the city's Mayor) and Ivo (the pool).
@@ -724,13 +715,9 @@ func _stages() -> void:
 	h._assert_hud("stage: ...beside a name drawn whole", named.text == "Sela"
 		and named.size.x >= named.get_minimum_size().x)
 	await h._save("leaders_old_tab_narrow")
-	_panel.set_dock(SIDE_BOTTOM)
 	await _settle_twice()
-	if _panel._wide_scroll != null:
-		_panel._wide_scroll.scroll_horizontal = 100000
 	await _settle_twice()
 	await h._save("leaders_old_tab_wide")
-	_panel.set_dock(SIDE_LEFT)
 	await _settle_twice()
 	h._hud._bandpanel.show_tribe(TRIBE_ID)
 	await _settle_twice()
@@ -767,12 +754,11 @@ func _life_orb(leaders: Array, roster: Array) -> void:
 			"leader=43 name=Fen cause=sudden post=pool"),
 	])
 	await _settle_twice()
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	var old := _orb_button("Sela has grown old")
 	var died := _orb_button("Old Orrin has died")
-	h._assert_hud("orb: the leader grown old, their post and Choose…", old != null
-		and _texts(old).contains("Chief of Stillmere") and _texts(old).contains(V.CHOOSE_BUTTON))
+	h._assert_hud("orb: a leader grown old is news, no need", old == null)
 	h._assert_hud("orb: the dead chief, who leads now and Replace…", died != null
 		and _texts(died).contains("Orrin leads Netherford band now") and _texts(died).contains(V.REPLACE_BUTTON))
 	var sudden := _orb_button("Ness has died")
@@ -782,13 +768,6 @@ func _life_orb(leaders: Array, roster: Array) -> void:
 		_orb_button("Ivo has grown old") == null and _orb_button("Una has died") == null
 		and _orb_button("Dov has died") == null and _orb_button("Fen has died") == null)
 	await h._save("leaders_old_orb")
-	old.pressed.emit()
-	await _settle_twice()
-	h._assert_hud("orb: Choose… opens the picker on that post", _sheet().is_open()
-		and _texts(_sheet()).contains("Who leads Stillmere band?"))
-	_sheet().close()
-	h._hud.turn_orb.open_popover()
-	await _settle_twice()
 	_orb_button("Old Orrin has died").pressed.emit()
 	await _settle_twice()
 	h._assert_hud("orb: Replace… opens the picker on that band",
@@ -797,11 +776,11 @@ func _life_orb(leaders: Array, roster: Array) -> void:
 	h._hud.update_overlay(LATE_TURN + 1, {})
 	h._hud.ingest_command_events([])
 	await _settle_twice()
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	h._assert_hud("orb: neither row is said the turn after",
 		_orb_button("Sela has grown old") == null and _orb_button("Old Orrin has died") == null)
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	h._hud.update_overlay(LATE_TURN, {})
 
 func _life_dock(leaders: Array, roster: Array) -> void:
@@ -1204,7 +1183,7 @@ func _unit_leader_details(squad: int) -> void:
 		and Main_line(_orders[-1]) == "assign_leader 0 1 pool" and not _sheet().is_open())
 	_press(_door(_oob().view_node().detail(), 1))
 	await _settle_twice()
-	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false, false, false,
+	var claimed := MAIN_SCRIPT.escape_claimant(false, false, false, false, false, false, false,
 		h._hud.is_leader_sheet_open())
 	h._hud.close_leader_sheet()
 	h._assert_hud("details: Esc is claimed by the sheet and leaves the order of battle open",
@@ -1511,47 +1490,36 @@ func _holder_row() -> void:
 	h._assert_hud("holder row: a stand-in stays a row to pick", _by_meta(sheet, V.ROW_META, 1) != null)
 	sheet.close()
 
-## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the second line, the level's
-## colour, a 24-character name inside the side dock's card, and the pencil's rename.
+## **THE HEADER SAYS WHAT IT IS SHOWING**: the typed title at each level, no leader in the name's
+## hover, a 24-character name inside the list, and `Rename`.
 func _headers() -> void:
 	_publish(_leaders(false), _roster(false))
 	var panel = h._hud._bandpanel
-	var accents := {}
 	panel.render_band(_band_row(_roster(false), STILL))
 	await _settle_twice()
-	h._assert_hud("a band's title (%s)" % _panel._name_label.text, _panel._name_label.text == "Stillmere band"
-		and not _panel._rename_button.visible)
-	accents[_panel._level] = true
+	h._assert_hud("a band's title (%s)" % _panel._header._name_link.text, _panel._header._name_link.text == "Stillmere band"
+		and not _panel._header._rename_link.visible)
 	await h._save("leaders_header_band")
 	panel.render_band(_band_row(_roster(false), PINE))
 	await _settle_twice()
-	h._assert_hud("a ward's title and breadcrumb (%s)" % _panel._name_label.text,
-		_panel._name_label.text == "Pinewold ward" and _panel._breadcrumb_link.text == "‹ Highmoor City")
-	accents[_panel._level] = true
+	h._assert_hud("a ward's title and breadcrumb (%s)" % _panel._header._name_link.text,
+		_panel._header._name_link.text == "Pinewold ward" and _panel._header._parent_link.text == "Ward of Highmoor City")
 	await h._save("leaders_header_ward")
 	panel.render_tribe(TRIBE_ID)
 	await _settle_twice()
-	h._assert_hud("a tribe's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
-		_panel._name_label.text == "Reedwater tribe" and _panel._position_label.text.begins_with("2 bands")
-		and _panel._stage_label.text == "" and _panel._rename_button.visible)
-	h._assert_hud("the pencil is the solid art, in the title's colour",
-		_panel._rename_button.icon == SymbolSprites.for_symbol(SymbolSprites.KEY_EDIT) and _panel._rename_button.icon != null
-		and _panel._rename_button.get_theme_color("icon_normal_color") == _panel._name_label.get_theme_color("font_color"))
-	accents[_panel._level] = true
+	h._assert_hud("a tribe's title and second line (%s | %s)" % [_panel._header._name_link.text, _panel._header._detail],
+		_panel._header._name_link.text == "Reedwater tribe" and _panel._header._detail.begins_with("2 bands")
+		and _panel._header._rename_link.visible)
+	h._assert_hud("the header offers the word `Rename` for it (%s)" % _panel._header._rename_link.text,
+		_panel._header._rename_link.text == ListHeader.RENAME_WORD)
 	panel.render_city(CITY_ID)
 	await _settle_twice()
-	h._assert_hud("a city's title and second line (%s | %s)" % [_panel._name_label.text, _panel._position_label.text],
-		_panel._name_label.text == "Highmoor City" and _panel._position_label.text == "2 wards")
-	accents[_panel._level] = true
+	h._assert_hud("a city's title and second line (%s | %s)" % [_panel._header._name_link.text, _panel._header._detail],
+		_panel._header._name_link.text == "Highmoor City" and _panel._header._detail == "2 wards")
 	panel.render_faction()
 	await _settle_twice()
-	h._assert_hud("the faction page has no pencil", not _panel._rename_button.visible)
-	accents[_panel._level] = true
+	h._assert_hud("the faction page has no Rename", not _panel._header._rename_link.visible)
 	await h._save("leaders_header_people")
-	var colors := {}
-	for level in accents:
-		colors[HudStyle.level_accent(level).to_html()] = true
-	h._assert_hud("five levels, five colours (%d)" % colors.size(), accents.size() == 5 and colors.size() == 5)
 	await _rename()
 	await _cap_name()
 
@@ -1563,38 +1531,38 @@ func _rename() -> void:
 	h._hud.tribe_command_requested.connect(record)
 	panel.render_tribe(TRIBE_ID)
 	await _settle_twice()
-	_panel._rename_button.pressed.emit()
+	_panel._header._rename_link.pressed.emit()
 	await _settle_twice()
-	var field: LineEdit = _panel._rename_field
-	h._assert_hud("the pencil opens a field holding the bare name", field != null and field.text == "Reedwater"
+	var field: LineEdit = _panel._header._rename_field
+	h._assert_hud("`Rename` opens a field holding the bare name", field != null and field.text == "Reedwater"
 		and field.has_focus() and field.max_length == HudTribeVocab.RENAME_MAX_LENGTH)
 	field.text = "Velmar"
 	h._hud.update_band_alerts(_roster(false))
 	await _settle_twice()
-	h._assert_hud("a snapshot keeps the typed name", _panel._rename_field != null and _panel._rename_field.text == "Velmar")
-	h._assert_hud("the field stays clear of the line below", _panel._rename_field.get_global_rect().end.y
-		<= _panel._position_label.get_global_rect().position.y + 0.5)
+	h._assert_hud("a snapshot keeps the typed name", _panel._header._rename_field != null and _panel._header._rename_field.text == "Velmar")
+	h._assert_hud("the field stays clear of the line below", _panel._header._rename_field.get_global_rect().end.y
+		<= _panel._page_area.get_global_rect().position.y + 0.5)
 	await h._save("leaders_header_rename")
-	_panel._rename_field.text_submitted.emit("Velmar")
+	_panel._header._rename_field.text_submitted.emit("Velmar")
 	await h._settle()
 	h._assert_hud("Enter sends the rename (%s)" % str(lines), lines == ["tribe_rename 0 %d Velmar" % NETHER]
-		and _panel._rename_field == null)
+		and _panel._header._rename_field == null)
 	panel.render_city(CITY_ID)
 	await _settle_twice()
-	_panel._rename_button.pressed.emit()
+	_panel._header._rename_link.pressed.emit()
 	await _settle_twice()
-	_panel._rename_field.text = "Other"
+	_panel._header._rename_field.text = "Other"
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
 	escape.pressed = true
 	h.get_viewport().push_input(escape)
 	await h._settle()
-	h._assert_hud("Esc puts the title back and sends nothing", _panel._rename_field == null
-		and _panel._name_label.visible and _panel._name_label.text == "Highmoor City" and lines.size() == 1
+	h._assert_hud("Esc puts the title back and sends nothing", _panel._header._rename_field == null
+		and _panel._header._name_link.visible and _panel._header._name_link.text == "Highmoor City" and lines.size() == 1
 		and h.get_viewport().gui_get_focus_owner() == null)
 	h._hud.tribe_command_requested.disconnect(record)
 
-## A name at the cap, on the left dock: the card keeps its width and the pencil stays on it.
+## A name at the cap: the list keeps its width and `Rename` stays on it.
 func _cap_name() -> void:
 	var roster := _roster(false)
 	for band in roster:
@@ -1604,10 +1572,10 @@ func _cap_name() -> void:
 	h._hud._bandpanel.render_tribe(TRIBE_ID)
 	await _settle_twice()
 	var card := _panel.card_rect()
-	h._assert_hud("a 24-character name keeps the card at the dock's width (%d)" % int(card.size.x),
-		card.size.x <= BandCityPanel.PANEL_WIDTH + 0.5
-		and card.grow(0.5).encloses(_panel._rename_button.get_global_rect())
-		and _panel._name_label.tooltip_text == CAP_NAME + " tribe")
+	h._assert_hud("a 24-character name keeps the list at its width (%d)" % int(card.size.x),
+		card.size.x <= ScreenLayout.LIST_SOLID_WIDTH + 0.5
+		and card.grow(0.5).encloses(_panel._header._rename_link.get_global_rect())
+		and _panel._header._name_link.tooltip_text.contains(CAP_NAME + " tribe"))
 	await h._save("leaders_header_cap_name")
 
 ## All plus the five kinds, each drawn whole inside `root`'s chip row.
@@ -1653,15 +1621,11 @@ func _leaders_tab() -> void:
 	h._assert_hud("...through a snapshot", field.has_focus() and field.caret_column == 5)
 	field.release_focus()
 	_controller()._on_tab_query("")
-	_panel.set_dock(SIDE_BOTTOM)
 	bandpanel.render_faction()
 	await _settle_twice()
-	if _panel._wide_scroll != null:
-		_panel._wide_scroll.scroll_horizontal = 100000
 	await _settle_twice()
 	h._assert_hud("the bottom dock shows the tab's rows", _all_meta(_panel, V.TAB_ROW_META).size() == 10)
 	await h._save("leaders_tab_bottom")
-	_panel.set_dock(SIDE_LEFT)
 	await _settle_twice()
 
 func _assign() -> void:
@@ -1729,7 +1693,7 @@ func _assign() -> void:
 	sheet._gui_input(click)
 	h._assert_hud("a press on the scrim closes", not sheet.is_open())
 	_controller().open_assign(3)
-	h._assert_hud("Esc is claimed by the leader sheet", MAIN_SCRIPT.escape_claimant(false, false, false, false,
+	h._assert_hud("Esc is claimed by the leader sheet", MAIN_SCRIPT.escape_claimant(false, false,
 		false, false, false, false, false, h._hud.is_leader_sheet_open()) == MAIN_SCRIPT.ESC_LEADER_SHEET)
 	h._hud.close_leader_sheet()
 
@@ -1739,12 +1703,13 @@ func _risen_event(id: int, name: String, place: String, band_id: int, seq: int,
 		"label": "%s, %s, has risen in %s" % [name, kind, place],
 		"detail": "leader=%d name=%s band=%d" % [id, name, band_id], "band": band_id}
 
+## A stand-in button for the need saying `label`, carrying its words; pressing it opens the need. `null`
+## where nothing needs it, news included.
 func _orb_button(label: String) -> Button:
-	var popover: Node = h._hud.turn_orb._popover
-	if popover == null:
-		return null
-	for button in popover.find_children("*", "Button", true, false):
-		if _texts(button).contains(label):
+	for entry: Dictionary in Probe.entries(h._hud):
+		if entry["need"] != null and String(entry["label"]).contains(label):
+			var button: Button = entry["button"]
+			button.text = "%s\n%s\n%s" % [entry["label"], entry["detail"], entry["jump"]]
 			return button
 	return null
 
@@ -1754,28 +1719,19 @@ func _orb() -> void:
 	h._hud.update_overlay(TURN, {})
 	h._hud.ingest_command_events([_risen_event(8, "Corin", LONG_NAME, BARE, 901)])
 	await _settle_twice()
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	var needed := _orb_button("Reedwater tribe needs a leader")
 	var risen := _orb_button("Corin, Civic Leader")
 	h._assert_hud("the orb asks for the tribe's leader", needed != null
 		and _texts(needed).contains("Orrin takes over in 3 turns") and _texts(needed).contains("Choose…"))
-	h._assert_hud("...and announces the leader who rose", risen != null
-		and _texts(risen).contains("joined the pool") and _texts(risen).contains("See"))
+	h._assert_hud("...and the leader who rose is news, no need", risen == null)
 	await h._save("leaders_orb")
 	needed.pressed.emit()
 	await _settle_twice()
 	h._assert_hud("Choose… opens the tribe's picker", _sheet().is_open()
 		and _texts(_sheet()).contains("Who leads Reedwater tribe?"))
 	_sheet().close()
-	h._hud.turn_orb.open_popover()
-	await _settle_twice()
-	_orb_button("Corin, Civic Leader").pressed.emit()
-	await _settle_twice()
-	h._assert_hud("See opens the Leaders tab on them", _controller().highlighted_row() != null
-		and int(_controller().highlighted_row().get_meta(V.TAB_ROW_META)) == 8)
-	await h._save("leaders_orb_see")
-
 func _events() -> void:
 	var dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(dock)
@@ -2008,7 +1964,6 @@ func _army_screens() -> void:
 		h._hud.unit_order_requested.connect(_record_order)
 		h._hud.leader_command_requested.connect(_record_order)
 	_panel.visible = false
-	MAIN_SCRIPT.push_hud_strip(h._hud, BAND_PANEL_RESERVER, _panel._dock_edge, 0.0, false)
 	h._hud.update_band_alerts(_army_bands())
 	await _guard_frames()
 	await _city_frames()
@@ -2378,13 +2333,14 @@ func _city_frames() -> void:
 	var before := _orders.size()
 	_sheet_apply().pressed.emit()
 	h._assert_hud("fill: one assign_leader per pair", _orders.size() - before == placed)
-	h._hud.turn_orb.open_popover()
+	Probe.open(h._hud)
 	await _settle_twice()
 	h._assert_hud("orb: the lost leader is listed with Choose",
 		_orb_button(V.ORB_LOST_FORMAT % _unit_name(companies[1])) != null)
 	await h._save("leaders_army_orb")
-	h._hud.turn_orb.toggle_popover()
+	Probe.close(h._hud)
 	await _lost_row_turns(units, world[1], companies[1])
+	await _unfilled_and_exposed_needs(units, world[1], companies)
 	_controller().open_picker(LeaderRules.unit_key(companies[1]))
 	await _settle_twice()
 	await h._save("leaders_army_picker_company")
@@ -2408,6 +2364,58 @@ func _lost_row_turns(units: Array, leaders: Array, company: int) -> void:
 	h._assert_hud("orb: it is back once a Military Leader is free", _needs_row(label))
 	h._hud.update_overlay(TURN + 3, {})
 	h._assert_hud("orb: and stays while one is", _needs_row(label))
+
+## A headquarters nobody was ever posted to and one the enemy stands near: each a need that says so, and its
+## link goes to the unit's post or to the move order.
+func _unfilled_and_exposed_needs(units: Array, leaders: Array, companies: Array) -> void:
+	var list: Array = units.duplicate(true)
+	var by_id := ArmyTree.index(list)
+	var bare: Dictionary = by_id[companies[0]]
+	bare.merge({"leader_id": V.NO_LEADER, "lost_leader": false, "has_headquarters": true,
+		"kind": HudArmyVocab.KIND_GUARD, "status": "home"}, true)
+	var near: Dictionary = by_id[companies[1]]
+	near.merge({"leader_id": int((leaders[0] as Dictionary)["id"]), "lost_leader": false, "hq_exposed": true,
+		"hq_enemy_distance": 2}, true)
+	await _publish_army(list, leaders)
+	Probe.open(h._hud)
+	await _settle_twice()
+	var controller := _controller()
+	var asked: Array = []
+	var unit_asked := func(id: int) -> void: asked.append(["unit", id])
+	var move_asked := func(id: int) -> void: asked.append(["move", id])
+	controller.unit_requested.connect(unit_asked)
+	controller.move_requested.connect(move_asked)
+	var none := _orb_button(V.ORB_EMPTY_FORMAT % _unit_name(companies[0]))
+	h._assert_hud("needs: a headquarters nobody was posted to waits, `When you like`",
+		none != null and _group_of(V.ORB_EMPTY_FORMAT % _unit_name(companies[0])) == NeedV.Group.WHEN_YOU_LIKE)
+	if none != null:
+		none.pressed.emit()
+		await _settle_twice()
+	h._assert_hud("…and its link opens that unit (%s)" % str(asked), asked.has(["unit", companies[0]]))
+	_sheet().close()
+	Probe.open(h._hud)
+	await _settle_twice()
+	var exposed_title := V.headquarters_name(_unit_name(companies[1]))
+	var exposed := _orb_button(exposed_title)
+	h._assert_hud("needs: a headquarters with the enemy near stands `In danger`",
+		exposed != null and _group_of(exposed_title) == NeedV.Group.DANGER)
+	asked.clear()
+	if exposed != null:
+		exposed.pressed.emit()
+		await _settle_twice()
+	h._assert_hud("…and its link starts the move (%s)" % str(asked), asked == [["move", companies[1]]])
+	controller.unit_requested.disconnect(unit_asked)
+	controller.move_requested.disconnect(move_asked)
+	h._hud._targeting.cancel_active_targeting()
+	h._hud.order_of_battle().close()
+	Probe.close(h._hud)
+	await _publish_army(units, leaders)
+
+func _group_of(title: String) -> int:
+	for entry: Dictionary in Probe.entries(h._hud):
+		if entry["need"] != null and String(entry["label"]).contains(title):
+			return entry["need"].group
+	return -1
 
 func _needs_row(label: String) -> bool:
 	return _controller().needed_rows().any(func(row: Dictionary) -> bool: return String(row["label"]) == label)

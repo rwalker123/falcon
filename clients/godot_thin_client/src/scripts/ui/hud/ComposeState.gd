@@ -4,34 +4,15 @@ extends RefCounted
 ## "What the player is dialing but has not committed" — the in-progress compose state shared by the
 ## selection card's two compose builders and the Band panel's party sheet (HUD decomposition Phase
 ## 2c-1, `docs/plan_hud_decomposition.md`). Pure DATA: it never holds a scene node or a `%Name`
-## lookup, which is exactly why the `ComposeSheet` node handle itself stays on `HudLayer` — a model
-## owns the composition, not the surface it is drawn on.
+## lookup.
 ##
 ## TWO GROUPS, deliberately kept apart:
 ##   • `forage_*` — the tile card's "assign foragers" block. Read/written inside ONE builder.
 ##   • `hunt_*`   — the herd drawer's "assign hunters/herders" block. Two reads leak out of its
 ##                  builder (`_herd_crew_noun`, the improvement control's deal) — see `hunt_floor()`.
-## `kind()` / `subject()` are the compose sheet's SUBJECT identity, not a group of their own: they say
-## which source the open sheet is composing so a per-snapshot refresh can tell "the same source,
-## restated" from "a different source, gone".
 ##
 ## There is deliberately NO `changed` signal (unlike `HudSelectionState`): nothing subscribes — the
 ## compose builders re-render themselves explicitly on every edit — and an unused API is a liability.
-
-# Which source kind the open compose sheet is composing. Aliased back onto `HudLayer` as
-# `COMPOSE_KIND_*` so every existing reference works.
-const KIND_NONE := ""
-const KIND_FORAGE := "forage"
-const KIND_HERD := "herd"
-## …and the two deposit branches' (issue #650). ONE kind for both, because what a sheet composes is
-## a CREW on a working and the branch decides only the noun on the button: a `KIND_FORESTRY` beside a
-## `KIND_EXTRACTION` would be two identical groups keyed apart by a word.
-const KIND_DEPOSIT := "deposit"
-## …and the tile-sourced branches' crew sheet (belief's monument, food stores' pit, ...). One kind for
-## every tile branch: what a sheet composes is a band and a crew on an improvement, keyed `x,y:branch`.
-const KIND_TILE := "tile"
-## A band order's own sheet (Food / Fodder, #860); its subject is the order kind.
-const KIND_ORDER := "order"
 
 ## "No band" for every band-ENTITY slot here — the picked actor and the band a composition was last
 ## seeded for. Distinct from `HudConst.NO_BAND_ID`, which is the WIRE's band id; these hold the
@@ -41,6 +22,115 @@ const NO_BAND_ENTITY := -1
 ## The smallest take selection a gather may hold: one plant. Below it the crew carries nothing home,
 ## which is what a crew of zero already says — see `toggle_forage_take_species`, the one reader.
 const LAST_PLANT_HOME := 1
+
+# ---- Following the band's row --------------------------------------------------------------------
+#
+# **AN OPEN COMPOSITION FOLLOWS THE ROW IT WAS SEEDED FROM.** Every press sends the whole set, so a
+# setting changed anywhere else has to reach this one before the next press. Per group, the values last
+# READ off the row are kept; a value that has since moved is adopted, and one that has not is left as
+# composed (the player's press, not yet answered).
+
+## The three groups that follow a row; each is its `assign_labor` kind.
+const GROUP_FORAGE := "forage"
+const GROUP_HUNT := "hunt"
+const GROUP_DEPOSIT := "extract"
+
+## The keys of a row reading.
+const ROW_MAX := "max"
+const ROW_FLOOR := "floor"
+const ROW_IMPROVEMENT := "improvement"
+const ROW_SPECIES := "species"
+const ROW_TAKE := "take"
+const ROW_KIT := "kit"
+const ROW_PRIORITY := "priority"
+const ROW_MOVE := "move"
+const ROW_LEAVE := "leave"
+
+const _SEEN_READING := "reading"
+const _SEEN_HAS_ROW := "has_row"
+## The row is to be taken whole: a composed change was rolled back.
+const _SEEN_STALE := "stale"
+## The band dict a priority was pressed over; the mark is held only until a snapshot replaces it.
+const _SEEN_HELD_ON := "held_on"
+
+var _seen: Dictionary = {}
+
+## Which keys of `reading` the composition must adopt. `fresh` (a new source or band) answers all of them.
+## Nothing is adopted while a dial is held, nor where the band has no row - what is set up before
+## `Start` is the player's.
+func follow_row(group: String, reading: Dictionary, band: Dictionary, has_row: bool, fresh: bool,
+		dragging: bool) -> Array:
+	if fresh:
+		_seen[group] = {_SEEN_READING: reading, _SEEN_HAS_ROW: has_row}
+		return reading.keys()
+	if dragging or not _seen.has(group):
+		return []
+	var seen: Dictionary = _seen[group]
+	var moved: Array = []
+	if has_row:
+		var whole: bool = seen.get(_SEEN_STALE, false) or not bool(seen[_SEEN_HAS_ROW])
+		var last: Dictionary = seen[_SEEN_READING]
+		for key in reading:
+			if whole or reading[key] != last.get(key):
+				moved.append(key)
+		# A priority rides no optimistic row, so a press the server did not take leaves the row as it was.
+		if seen.has(_SEEN_HELD_ON) and not is_same(seen[_SEEN_HELD_ON], band):
+			seen.erase(_SEEN_HELD_ON)
+			if not moved.has(ROW_PRIORITY):
+				moved.append(ROW_PRIORITY)
+	seen[_SEEN_READING] = reading
+	seen[_SEEN_HAS_ROW] = has_row
+	seen.erase(_SEEN_STALE)
+	return moved
+
+## The row as it reads after a send of the composition: what the command turns into something else on
+## the way (a need row's Max, a `leave_kill` the floor rules out) is not a change to adopt.
+func note_row_sent(group: String, reading: Dictionary, has_row: bool) -> void:
+	if not _seen.has(group):
+		return
+	var seen: Dictionary = _seen[group]
+	seen[_SEEN_READING] = reading
+	seen[_SEEN_HAS_ROW] = has_row
+
+## A priority was sent over `band`'s row.
+func hold_priority(group: String, band: Dictionary) -> void:
+	if _seen.has(group):
+		(_seen[group] as Dictionary)[_SEEN_HELD_ON] = band
+
+## A composed change was rolled back: the next read takes the whole row.
+func mark_row_stale(group: String) -> void:
+	if _seen.has(group):
+		(_seen[group] as Dictionary)[_SEEN_STALE] = true
+
+## Write the named keys of a row reading onto `group`'s composition.
+func adopt_row(group: String, reading: Dictionary, keys: Array) -> void:
+	for key: String in keys:
+		var value: Variant = reading[key]
+		match group:
+			GROUP_FORAGE:
+				match key:
+					ROW_MAX: set_forage_max(value)
+					ROW_FLOOR: set_forage_floor(value)
+					ROW_IMPROVEMENT: set_forage_improvement(value)
+					ROW_SPECIES: set_forage_species(value)
+					ROW_TAKE: set_forage_take_species(value)
+					ROW_KIT: set_forage_kit_id(value)
+					ROW_PRIORITY: set_forage_priority(value)
+			GROUP_HUNT:
+				match key:
+					ROW_MAX: set_hunt_max(value)
+					ROW_FLOOR: set_hunt_floor(value)
+					ROW_IMPROVEMENT: set_hunt_improvement(value)
+					ROW_KIT: set_hunt_kit_id(value)
+					ROW_PRIORITY: set_hunt_priority(value)
+					ROW_MOVE: set_hunt_move_with_herd(value)
+					ROW_LEAVE: set_hunt_leave_kill(value)
+			GROUP_DEPOSIT:
+				match key:
+					ROW_MAX: set_deposit_max(value)
+					ROW_FLOOR: set_deposit_floor(value)
+					ROW_KIT: set_deposit_kit_id(value)
+					ROW_PRIORITY: set_deposit_priority(value)
 
 # ---- Forage compose (the tile card's "assign foragers" block) ------------------------------------
 # The source this compose belongs to ("x,y"), so a per-snapshot re-render preserves the dialed count
@@ -140,7 +230,7 @@ var _hunt_seeded_band: int = NO_BAND_ENTITY
 # on one must not re-arm another.
 var _forage_kit_id: String = KitRoster.NO_KIT_ID
 var _hunt_kit_id: String = KitRoster.NO_KIT_ID
-## MIGRATION MODE on the herd sheet's box (`docs/plan_roaming_bands.md` §Migration mode): the band's
+## MIGRATION MODE on a herd's job (`docs/plan_roaming_bands.md` §Migration mode): the band's
 ## camp moves with a migratory herd. Seeded from the band's own row with the crew and the floor.
 var _hunt_move_with_herd: bool = false
 ## LEAVE THE KILL on a far hunt at Everything: the party keeps killing and brings nothing home. Seeded
@@ -148,6 +238,22 @@ var _hunt_move_with_herd: bool = false
 var _hunt_leave_kill: bool = false
 
 # ---- Deposit accessors + mutators ---------------------------------------------------------------
+
+## A new job set to be started by the band's leader, by the job's subject.
+var _run_by_leader: String = ""
+
+
+func run_by_leader(subject: String) -> bool:
+	return subject != "" and _run_by_leader == subject
+
+
+func set_run_by_leader(subject: String, leader: bool) -> void:
+	_run_by_leader = subject if leader else ""
+
+
+func forget_run_by() -> void:
+	_run_by_leader = ""
+
 
 func deposit_key() -> String:
 	return _deposit_key
@@ -247,10 +353,6 @@ func reset_tile_source() -> void:
 
 func set_tile_band(entity: int) -> void:
 	_tile_band = entity
-
-# ---- The open sheet's subject identity -----------------------------------------------------------
-var _kind: String = KIND_NONE
-var _subject: String = ""
 
 ## Both floors start on the caller's default (`SourceForecast.DEFAULT_HARVEST_FLOOR` — the food peak,
 ## which is also what the sim assumes for a command carrying no floor token), passed in rather than
@@ -579,24 +681,6 @@ func hunt_kit_id() -> String:
 
 func set_hunt_kit_id(kit_id: String) -> void:
 	_hunt_kit_id = kit_id
-
-# ---- The open sheet's subject ---------------------------------------------------------------------
-
-func kind() -> String:
-	return _kind
-
-func subject() -> String:
-	return _subject
-
-func set_composing(compose_kind: String, compose_subject: String) -> void:
-	_kind = compose_kind
-	_subject = compose_subject
-
-## The sheet closed — `ComposeSheet.closed` is what drives this, so the node and the model can never
-## disagree about whether a sheet is open.
-func clear_composing() -> void:
-	_kind = KIND_NONE
-	_subject = ""
 
 # ---- The PENDING BAND VERB (issue #529) ----------------------------------------------------------
 #

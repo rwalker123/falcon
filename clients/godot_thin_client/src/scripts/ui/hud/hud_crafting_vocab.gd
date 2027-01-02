@@ -440,8 +440,6 @@ const GROUP_HEADS := {
 # ---- the words ----------------------------------------------------------------------------------
 const CLOSE_GLYPH := "✕"
 const CLOSE_TOOLTIP := "Close"
-const CYCLE_PREV_GLYPH := "◀"
-const CYCLE_NEXT_GLYPH := "▶"
 
 ## How a batch's amount reads. Two decimals would be noise on a pile measured in tens.
 const BATCH_AMOUNT_FORMAT := "%.1f"
@@ -524,7 +522,7 @@ const ORDER_NAME_WITH_LABEL_FORMAT := "%s (%s)"
 const ORDER_MADE_OF_COUNT_FORMAT := "%d/%d"
 const ORDER_COUNT_DECREMENT := "−"
 const ORDER_COUNT_INCREMENT := "+"
-const ORDER_COUNT_TOOLTIP := "Made / asked for. − and + change how many this order asks for.\n" + HudProductionVocab.COUNT_SHIFT_HINT
+const ORDER_COUNT_TOOLTIP := "Made / asked for. − and + change how many this order asks for."
 ## `−` is dead at `made + 1`: the server refuses a count that would finish the order — removing it is
 ## the ✕.
 const ORDER_COUNT_FLOOR_TOOLTIP := "Already at the fewest it can ask for — use ✕ to stop it."
@@ -765,7 +763,7 @@ static func apply_palette() -> void:
 ## `AutoSizingPanel.fit_width`, so a long recipe name widens the card instead of clipping the table.
 const PANEL_WIDTH := 960.0
 const PANEL_MIN_HEIGHT := 240.0
-## Clearance kept between the card and the viewport edges — the same margin `WorkInspectorDialog` keeps.
+## Clearance kept between the card and the viewport edges.
 const VIEWPORT_MARGIN := 12.0
 
 ## The materials rail, fixed. The main column takes whatever is left.

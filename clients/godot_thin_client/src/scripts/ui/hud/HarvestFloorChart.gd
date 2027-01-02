@@ -85,7 +85,7 @@ const FLOOR_ARROW_HALF_HEIGHT := 5.0
 ## the control IS, not from what happens to be standing on it.
 ##
 ## **A flag on a draggable control has to move when you drag it.** Biomass has a value per
-## `FLOOR_STEP`; an animal count over a K of ~21 has ~21, so an animal-first flag sits unmoved across
+## whole percent; an animal count over a K of ~21 has ~21, so an animal-first flag sits unmoved across
 ## a tenth of the axis and reads as a stuck control. Once the percent has to lead for that reason on
 ## fauna, leading with it on flora costs nothing and stops the same control swapping its terms when
 ## the player clicks from a patch to a herd.
@@ -102,12 +102,12 @@ const FLOOR_FLAG_STRIP := "leave nothing"
 ## honestly say. The STRIP face never takes it — a floor of nothing has no count to move.
 const FLOOR_FLAG_CLIMBING_SUFFIX := " ↑"
 ## **…AND WHERE IT STOPS CLIMBING**, on the sources the wire names a destination for: `leave 50% ·
-## ≈11 Red Deer ↑ ≈15 at Corralled` — the same threshold, in the same unit, struck at the rung the
+## ≈11 Red Deer ↑ ≈15 at Penned` — the same threshold, in the same unit, struck at the rung the
 ## build was sent to (`floor × buildDestinationCapacity`).
 ##
 ## **THE RUNG IS NAMED BECAUSE A BARE SECOND FIGURE IS NOT A READING.** `≈11 → ≈15` beside a
 ## percentage invites the eye to take the difference as a per-turn rate or a delta the player is owed;
-## anchoring the figure to `Corralled` says what it IS — what this ground asks you to leave once the
+## anchoring the figure to `Penned` says what it IS — what this ground asks you to leave once the
 ## herd is corralled — and no arithmetic between the two numbers means anything.
 ##
 ## **IT IS A DESTINATION, NOT A DATE, AND NOT A PROMISE.** The capacity behind it is struck on the
@@ -152,10 +152,9 @@ const HORIZON_CAPTION_FORMAT := "%d turns"
 const HORIZON_CAPTION_FONT_SIZE := 9
 const HORIZON_CAPTION_INSET := Vector2(44.0, -4.0)
 
-## Keyboard steps. Fine is the display resolution the floor is quoted at (whole percent); coarse is
-## the same 5% the retired slider used, so a player who learned that granularity keeps it.
+## A keyboard step: the display resolution the floor is quoted at (a whole percent). Shift multiplies it
+## as it does every count (`StepControl.STEPS`).
 const FLOOR_KEY_STEP := 1.0 / float(SourceForecast.FLOOR_PERCENT_SCALE)
-const FLOOR_KEY_STEP_COARSE := SourceForecast.FLOOR_STEP
 ## The focus ring, so a keyboard user can see which control the arrows are driving.
 const FOCUS_RING_ALPHA := 0.5
 const FOCUS_RING_WIDTH := 1.0
@@ -211,7 +210,7 @@ func _draw() -> void:
 	var backing := HudStyle.PANEL_SOLID
 	backing.a = PLOT_BACKING_ALPHA
 	draw_rect(plot, backing)
-	if has_focus():
+	if has_focus(true):
 		var ring := HudStyle.SIGNAL
 		ring.a = FOCUS_RING_ALPHA
 		draw_rect(plot, ring, false, FOCUS_RING_WIDTH)
@@ -425,24 +424,24 @@ func _gui_input(event: InputEvent) -> void:
 		if button.pressed:
 			_dragging = true
 			grab_focus()
-			_emit_from_y(button.position.y, false)
+			_emit_from_point(button.position, false)
 		elif _dragging:
 			_dragging = false
 			# COMMIT on release — the rebuild this triggers frees this node, which is precisely why
 			# it cannot happen while the drag is live.
-			_emit_from_y(button.position.y, true)
+			_emit_from_point(button.position, true)
 		accept_event()
 	elif event is InputEventMouseMotion and _dragging:
-		_emit_from_y((event as InputEventMouseMotion).position.y, false)
+		_emit_from_point((event as InputEventMouseMotion).position, false)
 		accept_event()
 	elif event is InputEventKey and (event as InputEventKey).pressed:
 		_handle_key(event as InputEventKey)
 
-## Keyboard access to the same dial. Arrows step (Shift takes the coarse step), Home strips the
+## Keyboard access to the same dial. Arrows step (`StepControl.step_for`), Home strips the
 ## source and End leaves it untouched — the two ends a player reaches for deliberately.
 func _handle_key(key: InputEventKey) -> void:
 	var floor_value := SourceForecast.clamp_floor(float(_model.get("floor", 0.0)))
-	var step := FLOOR_KEY_STEP_COARSE if key.shift_pressed else FLOOR_KEY_STEP
+	var step := FLOOR_KEY_STEP * StepControl.step_for(key.get_modifiers_mask())
 	match key.keycode:
 		KEY_UP, KEY_RIGHT:
 			_emit_floor(floor_value + step, true)
@@ -455,6 +454,10 @@ func _handle_key(key: InputEventKey) -> void:
 		_:
 			return
 	accept_event()
+
+## Which floor a point on the chart names: its height here, its place along the stock in `JobFloorChart`.
+func _emit_from_point(point: Vector2, committed: bool) -> void:
+	_emit_from_y(point.y, committed)
 
 func _emit_from_y(local_y: float, committed: bool) -> void:
 	var plot := _plot_rect()

@@ -327,7 +327,7 @@ const CONDITION_DRY := 0.0
 
 
 ## **THE KIT THIS QUARRY WANTS** (`equipment.md` → "Which kit a QUARRY wants is DERIVED") — the roster
-## id the hunt sheet opens on for THIS herd, and the one `assign_labor … hunt <herd> <n>` resolves when
+## id the herd's job opens on for THIS herd, and the one `assign_labor … hunt <herd> <n>` resolves when
 ## the command names no kit. The sim scores every hunt kit's per-hunter-turn take against the species
 ## at the FRESH tier and publishes the winner where it clears the job default by a margin.
 ##
@@ -396,7 +396,7 @@ const JOB_EXTRACT := "extract"
 ## The key a `deposits` row lists the kits it offers under, in roster order — `none` never among them.
 const WORKING_OFFERED_KITS_KEY := "offered_kit_ids"
 
-## **THE KITS A DEPOSIT SHEET OFFERS: THE WORKING'S `offered_kit_ids` AND `none`** (issue #663). The sim
+## **THE KITS A DEPOSIT JOB OFFERS: THE WORKING'S `offered_kit_ids` AND `none`** (issue #663). The sim
 ## publishes the list per working (`["sledding", "woodcutting"]` on wood, `["sledding", "stonework"]` on
 ## stone), so the client decides nothing about which kit suits which ground. Returns the ROSTER with
 ## every `extract` kit the working does not offer dropped; an itemless kit (`none`, the job's fallback)
@@ -534,8 +534,8 @@ static func default_kit_for(job: String, source: Dictionary, job_default_id: Str
 ## **THE SELECTION A SHEET OPENS ON.** The player's own composed choice when it is still a kit this
 ## verb may be sent on **and one this quarry can be worked with**, otherwise this QUARRY'S default
 ## (`default_kit_for` — the herd's own, else the job's), otherwise the first kit the job lists. The
-## fall-through is what lets one composed id survive a world rebuild, a roster edit, and a sheet
-## switching between herds' hunt sheets without ever naming a
+## fall-through is what lets one composed id survive a world rebuild, a roster edit, and a job
+## switching between herds without ever naming a
 ## kit the command would refuse.
 ##
 ## **THE COMPOSED CHOICE STILL OUTRANKS THE DEFAULT, and that is why the composed id is dropped on a
@@ -723,7 +723,7 @@ const STAY_FRACTION_NONE_BREAKS_OFF := SourceForecast.STAY_FRACTION_NONE_BREAKS_
 ## its own arbitrary number rather than a claim about anyone's carry).
 ##
 ## **CALL IT ONCE PER SOURCE.** With a reference the substitution does not overwrite, this is no longer
-## idempotent: a second pass multiplies by the ratio again. `DrawerComposeController._kit_priced_source`
+## idempotent: a second pass multiplies by the ratio again. `JobReads.kit_priced_source`
 ## is the one seam, and each forecast/rates producer prices at its own top rather than passing a priced
 ## dict into another producer that prices too.
 ##
@@ -1442,7 +1442,7 @@ static func kit_item_ids(kit: Dictionary) -> Array:
 ## > qualify it; the answer is to state the shortfall and drop the rate.
 ## >
 ## > **Do not restore a number "for information".** A raw rate with no denominator tells a player
-## > nothing, and this line serves the hunt sheets too — the same problem, so the same rule; there is
+## > nothing, and this line serves hunts too — the same problem, so the same rule; there is
 ## > no forage special case.
 ##
 ## > #### ⛔ A COMMITTED ROW STATES ITS OWN PUBLISHED PAIR, AND RE-DERIVING IT IS THE BUG
@@ -1533,9 +1533,32 @@ static func hint_markup(kits: Array, kit: Dictionary, band: Dictionary, job: Str
 ## going through the role fork, and so the harnesses can drive the three coverage states directly.
 static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: String,
 		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> String:
+	var found := coverage(kit, band, job, crew, row)
+	if found.is_empty() or int(found[COVERAGE_HELD]) >= int(found[COVERAGE_CREW]):
+		return ""
+	return shortfall_sentence(kit, int(found[COVERAGE_HELD]), int(found[COVERAGE_CREW]))
+
+const COVERAGE_HELD := "held"
+const COVERAGE_CREW := "crew"
+const COVERAGE_ITEMS := "items"
+
+## How many of `crew` this kit outfits, `{held, crew}` — `{}` where it carries nothing, the band states no
+## count, or there is nobody to outfit. It is the scarcest item of `item_coverage`.
+static func coverage(kit: Dictionary, band: Dictionary, job: String,
+		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> Dictionary:
+	var found := item_coverage(kit, band, job, crew, row)
+	if found.is_empty():
+		return {}
+	var counts: Array = (found[COVERAGE_ITEMS] as Dictionary).values()
+	return {COVERAGE_HELD: int(counts.min()), COVERAGE_CREW: int(found[COVERAGE_CREW])}
+
+
+## The same question item by item, `{crew, items: {item_id: held}}` in the kit's own order.
+static func item_coverage(kit: Dictionary, band: Dictionary, job: String,
+		crew: int = KIT_CREW_UNCOMPOSED, row: Dictionary = {}) -> Dictionary:
 	var items := kit_item_ids(kit)
 	if items.is_empty():
-		return ""
+		return {}
 	# **THE COMMITTED ROW IS MATCHED ON THE KIT IT IS PRICED AT** — a picker mid-change is composing
 	# something the sim has not priced yet, and the pair it published describes the old choice.
 	var committed := {}
@@ -1547,10 +1570,10 @@ static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: 
 		# ⛔ **SHORT IS THE ROW'S TABLE OF EQUIPMENT, NOT `held < crew`.** Hands the row does not
 		# claim kit for work bare by design, so a row whose every CLAIMED line is filled is not short
 		# however many of its hands hold nothing (`row_toe_is_short`).
-		if int(committed[ROW_COVERAGE_SHORT_KEY]) <= 0 or not row_toe_is_short(row):
-			return ""
-		return shortfall_sentence(kit, int(committed[ROW_COVERAGE_HELD_KEY]),
-			int(committed[ROW_COVERAGE_CREW_KEY]))
+		var full: bool = int(committed[ROW_COVERAGE_SHORT_KEY]) <= 0 or not row_toe_is_short(row)
+		var total := int(committed[ROW_COVERAGE_CREW_KEY])
+		var held_row := total if full else int(committed[ROW_COVERAGE_HELD_KEY])
+		return {COVERAGE_CREW: total, COVERAGE_ITEMS: _row_item_counts(items, row, total, held_row)}
 	var on_job := crew
 	# **A CREW IS BEING COMPOSED** — so the store is counted against it, and the units already out with
 	# the band's committed rows are not part of the store this party can draw on. A host with no
@@ -1570,28 +1593,45 @@ static func shortfall_line(kits: Array, kit: Dictionary, band: Dictionary, job: 
 	# **COMPLETE OUTFITS — the `min` over every item the kit carries.** A Stalking kit is spears AND a
 	# sled, so three spears and no sled field ZERO kits; counting the scarcest item and naming it
 	# reported three.
-	var held := -1
+	var frees := {}
 	for item_variant in items:
 		var item_id := String(item_variant)
 		var owned := DetailFormat.kit_units_owned(band, item_id)
 		if owned == DetailFormat.KIT_UNITS_UNSTATED:
-			return ""
-		var free := maxi(owned - _published_workers_holding(band, item_id) + released, 0) \
+			return {}
+		frees[item_id] = maxi(owned - _published_workers_holding(band, item_id) + released, 0) \
 			if net_committed else owned
-		if held < 0 or free < held:
-			held = free
 		if on_job <= KIT_CREW_UNCOMPOSED:
 			# No party is being composed, so the published pair is the reading — the head count of the
 			# rows carrying the item, which is what the sim divided its own `workersHolding` against.
 			on_job = maxi(on_job, _published_on_quoted_job(band, item_id))
-	if on_job <= 0 or held < 0:
-		return ""
+	if on_job <= 0:
+		return {}
 	# **CAPPED AT THE CREW**: five spears and one hunter is `1 of 1`, never `5 of 1` — the question is
 	# how much of THIS party is outfitted, not how deep the store is.
-	var covered := mini(held, on_job)
-	if covered >= on_job:
-		return ""
-	return shortfall_sentence(kit, covered, on_job)
+	for item_id: String in frees:
+		frees[item_id] = mini(int(frees[item_id]), on_job)
+	return {COVERAGE_CREW: on_job, COVERAGE_ITEMS: frees}
+
+
+## A committed row's count per item: the line it is shortest of holds `held`, the rest what their own
+## line leaves them.
+static func _row_item_counts(items: Array, row: Dictionary, crew: int, held: int) -> Dictionary:
+	var shorts := HudWorkVocab.toe_short_by_item(row.get(SourceForecast.ASSIGNMENT_KIT_TOE_KEY, []))
+	var worst := 0.0
+	for item_variant in items:
+		worst = maxf(worst, float(shorts.get(String(item_variant), 0.0)))
+	var out := {}
+	for item_variant in items:
+		var item_id := String(item_variant)
+		var short := float(shorts.get(item_id, 0.0))
+		if held >= crew or (worst > 0.0 and short <= 0.0):
+			out[item_id] = crew
+		elif short >= worst:
+			out[item_id] = held
+		else:
+			out[item_id] = clampi(crew - ceili(short), held, crew)
+	return out
 
 
 ## ⛔ **THE BAND'S GEAR STATE FOR ONE KIT, AS A CACHE KEY TERM** — `spears=9@17|sled=17@17`, or `""`

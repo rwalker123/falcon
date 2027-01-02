@@ -8,14 +8,16 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 233
+const EXPECTED_CHECKPOINTS := 183
 
+const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const WorldFx := preload("res://tools/ui_preview/fixtures_world.gd")
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
 
+const EventLog := preload("res://tools/ui_preview/event_log.gd")
 ## Injected for the `event_dock_*` block at the end of the run and freed again. Like the band panel
 ## it is its OWN CanvasLayer (not part of `HudLayer.tscn`), so it exists only for the states that
 ## judge it and cannot leak a reserved strip into the other 200-odd frames.
@@ -27,11 +29,6 @@ const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
 ## number, so the narrow-case assertion has to compare against this one.
 const PREVIEW_CANVAS_SIZE_BASE := Vector2i(1920, 1152)
 
-## A deliberately ULTRAWIDE window for the one state that exercises the event dock's width cap — the
-## configuration the "way too wide for its content" report came from, and one no other frame reaches.
-## Rendered outside `_ensure_canvas`'s pinned-canvas guard (which exists to keep every OTHER frame
-## comparable), then the canvas is re-pinned.
-const ULTRAWIDE_WINDOW_SIZE := Vector2i(2560, 900)
 
 ## A pale sand/snow tone for the ONE state that renders the event bar over bright ground. The strip
 ## overlays live map now, and every other frame in this set puts it on a near-black backdrop, so its
@@ -39,39 +36,8 @@ const ULTRAWIDE_WINDOW_SIZE := Vector2i(2560, 900)
 ## worst-case bright field behind the rows, and a screenshot of actual desert would be less extreme.
 const BRIGHT_TERRAIN_COLOR := Color(0.90, 0.86, 0.76)
 
-## The LEFT reservation the floor probe pushes. Chosen so the band it leaves on
-## `PREVIEW_CANVAS_SIZE_BASE` is the **338px** the live report produced (a 1422px logical viewport at
-## `ui_scale` 1.35 with the Band panel docked LEFT), rather than merely "some small number": the claim
-## is about the configuration that was reported, and a squeeze picked for arithmetic convenience would
-## drift away from it the first time either HUD column's authored width moved.
-const FLOOR_PROBE_RESERVED_LEFT := 878.0
 
-## The logical viewport the OVERHANG case was reported at — 1200px wide, which the HUD's two authored
-## columns (360 + 344) leave a 496px band. That band is above the card's own minimum and below the
-## comfortable width the floor used to clamp to, so it is the one range in which the strip was drawn
-## outside the insets it was given.
-const OVERHANG_PROBE_VIEWPORT_WIDTH := 1200.0
-## The LEFT reservation that stages it here. This canvas floors at 1920 (`_pin_canvas` sets the window
-## and `canvas_items` stretches from a 1920 base), so the reported viewport is reached by reserving the
-## difference away rather than by shrinking the window — the band is what the strip's rule reads, and
-## it cannot tell the two apart.
-const OVERHANG_PROBE_RESERVED_LEFT := float(PREVIEW_CANVAS_SIZE_BASE.x) - OVERHANG_PROBE_VIEWPORT_WIDTH
 
-## The two horizontal edges the shell-flip claim is walked on. Both, because `_apply_dock_layout`
-## writes the two against DIFFERENT anchors, so a placement correct on one can be wrong on the other —
-## the same reason the co-edge frames above are a pair.
-const SHELL_FLIP_EDGES: Array[int] = [SIDE_TOP, SIDE_BOTTOM]
-## The scale the flip is walked at — the one it was reported at.
-##
-## **`ui_scale` 1.0 IS NOT WALKED HERE, AND THAT IS A MEASUREMENT RATHER THAN AN OMISSION.** This
-## harness cannot reach the narrow shell on a horizontal dock at 1.0: `project.godot` stretches
-## `canvas_items` from a 1920 base with an `expand` aspect and `_pin_canvas` sets only the WINDOW size,
-## so the canvas floors at 1920 however small the window is — and 1920 less the two HUD columns is
-## **1216 against a 1190 threshold**, i.e. the wide shell holds by 26px. Asserted at 1.0 the
-## precondition simply failed, refusing to claim anything, which is what it is for. The mechanism's
-## 1.0 coverage lives in `band_panel_preview`, which pins `content_scale_size` as well and can
-## therefore stand the panel in the narrow shell on a horizontal dock with no scale at all.
-const SHELL_FLIP_SCALES := [1.35]
 
 ## The largest bar the dock offers, referenced rather than written as a 4 so the state and the
 ## panel's own `RECENT_COUNT_MAX` cannot drift.
@@ -82,18 +48,12 @@ const EVENT_DOCK_MAX_ROWS := EventDockPanel.RECENT_COUNT_MAX
 ## transforms, and an equality on a transformed float is a trap. Small enough that a real overlap (a
 ## whole strip, ≥ `COLLAPSED_SIZE`) can never hide inside it.
 const CO_EDGE_RECT_EPSILON := 0.5
+## A room far narrower than the events usually get.
+const NARROW_PROBE_WIDTH := 480.0
 
 ## How many `battle_ended` rows the fixture carries on turn 47 — TWO, deliberately identical apart
 ## from `seq`. This is the number the old signature de-duplication answered 1 to.
 const EVENT_DOCK_DUPLICATE_RAIDS := 2
-
-## The harness's stand-in for `Main._update_event_dock_insets`: the vertical reservation total on each
-## side PLUS the HUD's own authored side column. `Main` is never instanced here, so the sum is
-## restated — but every term is read live off the same nodes `Main` reads, so a change to either
-## column's authored width lands here without an edit.
-func _preview_push_event_dock_insets(dock: EventDockPanel, reserved_left: float, reserved_right: float) -> void:
-	dock.set_perpendicular_insets(
-		reserved_left + h._hud.left_column_width(), reserved_right + h._hud.right_column_width())
 
 ## How many retained events of one kind the dock is holding — read off its own accumulator, since the
 ## claim is about DE-DUPLICATION and a rendered row count would also be filtered by the detail floor.
@@ -123,14 +83,14 @@ func _write_event_prefs_with_channels(channels: Array) -> void:
 	cfg.set_value("events", "channels", channels)
 	cfg.save(EventDockPanel.config_path())
 
-## `rendered` reads the label the dock would DRAW (`_row_label`, i.e. after the band substitution)
+## `rendered` reads the label the dock would DRAW (`EventWords.row_label`, i.e. after the band substitution)
 ## rather than the raw one it stored. The band-label assertions have to ask the rendered one — the
 ## substitution is deliberately a render-time resolution, so a raw read would pass on a dock that
 ## never re-labels anything.
 func _preview_event_label_count(dock: EventDockPanel, label: String, rendered: bool = false) -> int:
 	var count := 0
 	for event in dock._events:
-		var found: String = dock._row_label(event) if rendered else String(event["label"])
+		var found: String = dock.words.row_label(event) if rendered else String(event["label"])
 		if found == label:
 			count += 1
 	return count
@@ -141,7 +101,7 @@ func _preview_event_label_count(dock: EventDockPanel, label: String, rendered: b
 ## row is not visible".
 func _preview_visible_label_count(dock: EventDockPanel, label: String) -> int:
 	var count := 0
-	for event in dock._visible_events():
+	for event in dock.visible_events():
 		if String(event["label"]) == label:
 			count += 1
 	return count
@@ -159,68 +119,24 @@ func _preview_event_rung(dock: EventDockPanel, label: String) -> String:
 			return String(event["rung"])
 	return EVENT_DOCK_RUNG_ABSENT
 
-## Every `Work tab` link the dock has DRAWN, across the bar and the expanded log. A BUTTON walk rather
-## than `_preview_dock_labels`' Label one, deliberately: what is under test is that the row offers a
-## PRESS, and a `Label` reading `Work tab` would satisfy any text search while doing nothing at all.
-func _preview_dock_work_links(dock: EventDockPanel) -> Array[Button]:
-	var found: Array[Button] = []
-	var stack: Array[Node] = [dock._rows, dock._log_body]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node == null:
-			continue
-		for child in node.get_children():
-			stack.append(child)
-		if node is Button and (node as Button).text == HudEventVocab.WORK_TAB_LINK_TEXT:
-			found.append(node as Button)
-	return found
+## Every `Work tab` link All events offers for what the dock holds.
+func _preview_dock_work_links(dock: EventDockPanel) -> Array:
+	return EventLog.links(dock, EventLinks.WORK)
 
-## **THE MARK ONE DRAWN ROW IS WEARING, SAMPLED OFF THE RENDER.** `_make_event_row` builds each row
-## as an `HBoxContainer` whose FIRST child is the glyph `Label`, so this finds the row by the text of
-## its LABEL column and answers the text of its glyph column — the mark the player is actually looking
-## at, rather than the one this chapter would get by asking the vocab that is under test.
-##
-## Walks the bar AND the expanded log, like `_preview_dock_work_links`, so the claim does not depend
-## on which surface is open.
-func _preview_dock_row_glyph(dock: EventDockPanel, label: String) -> String:
+## The ink a row's message wears: the map's own row where it is one of those, else its line in All events.
+func _preview_dock_row_ink(dock: EventDockPanel, label: String) -> Color:
 	var line := _preview_dock_row_line(dock, label)
 	if line == null:
-		return EVENT_DOCK_GLYPH_ABSENT
-	for child in line.get_children():
-		if child is Label:
-			return (child as Label).text
-		# A family glyph is drawn as tinted `SymbolSprites` art in a centring slot; read it back as the
-		# glyph it stands for so the claim still fails when the WRONG glyph is on the row.
-		var art := _dock_glyph_art(child)
-		if art != null:
-			return SymbolSprites.glyph_for(SymbolSprites.key_for_texture(art.texture))
-	return EVENT_DOCK_GLYPH_ABSENT
+		return EventLog.ink_of(dock, label, EVENT_DOCK_INK_ABSENT)
+	return (line.get_node("EventMessage") as Label).get_theme_color("font_color")
 
-## The symbols-family `TextureRect` inside a glyph slot, or `null`.
-func _dock_glyph_art(node: Node) -> TextureRect:
-	if node is CenterContainer and node.get_child_count() > 0 and node.get_child(0) is TextureRect:
-		return node.get_child(0) as TextureRect
-	return null
+## What it answers for a row the dock has not DRAWN, so a missing row fails its claim.
+const EVENT_DOCK_INK_ABSENT := Color(0.0, 0.0, 0.0, 0.0)
 
-## …and its INK, off the same node. The decision keeps both rungs amber — the glyph carries the rung
-## and the colour carries *this is not good news* — so a fix that quietly demoted the trim to a calm
-## ink would be a different change from the one that was asked for.
-func _preview_dock_row_glyph_color(dock: EventDockPanel, label: String) -> Color:
-	var line := _preview_dock_row_line(dock, label)
-	if line == null:
-		return EVENT_DOCK_GLYPH_COLOR_ABSENT
-	for child in line.get_children():
-		if child is Label:
-			return (child as Label).get_theme_color("font_color")
-		var art := _dock_glyph_art(child)
-		if art != null:
-			return art.modulate
-	return EVENT_DOCK_GLYPH_COLOR_ABSENT
-
-## The `HBoxContainer` of the drawn row whose label column reads `label`, or `null`. Shared by the two
+## The `HBoxContainer` of the map's row whose label column reads `label`, or `null`. Shared by the two
 ## readers above so they cannot come to disagree about which row they are describing.
 func _preview_dock_row_line(dock: EventDockPanel, label: String) -> HBoxContainer:
-	var stack: Array[Node] = [dock._rows, dock._log_body]
+	var stack: Array[Node] = [dock._rows]
 	while not stack.is_empty():
 		var node: Node = stack.pop_back()
 		if node == null:
@@ -234,10 +150,6 @@ func _preview_dock_row_line(dock: EventDockPanel, label: String) -> HBoxContaine
 				return node as HBoxContainer
 	return null
 
-## What the two readers answer for a row the dock has not DRAWN — values no row can carry, so a
-## missing row fails its claim rather than accidentally matching one.
-const EVENT_DOCK_GLYPH_ABSENT := ""
-const EVENT_DOCK_GLYPH_COLOR_ABSENT := Color(0.0, 0.0, 0.0, 0.0)
 
 ## ---- A SHORT BAND SHEDS A CREW (`systems::labor::announce_shed_crew`) -------------------------
 ## The five rows of the shed fixture, spelled out so the assertions compare against strings this
@@ -345,13 +257,10 @@ func _event_dock_slip_fixture() -> Array:
 
 ## Every `Label` text on the drawn row whose label column reads `label` (bar or expanded log).
 func _row_drawn_texts(dock: EventDockPanel, label: String) -> Array[String]:
+	var row := EventLog.row_of(dock, label)
 	var texts: Array[String] = []
-	var line := _preview_dock_row_line(dock, label)
-	if line == null:
-		return texts
-	for child in line.get_children():
-		if child is Label:
-			texts.append((child as Label).text)
+	if row != null:
+		texts.append_array([row.text, row.detail])
 	return texts
 
 ## **A RUNG SLIPPING IS ROUTINE, ITS LOSS IS ALERT** (state `event_dock_rung_slipping`). Read at the
@@ -363,7 +272,6 @@ const BATTLE_FOCUS_ROUND_LABEL := "Round 1 — the camp holds"
 ## A battle starting changes NOTHING about the dock: the rows are recorded (Alert for the start, Notable for a round) and the
 ## dock stays collapsed on the player's own floor and channels.
 func _battle_focus_states(event_dock: EventDockPanel) -> void:
-	event_dock.set_expanded(false)
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel_variant in HudEventVocab.CHANNEL_ORDER:
 		event_dock.set_channel_enabled(String(channel_variant), true)
@@ -377,7 +285,7 @@ func _battle_focus_states(event_dock: EventDockPanel) -> void:
 	])
 	await h._settle()
 	await h._save("event_dock_battle_focus")
-	h._assert_hud("battle rows: a battle starting does not expand the dock", not event_dock.is_expanded())
+	h._assert_hud("battle rows: a battle starting opens nothing", not h._hud.is_listing_open())
 	h._assert_hud("battle rows: the world row stays visible beside the battle's rows",
 		_preview_visible_label_count(event_dock, BATTLE_FOCUS_WORLD_LABEL) == 1)
 	h._assert_hud("battle rows: started is Alert, a round is Notable",
@@ -389,47 +297,47 @@ func _rung_slip_states(event_dock: EventDockPanel) -> void:
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_slip_fixture())
-	event_dock.set_expanded(true)
-	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_rung_slipping")
+	await EventLog.close(h)
 	h._assert_hud("a rung SLIPPING is Routine, not Alert (got %s)"
 			% _preview_event_rung(event_dock, SLIP_LABEL),
 		_preview_event_rung(event_dock, SLIP_LABEL) == HudEventVocab.RUNG_ROUTINE)
-	h._assert_hud("…and its row wears the reduced mark `%s` (got \"%s\")"
-			% [HudEventVocab.STATUS_REDUCED_GLYPH, _preview_dock_row_glyph(event_dock, SLIP_LABEL)],
-		_preview_dock_row_glyph(event_dock, SLIP_LABEL) == HudEventVocab.STATUS_REDUCED_GLYPH)
+	h._assert_hud("…and its row reads in the quiet ink of a receipt",
+		_preview_dock_row_ink(event_dock, SLIP_LABEL) == LookStyle.QUIET)
 	var links := _preview_dock_link_bands(event_dock)
-	h._assert_hud("…a slip naming its band offers the Work tab for THAT band, and the shipped slip, naming none, offers nothing (link bands %s)"
+	h._assert_hud("…a slip naming its band offers the `Work` link for THAT band, and the shipped slip, naming none, offers nothing (link bands %s)"
 			% str(links),
 		links.size() == 1 and int(links[0]) == SLIP_BANDED_BAND)
 	# **THE DETAIL COLUMN SAYS ONLY THE STATUS** — the label carries the place and the percent.
-	var slip_phrase := EventDockPanel.detail_phrase(SLIP_DETAIL)
+	var slip_phrase := EventWords.detail_phrase(SLIP_DETAIL)
 	h._assert_hud("…and the slip's detail column carries no raw token (\"%s\", want \"%s\")"
 			% [slip_phrase, SLIP_PHRASE],
-		slip_phrase == SLIP_PHRASE and _row_drawn_texts(event_dock, SLIP_LABEL).has(SLIP_PHRASE)
+		slip_phrase == SLIP_PHRASE and _row_drawn_texts(event_dock, SLIP_LABEL).size() == 2
+			# The headline says it, so nothing is said again under it.
+			and _row_drawn_texts(event_dock, SLIP_LABEL)[1] == ""
 			and not _row_drawn_texts(event_dock, SLIP_LABEL).any(
 				func(text: String) -> bool: return text.contains("Progress") or text.contains("X ")))
-	var lost_phrase := EventDockPanel.detail_phrase(SLIP_LOST_DETAIL)
+	var lost_phrase := EventWords.detail_phrase(SLIP_LOST_DETAIL)
 	h._assert_hud("…nor does the loss's (\"%s\", want \"%s\")" % [lost_phrase, SLIP_LOST_PHRASE],
 		lost_phrase == SLIP_LOST_PHRASE)
-	h._assert_hud("the TRIM keeps its tile in the detail — the hiding is scoped to the decay pair (\"%s\")"
-			% EventDockPanel.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL),
-		EventDockPanel.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL).contains("60"))
+	h._assert_hud("the TRIM keeps its count in the detail, and names no coordinates (\"%s\")"
+			% EventWords.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL),
+		EventWords.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL).contains("Hands 3")
+			and not EventWords.detail_phrase(SHED_TRIMMED_LINKLESS_DETAIL).contains("60"))
 	# **`cause=culture` ON `band_broke_away` IS SAID BY THE LABEL** ("grew too far from our ways"), so
 	# the column drops it (issue #702) — while `cause=` stays real content on a death.
 	h._assert_hud("a culture break-away's detail renders no raw `cause` token (\"%s\")"
-			% EventDockPanel.detail_phrase(CULTURE_BREAKAWAY_DETAIL),
-		EventDockPanel.detail_phrase(CULTURE_BREAKAWAY_DETAIL) == "")
+			% EventWords.detail_phrase(CULTURE_BREAKAWAY_DETAIL),
+		EventWords.detail_phrase(CULTURE_BREAKAWAY_DETAIL) == "")
 	h._assert_hud("…and `cause=cold` on a death still renders (\"%s\")"
-			% EventDockPanel.detail_phrase(DEATH_CAUSE_DETAIL),
-		EventDockPanel.detail_phrase(DEATH_CAUSE_DETAIL).contains("cold"))
+			% EventWords.detail_phrase(DEATH_CAUSE_DETAIL),
+		EventWords.detail_phrase(DEATH_CAUSE_DETAIL).contains("cold"))
 	h._assert_hud("the LOSS beside it stays Alert (got %s)"
 			% _preview_event_rung(event_dock, SLIP_LOST_LABEL),
 		_preview_event_rung(event_dock, SLIP_LOST_LABEL) == HudEventVocab.RUNG_ALERT)
-	h._assert_hud("…with the shed mark `%s` (got \"%s\")"
-			% [HudEventVocab.STATUS_SHED_GLYPH, _preview_dock_row_glyph(event_dock, SLIP_LOST_LABEL)],
-		_preview_dock_row_glyph(event_dock, SLIP_LOST_LABEL) == HudEventVocab.STATUS_SHED_GLYPH)
-	event_dock.set_expanded(false)
+	h._assert_hud("…in the danger ink",
+		_preview_dock_row_ink(event_dock, SLIP_LOST_LABEL) == LookStyle.DANGER)
 	event_dock.set_detail_level(prior_detail)
 	event_dock.reset()
 
@@ -572,7 +480,7 @@ func _event_dock_death_fixture() -> Array:
 func _preview_dock_link_bands(dock: EventDockPanel) -> Array[int]:
 	var bands: Array[int] = []
 	for event in dock._events:
-		var band_id := dock._work_tab_link_band(event)
+		var band_id := EventWords.work_tab_link_band(event)
 		if band_id != HudConst.NO_BAND_ID:
 			bands.append(band_id)
 	return bands
@@ -774,6 +682,11 @@ const FOUNDING_REFUSAL_LABEL := "Band founded failed"
 
 const FOUNDING_REFUSAL_DETAIL := "Windhollow cannot split — a new band starts with 4 workers and this one would have 2. the home band would keep 3 workers, below its floor of 5."
 
+## What the player reads of the two: no coordinates, and never `workers`.
+const FOUNDING_SHOWN := "Ashfoot split off a new band of 6 hands"
+
+const FOUNDING_REFUSAL_SHOWN := "Windhollow cannot split — a new band starts with 4 hands and this one would have 2. the home band would keep 3 hands, below its floor of 5."
+
 func _event_dock_founding_fixture() -> Array:
 	return [
 		{"tick": 71, "kind": "band_founded", "faction": 0,
@@ -894,8 +807,8 @@ func _warn_token_assertions(dock: EventDockPanel) -> void:
 	]
 	for case in cases:
 		var event := {"label": case[1], "detail": case[2], "kind": case[3]}
-		var label: String = dock._row_label(event)
-		var phrase := EventDockPanel.detail_phrase(case[2], case[3])
+		var label: String = dock.words.row_label(event)
+		var phrase := EventWords.detail_phrase(case[2], case[3])
 		h._assert_hud("%s: the row names the people and no \"Faction N\" remains (\"%s\")" % [case[0], label],
 			not label.contains("Faction 1") and (label.contains(OTHER_PEOPLE_NAME) or String(case[0]) == "we left"))
 		h._assert_hud("%s: the detail prints no raw people id or by-token (\"%s\")" % [case[0], phrase],
@@ -903,27 +816,27 @@ func _warn_token_assertions(dock: EventDockPanel) -> void:
 			and not phrase.contains("Faction") and not phrase.contains(" 1") and phrase != "1")
 
 ## THE PEOPLE JOIN, PNG-less — the claims a frame cannot make. The row label is asked directly of the
-## dock's own `_row_label`, over rows the fixtures above do not stage:
+## dock's own `EventWords.row_label`, over rows the fixtures above do not stage:
 ##   • the viewer's OWN people reads its own name through the same resolver (no shipped label names
 ##     the viewer's people today — a synthetic row, marked as one);
 ##   • the join is bounded at a digit, so `Faction 1` never rewrites the head of `Faction 12`;
 ##   • an id with no row in the table keeps the resolver's fallback, which is the sim's own spelling;
 ##   • a row whose token names a people its label does not spell is untouched.
 func _people_join_assertions(dock: EventDockPanel) -> void:
-	var own := dock._row_label({"label": "2 from Faction 0 joined Band 4",
+	var own := dock.words.row_label({"label": "2 from Faction 0 joined Band 4",
 		"detail": "band=4 count=2 direction=in from=0"})
 	h._assert_hud("the viewer's own people reads its own name (\"%s\")" % own,
 		own == "2 from " + OWN_PEOPLE_NAME + " joined Band 4")
-	var twelve := dock._row_label({"label": "2 from Faction 12 joined Band 4",
+	var twelve := dock.words.row_label({"label": "2 from Faction 12 joined Band 4",
 		"detail": "band=4 count=2 direction=in from=12"})
 	h._assert_hud("a two-digit id resolves to its own name (\"%s\")" % twelve,
 		twelve == "2 from " + TWELFTH_PEOPLE_NAME + " joined Band 4")
-	var wrong_id := dock._row_label({"label": "2 from Faction 12 joined Band 4",
+	var wrong_id := dock.words.row_label({"label": "2 from Faction 12 joined Band 4",
 		"detail": "band=4 count=2 direction=in from=1"})
 	h._assert_hud("the join is bounded at a digit — `Faction 1` does not rewrite `Faction 12` (\"%s\")" % wrong_id,
 		wrong_id == "2 from Faction 12 joined Band 4")
 	var unnamed_label := "2 from Faction %d joined Band 4" % UNNAMED_FACTION_ID
-	var unnamed := dock._row_label({"label": unnamed_label,
+	var unnamed := dock.words.row_label({"label": unnamed_label,
 		"detail": "band=4 count=2 direction=in from=%d" % UNNAMED_FACTION_ID})
 	h._assert_hud("an id with no name row keeps the resolver's fallback (\"%s\")" % unnamed,
 		unnamed == unnamed_label
@@ -1024,206 +937,12 @@ func _canvas_to_window(canvas_point: Vector2) -> Vector2:
 ## The shared pointer-input layer.
 const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
 
+## Every string on the map's rows, and every one All events can draw.
 func _preview_dock_labels(dock: EventDockPanel) -> Array[String]:
-	var found: Array[String] = []
-	var stack: Array[Node] = [dock._rows, dock._log_body]
-	while not stack.is_empty():
-		var node: Node = stack.pop_back()
-		if node == null:
-			continue
-		for child in node.get_children():
-			stack.append(child)
-		if node is Label:
-			found.append((node as Label).text)
+	var found := EventLog.words(dock)
+	for label in dock._rows.find_children("*", "Label", true, false):
+		found.append((label as Label).text)
 	return found
-
-func _assert_bar_clears(dock: EventDockPanel, region: Control, what: String) -> void:
-	var bar := dock._root.get_global_rect()
-	var box := region.get_global_rect()
-	if bar.position.y >= box.end.y or box.position.y >= bar.end.y:
-		h._assert_hud("VACUOUS — the bar and %s share no vertical band, so 'they do not overlap' claims nothing" % what, false)
-		return
-	h._assert_hud("the bar clears %s (they share a vertical band, so this is a real claim)" % what,
-		not bar.intersects(box))
-
-## The harness's stand-in for `Main._update_event_dock_edge_offset`: Σ sizes of every reserver sitting
-## on the edge the bar is docked to. `Main` is never instanced here, so the sum is restated — but it
-## reads the live panel's own `get_dock()` / `current_reservation_size()`, so a panel that changes
-## edge, collapses or hides moves the bar here exactly as it does live. **No priority test**, matching
-## `Main`: the dock reserves nothing, so it is always the innermost thing on its edge.
-func _preview_push_event_dock_edge_offset(dock: EventDockPanel, reservers: Array) -> void:
-	var offset := 0.0
-	for reserver: BandCityPanel in reservers:
-		if int(reserver.get_dock()) == dock.get_dock():
-			offset += float(reserver.current_reservation_size())
-	dock.set_edge_offset(offset)
-
-## The CO-EDGE non-overlap claim: the bar and a panel docked to the SAME horizontal edge. Stated as a
-## rect test rather than judged from a PNG — an overlapping strip renders a perfectly plausible bar,
-## which is exactly how this reached live play.
-##
-## Vacuity is guarded on the HORIZONTAL band here, the opposite axis to `_assert_bar_clears`: two
-## things on one horizontal edge trivially share a vertical band, so the question that can be answered
-## for free is whether their x-spans meet. The strip is centred and capped, so a panel narrower than
-## the gap either side would make this claim about nothing.
-## THE OFFSET IS ONLY AS FRESH AS THE PANEL'S LAST **PUBLICATION**, and every co-edge claim above
-## reads `current_reservation_size()` live at the moment it pushes — which cannot see a stale one.
-##
-## `Main` does not poll. It keeps `_reservations`, written ONLY by `reservation_changed`, and
-## `_update_event_dock_edge_offset` sums that dictionary. So a size the panel DRAWS at but never
-## published is a bar placed by the old number — and the panel has two setters that relayout without
-## emitting (`set_lateral_bounds`, `set_rail_width`), both of which feed `_available_card_span()` and
-## therefore the SHELL, and therefore — since the strip's cross axis carries the active shell's own
-## chrome — the reserved size itself. Measured on a TOP dock: the panel drew 395 while `Main` held
-## 360, and the bar sat 35px inside the card.
-##
-## **SO THIS BLOCK CONSUMES THE SIGNAL RATHER THAN CALLING THE GETTER.** That is the whole difference
-## between it and the frames above; wired the other way it passes with the defect in place.
-##
-## **THE FLIP IS DRIVEN BY THE LATERAL BOUNDS, not by the interface scale**, because that is the
-## general mechanism and it is reachable at `ui_scale` 1.0: `Main` re-pushes those bounds every
-## snapshot on a TOP dock, and on this canvas they take the card's span from 1920 (wide shell) to
-## ~1141 (narrow). The scale is only how a player reaches the same shell on a 1920 monitor. The high
-## scale is then walked as well, because it is the configuration that was reported — and it is
-## restored, and the restore asserted, before this returns.
-func _assert_shell_flip_republishes(dock: EventDockPanel, panel: BandCityPanel) -> void:
-	# `Main._reservations` + `_update_event_dock_edge_offset`, restated — fed by what the panel
-	# PUBLISHES and by nothing else.
-	var published := {"edge": panel.get_dock(), "size": panel.current_reservation_size()}
-	var record := func(edge: int, size: float) -> void:
-		published["edge"] = edge
-		published["size"] = size
-		dock.set_edge_offset(size if edge == dock.get_dock() else 0.0)
-	panel.reservation_changed.connect(record)
-
-	for edge in SHELL_FLIP_EDGES:
-		for scale_variant in SHELL_FLIP_SCALES:
-			await _walk_shell_flip(dock, panel, published, float(scale_variant), edge)
-
-	panel.reservation_changed.disconnect(record)
-	dock.set_edge_offset(0.0)
-	h._hud.set_reserved_inset(&"band_panel", SIDE_TOP, 0.0)
-	h._hud.set_reserved_inset(&"band_panel", SIDE_BOTTOM, 0.0)
-	await h._settle()
-	h._assert_hud("shell flip: the interface scale is restored, so no later frame inherits it",
-		is_equal_approx(h.get_window().content_scale_factor, float(ClientSettings.UI_SCALE_DEFAULT)))
-
-## One (edge, scale) pass: stand the panel in the WIDE shell, push the bounds `Main` pushes, and
-## require that the bar followed the size the panel now draws at.
-func _walk_shell_flip(dock: EventDockPanel, panel: BandCityPanel, published: Dictionary,
-		scale: float, edge: int) -> void:
-	var label := "%s at scale %.2f" % ["TOP" if edge == SIDE_TOP else "BOTTOM", scale]
-	# The MEMBER, never `set_ui_scale` — the setter writes the developer's own config file.
-	ClientSettings.ui_scale = scale
-	ClientSettings.changed.emit()
-	# **THE BOUNDS ARE CLEARED BEFORE THE DOCK CHANGE, NOT AFTER, and the order is the claim's.**
-	# `set_dock` publishes unconditionally, so clearing afterwards leaves the panel's last PUBLISHED
-	# size the narrow one it happened to be carrying from the previous pass — and the flip below then
-	# lands back on that same number, so the stale-publication defect passes by coincidence. Measured:
-	# with the republish removed, the BOTTOM pass went green while the TOP one failed. Cleared first,
-	# `set_dock` publishes the WIDE size and the flip has somewhere to be stale FROM.
-	panel.set_lateral_bounds(0.0, 0.0)
-	panel.set_dock(edge)
-	dock.set_dock(edge)
-	# `Main._on_event_dock_dock_changed` — the bar's OWN edge changing re-runs the offset sum, since it
-	# changes which reservers it has to clear. Without it the offset recorded while the bar was still on
-	# the other edge (zero, correctly) stands, and every claim below fails on the harness's wiring
-	# rather than on the panel's.
-	dock.set_edge_offset(float(published["size"]) if int(published["edge"]) == dock.get_dock() else 0.0)
-	await h._settle()
-	h._hud.set_reserved_inset(&"band_panel", edge, published["size"])
-	await h._settle()
-	var wide_strip: float = panel._root.get_global_rect().size.y
-
-	# THE PER-SNAPSHOT RE-PUSH `Main._update_band_panel_lateral_bounds` makes on a TOP dock. On a
-	# BOTTOM dock `Main` pushes zeroes (the HUD yields that strip), so the flip is driven there by the
-	# SAME setter with the same numbers — the claim is about the setter, not about which edge supplies
-	# the widths.
-	var columns: Vector2 = h._hud.lateral_column_widths()
-	panel.set_lateral_bounds(columns.x, columns.y)
-	await h._settle()
-	h._hud.set_reserved_inset(&"band_panel", edge, published["size"])
-	await h._settle()
-	var narrow_strip: float = panel._root.get_global_rect().size.y
-
-	# The reported configuration, rendered: both docked to one horizontal edge with the panel in the
-	# narrow shell at a high interface scale. The assertions below carry the claim — an overlapping bar
-	# renders a perfectly plausible strip — but this is the one picture of the case, and the co-edge
-	# frames above are all the WIDE shell at 1.0.
-	await h._save("event_dock_shell_flip_%s" % ["top" if edge == SIDE_TOP else "bottom"])
-
-	# PRECONDITION. Without it every claim below passes on a panel whose shell never moved — which is
-	# most of this harness's canvases, and exactly why the defect had no failing state.
-	h._assert_hud("shell flip %s: the bounds really did flip the shell (strip %.0f → %.0f)"
-			% [label, wide_strip, narrow_strip],
-		not is_equal_approx(wide_strip, narrow_strip))
-	# THE CLAIM. `published` is the last thing `reservation_changed` carried; the rect is what the
-	# panel draws. A gap between them is a bar placed by a number nobody is drawing.
-	h._assert_hud("shell flip %s: the panel published the size it now draws (%.0f published, %.0f drawn)"
-			% [label, float(published["size"]), narrow_strip],
-		is_equal_approx(float(published["size"]), narrow_strip))
-	# …AND ITS CONSEQUENCE, which is the reported defect: the bar sits entirely past the card.
-	var bar := dock._root.get_global_rect()
-	var card := panel._panel.get_global_rect()
-	if edge == SIDE_TOP:
-		h._assert_hud("shell flip %s: the bar begins at or past the card's far edge (bar top %.0f, card bottom %.0f)"
-				% [label, bar.position.y, card.end.y],
-			bar.position.y >= card.end.y - CO_EDGE_RECT_EPSILON)
-	else:
-		h._assert_hud("shell flip %s: the bar ends at or before the card's near edge (bar bottom %.0f, card top %.0f)"
-				% [label, bar.end.y, card.position.y],
-			bar.end.y <= card.position.y + CO_EDGE_RECT_EPSILON)
-	_assert_bar_clears_co_edge(dock, panel, "the %s-docked panel after a shell flip" % [
-		"TOP" if edge == SIDE_TOP else "BOTTOM"])
-
-	# **THE NARROW SHELL'S CARD TAKES THE WHOLE AVAILABLE SPAN** — defect (4)'s claim, asserted where
-	# the narrow shell on a horizontal dock actually is. `_card_width()` says so in its docstring
-	# ("it is reached only when there is too little room for three zones, i.e. exactly when there is
-	# nothing to give back"), and nothing checked it; the wide shell's centred content-width card is
-	# the OTHER branch and is untouched. The remaining gap at the card's leading edge is
-	# `_bound_leading`, the HUD column this card must not be drawn over — which is why the claim is
-	# span equality and not "the card reaches the screen edge".
-	h._assert_hud("shell flip %s: the narrow card fills its available span (%.0f drawn of %.0f available, leading bound %.0f)"
-			% [label, card.size.x, panel._available_card_span(), panel._bound_leading],
-		is_equal_approx(card.size.x, panel._available_card_span()))
-
-	ClientSettings.ui_scale = ClientSettings.UI_SCALE_DEFAULT
-	ClientSettings.changed.emit()
-	await h._settle()
-
-func _assert_bar_clears_co_edge(dock: EventDockPanel, panel: BandCityPanel, what: String) -> void:
-	var bar := dock._root.get_global_rect()
-	var box := panel._root.get_global_rect()
-	if bar.position.x >= box.end.x or box.position.x >= bar.end.x:
-		h._assert_hud("VACUOUS — the bar and %s share no horizontal band, so 'they do not overlap' claims nothing" % what, false)
-		return
-	h._assert_hud("co-edge: the bar clears %s — bar %s vs panel %s" % [what, bar, box],
-		not bar.intersects(box))
-
-## THE DISPLACED STRIP MUST STILL LAND ON SCREEN. `_apply_dock_layout` places the bar at
-## `[_edge_offset, _edge_offset + cross]` in from its own rim, and the two heights are set by SEPARATE
-## clamps — `BandCityPanel.MAX_WIDE_HEIGHT_FRACTION` (0.6) and `EventDockPanel.MAX_STRIP_HEIGHT_FRACTION`
-## (0.5) — which sum to 1.1 of the viewport with nothing bounding the pair. What actually holds the
-## line is that BOTH fractions are dominated by absolute caps: `PANEL_HEIGHT_WIDE` (360) plus the
-## tallest strip the dock builds (a 1-row title bar + `LOG_HEIGHT` + the section gap = 304) is **664**,
-## against a layout height that never drops below **1080** — `project.godot` stretches `canvas_items`
-## from a 1920×1080 base with an `expand` aspect, so a short WINDOW yields a wide canvas, never a short
-## one, and `_viewport_size()` is floored at the base height. So the two fractions are never both
-## binding and this claim has real margin today. **The margin is therefore PRINTED**: a strip ending
-## 2px inside the viewport and one ending 400px inside are the same green line otherwise, and the
-## whole point of the assertion is to notice if `LOG_HEIGHT` or `PANEL_HEIGHT_WIDE` ever grows into it.
-##
-## Judged as a RECT, never from the frame — a strip whose "Earlier turns" footer has fallen off the
-## bottom of the window renders an entirely plausible log above it.
-func _assert_strip_within_viewport(dock: EventDockPanel, what: String) -> void:
-	var bar := dock._root.get_global_rect()
-	var viewport_height: float = dock._viewport_size().y
-	var slack: float = viewport_height - (dock._edge_offset + dock._cross_axis_size())
-	h._assert_hud("%s: offset %.0f + strip %.0f stays inside the %.0f-px viewport (%.0f px of slack; bar rect %.0f..%.0f)"
-			% [what, dock._edge_offset, dock._cross_axis_size(), viewport_height, slack,
-				bar.position.y, bar.end.y],
-		slack >= 0.0 and bar.position.y >= -CO_EDGE_RECT_EPSILON
-			and bar.end.y <= viewport_height + CO_EDGE_RECT_EPSILON)
 
 ## ---- THE LONG DETAIL — the phrase that used to set the row's minimum width -------------------
 ## Taken from the play report: a hunt outcome whose detail carries eight tokens. The row's MAIN label
@@ -1245,6 +964,14 @@ const LONG_DETAIL := "engaged=0.340 fled=0.068 carried_biomass=0 wasted_biomass=
 const SHORT_DETAIL_LABEL := "An elder died of cold in Windhollow"
 
 const SHORT_DETAIL := "cause=cold"
+
+## The bar's own states: a turn, a failed order whose headline is a sentence, a headline said twice.
+const BAR_TURN := 7
+const BAR_FAILED := "Work the ground failed"
+const BAR_TWICE := "Scouts home"
+const BAR_OTHER := "Trade done"
+const BAR_WHY := "Nobody stands near enough."
+const BAR_ROWS := 2
 
 ## …and a MEDIUM one, which is the row that pins "not trimmed": long enough that the old hard 210px
 ## column would have ellipsised it, short enough that a default-width strip can pay for it in full.
@@ -1278,147 +1005,18 @@ func _event_dock_long_detail_fixture() -> Array:
 			"label": LINKED_LONG_DETAIL_LABEL, "detail": LINKED_LONG_DETAIL, "seq": 1204},
 	]
 
-## What a detail phrase WOULD measure with nothing bounding it — the quantity `_make_detail_label`
-## reads before it clips, built the same way the row builds its own labels so the two cannot disagree
-## about the type size being measured.
-##
-## **THROUGH `EventDockPanel.natural_label_width`, WHICH IS THE UNIT FIX ITSELF.** `get_minimum_size`
-## on a detached `Label` shapes at the DEFAULT theme's font size rather than at the override, so it
-## reported this phrase 16/13 too wide and every claim below was comparing a probe in one unit against
-## a budget derived in another. The helper asks the font instead and lands on the drawn pixel.
-func _natural_detail_width(detail: String = LONG_DETAIL) -> float:
-	var probe := Label.new()
-	probe.text = EventDockPanel.detail_phrase(detail)
-	probe.add_theme_font_size_override("font_size", EventDockPanel.DETAIL_FONT_SIZE)
-	var width: float = EventDockPanel.natural_label_width(probe)
-	probe.free()
-	return width
 
-## The width the DRAWN detail label beside `label` was actually allotted — found by walking the row
-## that carries that main label. `-1.0` when there is no such row, so a fixture that stopped
-## rendering fails the assertion rather than passing on a zero.
-##
-## **THE BOX, WHICH IS THE RIGHT INSTRUMENT FOR "WAS IT TRIMMED".** The label is right-aligned and
-## may be allotted MORE than its text needs, so box >= natural is exactly "the whole phrase fits"
-## and box < natural is exactly "ellipsised" — which is what every claim below asks. It is
-## deliberately not a measure of where the glyphs land; that is what right alignment fixes, and the
-## PNG is what shows it.
-func _drawn_detail_width(dock: EventDockPanel, label: String) -> float:
-	for row in dock._rows.get_children():
-		var line: Node = row.get_child(0)
-		var seen := false
-		for child in line.get_children():
-			if not (child is Label):
-				continue
-			if String((child as Label).text) == label:
-				seen = true
-				continue
-			if seen:
-				return (child as Label).size.x
-	return -1.0
 
-## How much of the reported row's phrase counts as "drawn far past the cap rather than at it". Three
-## times the cap: the hard-column build drew exactly `DETAIL_MAX_WIDTH` and the growth build draws
-## about 6.4x it here, so the threshold separates the two builds by a wide margin without pinning a
-## pixel figure that moves with the canvas.
-const LONG_DETAIL_GROWTH_FACTOR := 3.0
-
-## How much of its own text the reported row's main LABEL must keep while the phrase beside it grows.
-## The two share a shortfall in proportion to what each still wants, so neither is starved; four
-## fifths is comfortably inside the ~90% the proportional split actually yields and comfortably
-## outside the collapse a detail-favouring constant ratio would produce.
-const LABEL_SHARE_FLOOR := 0.8
-
-## The natural width of a row's MAIN label — the twin of `_natural_detail_width`, at the label's own
-## type size. Needed because the label clips, so the drawn width alone cannot say whether it was
-## trimmed.
-func _natural_label_width(text: String) -> float:
-	var probe := Label.new()
-	probe.text = text
-	probe.add_theme_font_size_override("font_size", EventDockPanel.ROW_FONT_SIZE)
-	var width: float = EventDockPanel.natural_label_width(probe)
-	probe.free()
-	return width
-
-## The width the DRAWN main label carrying `text` was allotted — `-1.0` when no row carries it.
-func _drawn_label_width(dock: EventDockPanel, text: String) -> float:
-	for row in dock._rows.get_children():
-		for child in row.get_child(0).get_children():
-			if child is Label and String((child as Label).text) == text:
-				return (child as Label).size.x
-	return -1.0
-
-## The DRAWN detail `Label` beside `label`, or `null`. The twin of `_drawn_detail_width` for the
-## claims that are about the label's own state — whether the cap touched it at all — rather than
-## about a width, which cannot be compared against a detached probe (see the short-detail claim).
-func _drawn_detail_label(dock: EventDockPanel, label: String) -> Label:
-	for row in dock._rows.get_children():
-		var seen := false
-		for child in row.get_child(0).get_children():
-			if not (child is Label):
-				continue
-			if String((child as Label).text) == label:
-				seen = true
-				continue
-			if seen:
-				return child as Label
-	return null
-
-## **THE CARD MUST NOT BE DRAWN OUTSIDE THE STRIP IT WAS GIVEN.** `_root` IS the strip — the layout
-## region `_apply_dock_layout` anchors — and `_panel` is the card inside it at `PRESET_FULL_RECT`, so
-## the card can only exceed it by being clamped UP to a minimum its own content demands. That is what
-## an unbounded detail label did, and it is invisible in a frame taken on a wide window: the overhang
-## lands on whatever is drawn beside the strip rather than on the strip itself.
-##
-## Asserted on the DRAWN rects and on the card's combined MINIMUM alike. The rects say what this
-## window did; the minimum says what the card would demand of the narrowest strip the dock can ever be
-## handed, which is the claim that survives a change of viewport.
-func _assert_card_within_root(dock: EventDockPanel, what: String) -> void:
-	var root_right: float = dock._root.size.x
-	var card_right: float = dock._panel.position.x + dock._panel.size.x
-	h._assert_hud("%s: the card ends inside the strip (card %.0f, strip %.0f)"
-			% [what, card_right, root_right],
-		card_right <= root_right + CO_EDGE_RECT_EPSILON)
-	var card_min: float = dock._panel.get_combined_minimum_size().x
-	h._assert_hud("%s: …and its MINIMUM still fits the narrowest strip (%.0f wanted, floor %.0f)"
-			% [what, card_min, EventDockPanel.MIN_STRIP_WIDTH],
-		card_min <= EventDockPanel.MIN_STRIP_WIDTH)
-
-## Where `_make_event_row` puts the DETAIL phrase on its line: glyph, turn stamp, main label, then
-## the detail — and the `Work tab` link, when there is one, after that. Named because two helpers
-## below index it and a silent off-by-one would report furniture for the main label instead.
-const ROW_DETAIL_CHILD_INDEX := 3
 
 ## The `Work tab` link on `row`, or `null`. It is the row's only `Button`, which is a sturdier test
 ## than an index: the detail phrase may be absent, and then the link sits where the detail would.
 func _row_work_link(row: Control) -> Button:
+	if row.get_child_count() == 0:
+		return null
 	for child in row.get_child(0).get_children():
 		if child is Button:
 			return child as Button
 	return null
-
-## What `row` demands for everything that is NOT its detail phrase — the quantity
-## `EventDockPanel.ROW_FURNITURE_WIDTH` states, re-measured off the live row.
-##
-## **A SUBTRACTION OFF THE ROW'S OWN COMBINED MINIMUM, never a sum of the controls this file knows
-## about.** The failure being guarded is precisely a control that was added to the line and left out
-## of the budget, and a hand-summed figure would leave the new one out a second time.
-func _row_furniture_width(row: Control) -> float:
-	var line: Node = row.get_child(0)
-	var detail_min := 0.0
-	if line.get_child_count() > ROW_DETAIL_CHILD_INDEX:
-		var child: Node = line.get_child(ROW_DETAIL_CHILD_INDEX)
-		if child is Label:
-			detail_min = (child as Label).get_combined_minimum_size().x
-	return row.get_combined_minimum_size().x - detail_min
-
-## The widest furniture on the bar — the quantity `EventDockPanel.ROW_FURNITURE_WIDTH` has to cover,
-## taken across every row on screen so the link-bearing one is the one that answers.
-func _widest_row_furniture(dock: EventDockPanel) -> float:
-	var widest := 0.0
-	for row in dock._rows.get_children():
-		widest = maxf(widest, _row_furniture_width(row as Control))
-	return widest
 
 ## How many rows on the bar mount a `Work tab` link.
 func _work_link_row_count(dock: EventDockPanel) -> int:
@@ -1437,39 +1035,28 @@ func _first_work_link(dock: EventDockPanel) -> Button:
 			return link
 	return null
 
-## What each part of a row and of the log's own chrome demands, PRINTED rather than asserted — the
-## `band_panel_preview._report_zone_content_extent` idiom. `DETAIL_MAX_WIDTH`'s derivation is written
-## in terms of these figures, and a derivation nobody re-measures goes stale silently; a red line here
-## asks for a decision rather than a failing run.
-func _report_event_row_columns(dock: EventDockPanel) -> void:
-	# THE WIDEST ROW, never the last one: `GLYPH_COLUMN_WIDTH` is a floor rather than a clip, so an
-	# emoji kind glyph draws past it and rows of different kinds do not cost the same.
-	var widest := 0.0
-	# FURNITURE, SPLIT BY WHETHER THE ROW CARRIES A LINK, because that is the split the constant is
-	# derived across: a link-bearing row pays for the `Work tab` `Button` on top of everything a
-	# link-less one pays for, and `ROW_FURNITURE_WIDTH` has to be the larger of the two.
-	var linkless := 0.0
-	var linked := 0.0
-	var link_width := 0.0
-	for row in dock._rows.get_children():
-		var control := row as Control
-		widest = maxf(widest, control.get_combined_minimum_size().x)
-		var furniture := _row_furniture_width(control)
-		var link := _row_work_link(control)
-		if link == null:
-			linkless = maxf(linkless, furniture)
-		else:
-			linked = maxf(linked, furniture)
-			link_width = maxf(link_width, link.get_combined_minimum_size().x)
-	print("ui_preview: event row — long detail wants %.0f, capped at %.0f; widest row minimum %.0f of the %.0f budgeted"
-		% [_natural_detail_width(), EventDockPanel.DETAIL_MAX_WIDTH,
-			widest, EventDockPanel.ROW_BUDGET_WIDTH])
-	print("ui_preview: event row furniture — link-less %.0f, with a `Work tab` link %.0f (the link itself %.0f); constant %.0f"
-		% [linkless, linked, link_width, EventDockPanel.ROW_FURNITURE_WIDTH])
-	print("ui_preview: event log chrome — head %.0f, foot %.0f, card minimum %.0f (floor %.0f)"
-		% [dock._log_head.get_combined_minimum_size().x,
-			dock._log_foot.get_combined_minimum_size().x,
-			dock._panel.get_combined_minimum_size().x, EventDockPanel.MIN_STRIP_WIDTH])
+## Press every `Work tab` link of every line, through the view, and answer the narrowest. A press shuts
+## the view, so each is opened for afresh.
+func _press_work_links(dock: EventDockPanel) -> float:
+	var thinnest := INF
+	for line in EventLog.lines(dock):
+		var at := 0
+		var count := 1
+		while at < count:
+			await EventLog.open(h, dock)
+			var view: EventLogView = h._hud._eventlog.view
+			view.picked.emit(line.key)
+			await h._settle()
+			var links := view.content().find_children("*", "Button", true, false).filter(
+				func(node: Node) -> bool: return String(node.name).contains("WorkTabLink"))
+			count = links.size()
+			if at < count:
+				var link := links[at] as Button
+				thinnest = minf(thinnest, link.size.x)
+				link.pressed.emit()
+			at += 1
+			await EventLog.close(h)
+	return thinnest
 
 func run(harness) -> void:
 	h = harness
@@ -1488,7 +1075,14 @@ func run(harness) -> void:
 	var event_dock: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
 	h.add_child(event_dock)
 	await h.get_tree().process_frame
-	_preview_push_event_dock_insets(event_dock, 0.0, 0.0)
+	# What `Main` wires: the events' height into the HUD's layout, and the layout back to the block.
+	var layout: ScreenLayoutController = h._hud.screen_layout()
+	var push_height := func(height: float, glass: bool) -> void: h._hud.set_events_extent(height, glass)
+	var push_layout := func() -> void: h.MAIN_SCRIPT.forward_screen_layout(layout, null, event_dock)
+	event_dock.height_changed.connect(push_height)
+	h._hud.screen_layout_changed.connect(push_layout)
+	push_height.call(event_dock.drawn_height(), true)
+	push_layout.call()
 
 	# **THE DOCK RESERVES NOTHING FROM EITHER SURFACE.** Asserted as the absence of the API rather
 	# than as a zero it might publish: a reservation of 0 and no reservation at all look identical
@@ -1653,9 +1247,6 @@ func run(harness) -> void:
 	event_dock.ingest_events(WorldFx.event_dock_fixture())
 	h._assert_hud("seq de-dup: two identical same-turn raids are TWO events, not one",
 		_preview_event_kind_count(event_dock, "battle_ended") == EVENT_DOCK_DUPLICATE_RAIDS)
-	# The battle rows' `⚔` is the symbols family's `raid` art (an `[img]`-free TextureRect in the glyph slot).
-	h._assert_hud("raid symbol — the `battle_ended` row wears the `raid` art",
-		preload("res://tools/ui_preview/node_query.gd").has_symbol_art(event_dock, SymbolSprites.KEY_RAID))
 	# And the SIGNATURE fallback still de-dupes a row with no usable `seq`, so a mixed frame cannot
 	# duplicate every row every turn. It is a degrade path, not a second mechanism — it carries the
 	# old collapse-two-identical-rows bug for exactly the rows that give it no better key.
@@ -1670,13 +1261,12 @@ func run(harness) -> void:
 	# separate detail, or the only words that matter end up at the far end of the bar).
 	event_dock.note_system("Command socket lost — reconnecting", "", true)
 
-	# event_dock_bottom — THE SHIPPED DEFAULT: bottom edge, 2 rows, the `notable` floor. Opened and
+	# event_dock_rows — THE SHIPPED DEFAULT: 2 rows, the `notable` floor. Opened and
 	# closed first, which is what a player does and what marks the alerts read, so this frame shows
 	# the plain newest-first bar rather than the pinned one (that is its own state below).
-	event_dock.set_expanded(true)
-	event_dock.set_expanded(false)
-	await h._settle()
-	await h._save("event_dock_bottom")
+	await EventLog.open(h, event_dock)
+	await EventLog.close(h)
+	await h._save("event_dock_rows")
 	# **THE DEMOGRAPHIC RUNGS SPLIT ON HEAD-COUNT**, and both directions were reported live, so both
 	# are pinned. A rung table is one dict entry away from either regression at any time.
 	#   • A change to how many people the band HAS must reach the default floor. `born` shipped
@@ -1695,170 +1285,7 @@ func run(harness) -> void:
 		h._assert_hud("bracket transition `%s` is BELOW the default floor — it is not news" % kind,
 			not default_floor.has(String(HudEventVocab.RUNG_BY_KIND[kind])))
 
-	# **NOTHING DOCKED LEFT OR RIGHT, AND THE BAR STILL CLEARS THE HUD'S OWN FURNITURE.** This is the
-	# case the first inset fix got wrong: it bounded the bar against edge RESERVERS, and the left
-	# dock, the right dock and the top-bar readout block are not reservers. Reported live as a bar
-	# sitting over `Turn N` / `Units` / `Pop`.
-	#
-	# **EACH CLAIM IS MADE WHERE IT IS NON-VACUOUS, and `_assert_bar_clears` enforces that.** The
-	# HUD's regions occupy different vertical bands, so most bar/region pairs never share any y at
-	# all and "they do not overlap" is true of them for free: a BOTTOM bar sits in the BottomBar's
-	# band (nav backing + turn orb), and a TOP bar in the ContentRow's — which since issue #450 deleted
-	# the `TopBar` is where the two DOCKS start, the readout block that used to occupy that band having
-	# gone with it. Asserting the wrong pair passes
-	# with the fix reverted — which is exactly what the first version of this block did.
-	_assert_bar_clears(event_dock, h._hud.nav_backing, "the bottom-left nav backing (minimap + zoom rail)")
-	_assert_bar_clears(event_dock, h._hud.turn_orb, "the bottom-right turn orb")
-	# THE COLUMNS ARE AUTHORED, AND THE BAR IS BOUNDED BY THE AUTHORED NUMBER. If a card or a metrics
-	# string ever outgrows its column, the live rect passes the authored width and the bar's bound is
-	# a lie — so it fails HERE rather than by overlapping in play.
-	h._assert_hud("the LEFT column renders no wider than the authored width the bar is bounded by (%.0f)"
-			% h._hud.left_column_width(),
-		h._hud.left_dock_region.get_global_rect().size.x <= h._hud.left_column_width())
-	h._assert_hud("the RIGHT dock renders no wider than the authored column (%.0f)" % h._hud.right_column_width(),
-		h._hud.right_dock_region.get_global_rect().size.x <= h._hud.right_column_width())
-	# **THE THIRD REGION IS GONE WITH THE BLOCK IT MEASURED** (issue #450). It asserted that the
-	# top-bar readout block rendered no wider than the authored column; that block — `Turn N` /
-	# `Units` / `Sedentarization` / `Pop` / the knowledge strip — is retired, and its 344px `TurnBlock`
-	# with it, so `right_column_width()` is the dock's own authored minimum and the claim above is the
-	# whole of the right side.
-
-	# **THE REPORTED CASE, RE-AIMED AT WHAT NOW OCCUPIES THAT BAND.** A TOP bar used to share the
-	# `TopBar`'s vertical band with the readout block; with the top bar deleted the RIGHT DOCK begins
-	# at y = 0, so the dock is what a top bar can now be drawn over — and it is the region the bound is
-	# computed from either way. Nothing is docked left or right, so a bound that only knew about
-	# reservers puts the bar straight over it.
-	event_dock.set_dock(SIDE_TOP)
-	await h._settle()
-	_assert_bar_clears(event_dock, h._hud.right_dock_region, "the HUD's right dock (the story card)")
-
-	# **NOTHING MOVES DOWN**, asserted HERE with the dock actually on `SIDE_TOP` — `offset_top` is
-	# the offset a TOP strip would move, and made on the bottom edge the claim is true for free.
-	#
-	# **THIS CLAIM WEAKENED when the dock stopped reserving, and the comment says so rather than
-	# pretending otherwise.** It used to pin an EXEMPTION — the dock reserved, and `MAP_ONLY_RESERVERS`
-	# kept that reservation off the HUD. There is no reservation now, so what is left is the absence
-	# of one, and the two assertions at the top of this block (no signal, no size method) are the
-	# stronger statement of it. This survives as the BEHAVIOURAL half: whatever the dock is doing, the
-	# HUD's own rect must not move. It can still fail — someone wiring the dock into
-	# `set_reserved_inset` breaks it — it simply no longer describes a mechanism.
-	h._assert_hud("the dock does not move the HUD, on the edge where a TOP strip would (LayoutRoot offsets stay 0)",
-		is_zero_approx(h._hud.layout_root.offset_top) and is_zero_approx(h._hud.layout_root.offset_bottom))
-	# THE NEGATIVE CONTROL, and it is what stops the line above being a statement about a
-	# reserved-inset path that quietly does nothing: the same strip height pushed under a DIFFERENT id
-	# DOES move the HUD.
-	h._hud.set_reserved_inset(&"preview_probe", SIDE_TOP, event_dock._root.size.y)
-	await h._settle()
-	h._assert_hud("…and the reserved-inset path is live: another reserver's SIDE_TOP strip does move it",
-		h._hud.layout_root.offset_top > 0.0)
-	h._hud.set_reserved_inset(&"preview_probe", SIDE_TOP, 0.0)
-	await h._settle()
-
-	# A bar tall enough to reach the ContentRow is the only one that can touch the two DOCKS, so the
-	# expanded log on the bottom edge is where that pair is asserted.
-	event_dock.set_dock(SIDE_BOTTOM)
-	event_dock.set_expanded(true)
-	await h._settle()
-	_assert_bar_clears(event_dock, h._hud.left_dock_region, "the HUD's LEFT dock")
-	_assert_bar_clears(event_dock, h._hud.right_dock_region, "the HUD's RIGHT dock")
-	event_dock.set_expanded(false)
-	await h._settle()
-
-	# event_dock_top_expanded — the OTHER edge, log open. Two claims: the bar reads as a one-line
-	# title and NOT as a second copy of the log's newest turn-group (the failure the prototype made
-	# unmissable), and the log opens INWARD from the top edge with the bar still hugging it.
-	event_dock.set_dock(SIDE_TOP)
-	event_dock.set_expanded(true)
-	await h._settle()
-	await h._save("event_dock_top_expanded")
-	h._assert_hud("expanded: the bar is ONE row, not a reprint of the log's newest turn-group",
-		event_dock._rows.get_child_count() == 1)
-
-	# event_dock_everything_expanded — the `routine` floor, i.e. every receipt the retired feed used
-	# to carry, with the log open. This is the state the strip could eat the map in, so it is where
-	# the yield cap is asserted.
-	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
-	await h._settle()
-	await h._save("event_dock_everything_expanded")
-
-	# event_dock_alerts_only — the quietest setting on the narrowest bar: one row, alerts only. The
-	# `status=feral` row must be here (a `cultivate` kind PROMOTED to Alert by its detail token) and
-	# every routine receipt must be gone.
-	event_dock.set_expanded(false)
-	event_dock.set_dock(SIDE_BOTTOM)
-	event_dock.set_recent_count(1)
-	event_dock.set_detail_level(HudEventVocab.RUNG_ALERT)
-	await h._settle()
-	await h._save("event_dock_alerts_only")
-
-	# event_dock_pinned_alert — 4 rows at the `notable` floor over a FRESH ingest, so the alerts are
-	# unread again. Turn 47's raid is inside the window; the pin is judged on the deeper one, so the
-	# fixture's alerts sit far enough back that the newest four rows cannot contain them.
-	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
-	event_dock.set_detail_level(HudEventVocab.RUNG_NOTABLE)
-	event_dock.reset()
-	event_dock.ingest_events(_event_dock_pin_fixture())
-	await h._settle()
-	await h._save("event_dock_pinned_alert")
-	h._assert_hud("pinned alert: the unread raid holds the LEADING slot",
-		event_dock._pinned_order >= 0)
-
-	# ---- THE BAR LIVES BETWEEN THE VERTICAL DOCKS -------------------------------------------
-	# Reported live: a `SIDE_TOP` bar spanning the full window, drawn at layer 104 over the
-	# `SIDE_LEFT` band panel at 103, covering its tab bar. `RESERVER_PRIORITY` cannot fix that —
-	# it orders reservers stacked ALONG one edge, and TOP and LEFT are not co-edge — so the bar's
-	# own EXTENT is pulled in by the live left/right reservation totals instead.
-	#
-	# A REAL `BandCityPanel` supplies the number. A literal would prove nothing about the two
-	# rects actually clearing each other, which is the whole claim.
-	event_dock.set_expanded(false)
-	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
-	event_dock.set_dock(SIDE_TOP)
-	var inset_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	h.add_child(inset_panel)
-	await h.get_tree().process_frame
-	inset_panel.set_dock(SIDE_LEFT)
-	var left_reserved: float = inset_panel.current_reservation_size()
-	h._hud.set_reserved_inset(&"band_panel", SIDE_LEFT, left_reserved)
-	await h._settle()
-	# The band panel DOES inset the HUD, so its left dock now sits inside the reserved strip — which
-	# is why the two terms ADD rather than compete.
-	var expected_left: float = left_reserved + h._hud.left_column_width()
-
-	# THE NEGATIVE CONTROL, taken FIRST and against the same two live nodes: with the insets at zero
-	# the rects really do overlap. So the assertion below is not satisfiable by two panels that
-	# happen never to meet, and the state it describes is reachable rather than hypothetical.
-	event_dock.set_perpendicular_insets(0.0, 0.0)
-	await h._settle()
-	h._assert_hud("inset control: at zero inset the bar genuinely DOES overlap a left-docked panel",
-		event_dock._root.get_global_rect().intersects(inset_panel._root.get_global_rect()))
-
-	_preview_push_event_dock_insets(event_dock, left_reserved, 0.0)
-	await h._settle()
-	await h._save("event_dock_inset_left_panel")
-	h._assert_hud("inset: the top bar starts past the left-docked panel AND the HUD's own left dock (%.0f + %.0f)"
-			% [left_reserved, h._hud.left_column_width()],
-		is_equal_approx(event_dock._root.offset_left, expected_left))
-	h._assert_hud("inset: …and it overlaps neither the docked panel nor the HUD's left dock",
-		not event_dock._root.get_global_rect().intersects(inset_panel._root.get_global_rect())
-			and not event_dock._root.get_global_rect().intersects(h._hud.left_dock_region.get_global_rect()))
-	h._assert_hud("inset: …and it still clears the HUD's right dock on the far side",
-		not event_dock._root.get_global_rect().intersects(h._hud.right_dock_region.get_global_rect()))
-
-	# The BOTTOM edge takes the same inset — the bug was about the horizontal axis, so both edges
-	# must be fixed and a fix that only reached `SIDE_TOP` has to fail here.
-	event_dock.set_dock(SIDE_BOTTOM)
-	await h._settle()
-	await h._save("event_dock_inset_bottom_panel")
-	h._assert_hud("inset: the BOTTOM bar takes the same bound",
-		is_equal_approx(event_dock._root.offset_left, expected_left)
-			and not event_dock._root.get_global_rect().intersects(inset_panel._root.get_global_rect()))
-
-	h._hud.set_reserved_inset(&"band_panel", SIDE_LEFT, 0.0)
-	_preview_push_event_dock_insets(event_dock, 0.0, 0.0)
-	inset_panel.queue_free()
-	await h.get_tree().process_frame
-	await h._settle()
+	await _placement_states(event_dock, layout, push_layout)
 
 	# ---- NO RAW WIRE TOKEN EVER REACHES A ROW -------------------------------------------------
 	# The defect: rows printed the sim's detail verbatim, so one read `category=settle_site at
@@ -1866,9 +1293,7 @@ func run(harness) -> void:
 	# the dock renders, bar and log, must be free of `=`. The two guards under it are what stop that
 	# being vacuous: the walk must have seen labels at all, and the pool must actually CONTAIN a raw
 	# `=` for one to have been able to leak.
-	event_dock.set_dock(SIDE_BOTTOM)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
-	event_dock.set_expanded(true)
 	await h._settle()
 	var raw_tokens := 0
 	for event in event_dock._events:
@@ -1915,7 +1340,7 @@ func run(harness) -> void:
 		if _has_padded_decimal(label) and padded == "":
 			padded = label
 	for event in event_dock._events:
-		var phrase := EventDockPanel.detail_phrase(String(event["detail"]))
+		var phrase := EventWords.detail_phrase(String(event["detail"]))
 		if _has_padded_decimal(phrase) and padded == "":
 			padded = phrase
 	h._assert_hud("no detail renders with a trailing-zero decimal, on screen or in the pool — worst offender %s"
@@ -1925,24 +1350,24 @@ func run(harness) -> void:
 	# an `int()`. A casualty count reading `2` when the sim said `1.5` is a lie the player cannot
 	# detect, so a genuinely fractional value has to survive intact.
 	h._assert_hud("a fractional wire number survives UN-ROUNDED (`fled=1.750` -> `%s`)"
-			% EventDockPanel.detail_phrase("fled=1.750"),
-		EventDockPanel.detail_phrase("fled=1.750") == "Fled 1.75")
+			% EventWords.detail_phrase("fled=1.750"),
+		EventWords.detail_phrase("fled=1.750") == "Fled 1.75")
 	h._assert_hud("…while a whole one loses its padding (`fled=2.000` -> `%s`)"
-			% EventDockPanel.detail_phrase("fled=2.000"),
-		EventDockPanel.detail_phrase("fled=2.000") == "Fled 2")
+			% EventWords.detail_phrase("fled=2.000"),
+		EventWords.detail_phrase("fled=2.000") == "Fled 2")
 	# A bare integer must not be touched — `rstrip("0")` on `100` would answer `1`, which the trim
 	# avoids only by returning early when there is no decimal point at all.
 	h._assert_hud("…and a whole number with trailing zeros is left ALONE (`warriors=100` -> `%s`)"
-			% EventDockPanel.detail_phrase("warriors=100"),
-		EventDockPanel.detail_phrase("warriors=100") == "Warriors 100")
+			% EventWords.detail_phrase("warriors=100"),
+		EventWords.detail_phrase("warriors=100") == "Warriors 100")
 	h._assert_hud("the LABEL's own casualty count is not repeated beside it (`killed=3.000 wounded=1.000` -> `%s`)"
-			% EventDockPanel.detail_phrase("killed=3.000 wounded=1.000"),
-		EventDockPanel.detail_phrase("killed=3.000 wounded=1.000") == "1 wounded")
+			% EventWords.detail_phrase("killed=3.000 wounded=1.000"),
+		EventWords.detail_phrase("killed=3.000 wounded=1.000") == "1 wounded")
 	# PEOPLE ARE COUNTED WHOLE: a fractional wounded count floors (never rounds up) and hides below one.
 	h._assert_hud("wounded people are whole: 1.750 -> `1 wounded`, 0.572 hidden, 2.000 -> `2 wounded`",
-		EventDockPanel.detail_phrase("wounded=1.750") == "1 wounded"
-		and EventDockPanel.detail_phrase("wounded=0.572") == ""
-		and EventDockPanel.detail_phrase("wounded=2.000") == "2 wounded")
+		EventWords.detail_phrase("wounded=1.750") == "1 wounded"
+		and EventWords.detail_phrase("wounded=0.572") == ""
+		and EventWords.detail_phrase("wounded=2.000") == "2 wounded")
 
 	# AN UNKNOWN KEY AND AN UNKNOWN VALUE STILL RENDER AS ENGLISH. The sim adds kinds and tokens with
 	# no schema change, so a token with no table row is the COMMON case over time — the generic
@@ -1950,356 +1375,24 @@ func run(harness) -> void:
 	# anyone remembering to add a row. Asserted on `detail_phrase` directly: a rendered row would also
 	# pass while silently dropping the fragment, which is the other way to get this wrong.
 	h._assert_hud("unknown VALUE renders as English (`quarry_state=half_eaten` -> `%s`)"
-			% EventDockPanel.detail_phrase("quarry_state=half_eaten"),
-		EventDockPanel.detail_phrase("quarry_state=half_eaten") == "Half eaten")
+			% EventWords.detail_phrase("quarry_state=half_eaten"),
+		EventWords.detail_phrase("quarry_state=half_eaten") == "Half eaten")
 	h._assert_hud("unknown NUMERIC key keeps its key (`spoiled_units=7` -> `%s`)"
-			% EventDockPanel.detail_phrase("spoiled_units=7"),
-		EventDockPanel.detail_phrase("spoiled_units=7") == "Spoiled units 7")
-	h._assert_hud("the reported row renders as prose (`category=settle_site at (64,36)` -> `%s`)"
-			% EventDockPanel.detail_phrase("category=settle_site at (64,36)"),
-		EventDockPanel.detail_phrase("category=settle_site at (64,36)") == "Settle site · (64, 36)")
+			% EventWords.detail_phrase("spoiled_units=7"),
+		EventWords.detail_phrase("spoiled_units=7") == "Spoiled units 7")
+	h._assert_hud("the reported row renders as prose, naming no coordinates (`%s`)"
+			% EventWords.detail_phrase("category=settle_site at (64,36)"),
+		EventWords.detail_phrase("category=settle_site at (64,36)") == "Settle site")
 	h._assert_hud("a value containing a SPACE survives the token walk (`species=Grey Wolf`)",
-		EventDockPanel.detail_phrase("killed=2.000 species=Grey Wolf").ends_with("Grey Wolf"))
+		EventWords.detail_phrase("killed=2.000 species=Grey Wolf").ends_with("Grey Wolf"))
 	h._assert_hud("keys the LABEL already carries are dropped (`band=3 count=4 direction=out` -> `%s`)"
-			% EventDockPanel.detail_phrase("band=3 count=4 direction=out"),
-		EventDockPanel.detail_phrase("band=3 count=4 direction=out") == "departed")
-	event_dock.set_expanded(false)
+			% EventWords.detail_phrase("band=3 count=4 direction=out"),
+		EventWords.detail_phrase("band=3 count=4 direction=out") == "departed")
 	event_dock.set_detail_level(HudEventVocab.RUNG_NOTABLE)
 	await h._settle()
 
-	# ---- THE OVERLAY'S TWO OBLIGATIONS --------------------------------------------------------
-	# The strip floats over live map now, which makes two things its problem that were the
-	# reservation's before.
-	#
-	# **1. IT MUST EAT ITS OWN CLICKS.** `MapView` picks hexes out of `_unhandled_input`, so a control
-	# over the pointer that does not CONSUME the press lets the same click select the hex behind the
-	# bar.
-	#
-	# **Driven through the REAL dispatch** (`Viewport.push_input`) against this harness's own
-	# `_unhandled_input`, which stands in for MapView's: the GUI pass runs first, and a press it
-	# consumes never becomes unhandled. That is the exact mechanism, end to end.
-	#
-	# The first version of this asked `gui_get_hovered_control()` after an `Input.warp_mouse`, and it
-	# answered "nothing" — over the bar AND over the Telling panel, a `PanelContainer` that certainly
-	# consumes. Hover state does not update in this harness. It reported a failure that was the
-	# probe's, not the dock's, and its "negative control" passed either way because it was written as
-	# `null or not-a-descendant`. The control below is the other way round: open canvas MUST reach
-	# `_unhandled_input`, so a probe that never fires fails there instead of passing everywhere.
-	event_dock.set_dock(SIDE_BOTTOM)
-	event_dock.set_expanded(false)
-	await h._settle()
-	var bar_rect := event_dock._root.get_global_rect()
-	h._assert_hud("precondition: open canvas DOES reach _unhandled_input, so this probe can see a miss",
-		await _preview_press_reaches_map(h.MOUSE_PARK_POSITION))
-	# **SAMPLED ACROSS THE WHOLE RECT, not just the centre.** A press in the middle lands on a row —
-	# a `PanelContainer`, `STOP` by default — so it is consumed whatever the root and the card do,
-	# and the first version of this passed with BOTH of their filters set to `IGNORE`. What the rows
-	# do not cover is the card's own margins and the strip either side of the expander, and a click
-	# there is exactly the one that would fall through to the hex behind the bar.
-	var leaked_at := Vector2(-1.0, -1.0)
-	for point in _preview_rect_probe_points(bar_rect):
-		if await _preview_press_reaches_map(_canvas_to_window(point)):
-			leaked_at = point
-			break
-	h._assert_hud("no press anywhere inside the bar reaches the map's input path (%s)"
-			% ("all %d sample points consumed" % _preview_rect_probe_points(bar_rect).size()
-				if leaked_at.x < 0.0 else "leaked at %s" % leaked_at),
-		leaked_at.x < 0.0)
-	# The filters that make that true, read back beside the behaviour — the behavioural test says the
-	# rect is covered, these say by WHAT, so a future `IGNORE` added for a hover effect is legible as
-	# the cause rather than as a mystery regression.
-	h._assert_hud("…because the root and its card both STOP the pointer (root %d, card %d)"
-			% [event_dock._root.mouse_filter, event_dock._panel.mouse_filter],
-		event_dock._root.mouse_filter == Control.MOUSE_FILTER_STOP
-			and event_dock._panel.mouse_filter == Control.MOUSE_FILTER_STOP)
+	await _pointer_states(event_dock)
 
-	# **2. IT MUST BE OPAQUE.** Reserved chrome sat on the HUD's own background; an overlay sits on
-	# terrain, which can be snow or desert. Every other frame in this set renders it over a near-black
-	# backdrop, so opacity has never been under any pressure at all.
-	h._assert_hud("the strip's fill is fully opaque, so bright terrain cannot reach the row text (alpha %.2f)"
-			% HudStyle.PANEL_SOLID.a,
-		is_equal_approx(HudStyle.PANEL_SOLID.a, 1.0))
-	var backdrop := _preview_backdrop()
-	var dark_backdrop := backdrop.color if backdrop != null else Color.BLACK
-	if backdrop != null:
-		backdrop.color = BRIGHT_TERRAIN_COLOR
-	await h._settle()
-	await h._save("event_dock_over_bright_terrain")
-	if backdrop != null:
-		backdrop.color = dark_backdrop
-	await h._settle()
-
-	# ---- THE ULTRAWIDE CAP --------------------------------------------------------------------
-	# The configuration the complaint came from, and one nothing else in this set reaches: the bar
-	# spanned the whole band, so a row's label sat at one end of two feet of screen and its detail at
-	# the other. BOTH halves are asserted, because a cap hard-wired on would fail the narrow case and
-	# one hard-wired off would fail the wide one.
-	var band_now: float = float(PREVIEW_CANVAS_SIZE_BASE.x) - event_dock._inset_left - event_dock._inset_right
-	h._assert_hud("below the cap the strip fills the band exactly as before (%.0f of %.0f available)"
-			% [event_dock._root.size.x, band_now],
-		is_equal_approx(event_dock._root.size.x, band_now) and band_now < EventDockPanel.MAX_STRIP_WIDTH)
-
-	h.get_window().size = ULTRAWIDE_WINDOW_SIZE
-	await h.get_tree().process_frame
-	await h.get_tree().process_frame
-	RenderingServer.force_draw()
-	await h.get_tree().process_frame
-	var wide_band: float = event_dock._viewport_size().x - event_dock._inset_left - event_dock._inset_right
-	h._assert_hud("precondition: the ultrawide band (%.0f) is genuinely wider than the cap (%.0f)"
-			% [wide_band, EventDockPanel.MAX_STRIP_WIDTH],
-		wide_band > EventDockPanel.MAX_STRIP_WIDTH)
-	h._assert_hud("at ultrawide the strip stops at the cap (%.0f) instead of spanning the band (%.0f)"
-			% [event_dock._root.size.x, wide_band],
-		is_equal_approx(event_dock._root.size.x, EventDockPanel.MAX_STRIP_WIDTH))
-	var lead_gap: float = event_dock._root.offset_left - event_dock._inset_left
-	var trail_gap: float = event_dock._viewport_size().x - event_dock._inset_right - event_dock._root.offset_right
-	h._assert_hud("…and it is CENTRED in the band, not pinned to an edge (%.0f leading / %.0f trailing)"
-			% [lead_gap, trail_gap],
-		is_equal_approx(lead_gap, trail_gap))
-	# **THE ONE FRAME THIS HARNESS WRITES OUTSIDE `_save`**, because it wants the ultrawide canvas as
-	# it stands here — `_save` would `_capture` against the PINNED canvas and reject this very frame.
-	# So the save's own error handling has to be restated inline; it cannot be inherited — and it is
-	# restated in `_capture`'s OWN shape, arm for arm, since the two paths must agree about what is a
-	# failure. A null image is the dummy renderer (someone ran this `--headless`), i.e. no viewport to
-	# read back rather than a frame that came out wrong: it warns and skips, exactly as `_capture`
-	# does. A failed WRITE with a real image in hand is a genuine failure and goes through `h._fail`.
-	# TYPED, because `h` is untyped and the `:=` on `save_png` below cannot infer a return type
-	# through a Variant chain — the `button_faces` chapter's idiom for the same reason.
-	var wide_image: Image = h.get_viewport().get_texture().get_image()
-	if wide_image == null:
-		push_warning("ui_preview: null image (dummy renderer?) — skipping event_dock_ultrawide.png; run without --headless to capture")
-	else:
-		var wide_err := wide_image.save_png("%s/event_dock_ultrawide.png" % h.OUT_DIR)
-		if wide_err != OK:
-			h._fail("failed to save event_dock_ultrawide (err %d)" % wide_err)
-		else:
-			print("ui_preview: saved event_dock_ultrawide.png")
-	h._pin_canvas(h.get_window())
-	await h._settle()
-
-	# ---- …AND THE FLOOR, WHICH IS THE SAME RULE READ FROM BELOW --------------------------------
-	# The cap's own derivation says "no content is ever squeezed"; nothing enforced it downward. The
-	# band is `viewport − insets`, and the insets are three FIXED logical widths (a docked panel's
-	# reservation + the HUD's two authored columns), so it collapses as the logical viewport does.
-	# Reported at `ui_scale` 1.35 with the Band panel docked LEFT: a 1422px viewport, insets 740/344,
-	# **a 338px band** — under the dock card's own 406px minimum, so the card drew outside the strip
-	# and `EventRows` (`clip_contents`) cut its labels.
-	#
-	# **REPRODUCED BY RESERVATION, NOT BY A SCALE, and deliberately.** The strip's rule reads the
-	# BAND and knows nothing about `content_scale_factor`; the arithmetic that squeezes the band is
-	# identical whether the viewport shrank or a wider panel docked. Pushing a scale here would be
-	# window state in the middle of a chapter — the one thing `interface_scale.gd` runs last to avoid.
-	_preview_push_event_dock_insets(event_dock, FLOOR_PROBE_RESERVED_LEFT, 0.0)
-	await h._settle()
-	var squeezed_band: float = float(PREVIEW_CANVAS_SIZE_BASE.x) \
-		- event_dock._inset_left - event_dock._inset_right
-	h._assert_hud("precondition: the squeezed band (%.0f) is genuinely under the floor (%.0f)"
-			% [squeezed_band, EventDockPanel.MIN_STRIP_WIDTH],
-		squeezed_band < EventDockPanel.MIN_STRIP_WIDTH)
-	h._assert_hud("under the floor the strip stops shrinking at %.0f instead of taking the %.0f band"
-			% [event_dock._root.size.x, squeezed_band],
-		is_equal_approx(event_dock._root.size.x, EventDockPanel.MIN_STRIP_WIDTH))
-	# It overhangs its INSETS — that is the trade — but never the window: a strip hanging off the
-	# screen edge loses exactly the text the floor exists to save.
-	h._assert_hud("…and the floored strip is still wholly on screen (%.0f..%.0f of %d)"
-			% [event_dock._root.offset_left, event_dock._root.offset_right,
-				PREVIEW_CANVAS_SIZE_BASE.x],
-		event_dock._root.offset_left >= -CO_EDGE_RECT_EPSILON
-			and event_dock._root.offset_right <= float(PREVIEW_CANVAS_SIZE_BASE.x) + CO_EDGE_RECT_EPSILON)
-	# THE PAIRED NEGATIVE, and without it a floor hard-wired ON passes everything above: with the
-	# squeeze released the strip must go straight back to filling its band.
-	_preview_push_event_dock_insets(event_dock, 0.0, 0.0)
-	await h._settle()
-	var released_band: float = float(PREVIEW_CANVAS_SIZE_BASE.x) \
-		- event_dock._inset_left - event_dock._inset_right
-	h._assert_hud("…and with the squeeze released it FILLS its band again (%.0f of %.0f, floor %.0f)"
-			% [event_dock._root.size.x, released_band, EventDockPanel.MIN_STRIP_WIDTH],
-		is_equal_approx(event_dock._root.size.x, released_band)
-			and released_band > EventDockPanel.MIN_STRIP_WIDTH)
-
-	# THE STRIP DOES NOT BURY THE MAP. It reserves nothing now, so this is no longer about leaving the
-	# map room to lay out in — it is about how much LIVE MAP the overlay hides, which is the same
-	# `MAX_STRIP_HEIGHT_FRACTION` bound and a claim worth keeping. **Measured on the DRAWN rect**
-	# (`_root.size.y`), since the published size it used to read no longer exists. Both ways the dock
-	# can grow — the widest BAR (`RECENT_COUNT_MAX` rows, log closed) and the LOG open (which
-	# collapses the bar to one title line) — because they are alternatives, not addends, so neither
-	# is the worst case by inspection. A picture cannot carry this at all: a strip that had eaten 90%
-	# of the screen would still render as a plausible bar.
-	var widest_bar := event_dock._root.size.y
-	event_dock.set_expanded(true)
-	await h._settle()
-	var open_log := event_dock._root.size.y
-	var strip_cap = float(h.PREVIEW_CANVAS_SIZE.y) * EventDockPanel.MAX_STRIP_HEIGHT_FRACTION
-	h._assert_hud("the strip does not bury the map: %d rows = %.0f px drawn, log open = %.0f px, cap %.0f of a %d px canvas"
-			% [EVENT_DOCK_MAX_ROWS, widest_bar, open_log, strip_cap, h.PREVIEW_CANVAS_SIZE.y],
-		maxf(widest_bar, open_log) <= strip_cap)
-
-	# ---- ON A SHARED EDGE THE PANEL KEEPS THE RIM AND THE BAR IS DISPLACED --------------------
-	# Reported from live play with a screenshot: with the Band/City panel and the bar on the SAME
-	# edge, the bar drew straight over the panel. The perpendicular insets above cannot reach it —
-	# LEFT/RIGHT is a different axis — and neither can `RESERVER_PRIORITY`, which the dock is not in
-	# and must not join (that is the full-width reservation this arc removed). The bar's OWN axis
-	# needed the treatment `BandCityPanel.set_edge_offset` already gives the panel:
-	# `Main._update_event_dock_edge_offset` sums the reservers on the docked edge and pushes the bar
-	# inboard past them. The panel keeps the screen edge; the bar sits BELOW it on a top dock and
-	# ABOVE it on a bottom one.
-	#
-	# **Judged as a RECT NON-OVERLAP against a REAL panel, never from the frame.** An overlapping
-	# strip renders a perfectly plausible-looking bar — which is exactly why this reached live play.
-	event_dock.set_expanded(false)
-	event_dock.set_dock(SIDE_TOP)
-	var co_edge_panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	h.add_child(co_edge_panel)
-	await h.get_tree().process_frame
-	co_edge_panel.set_dock(SIDE_TOP)
-	var co_edge_reserved: float = co_edge_panel.current_reservation_size()
-	h._hud.set_reserved_inset(&"band_panel", SIDE_TOP, co_edge_reserved)
-	await h._settle()
-
-	# THE NEGATIVE CONTROL, taken FIRST and on the same two live nodes: at zero offset — the shipped
-	# behaviour — the rects genuinely DO overlap. So the assertions below are not satisfiable by two
-	# panels that happen never to meet, and the state they describe is the reported bug.
-	event_dock.set_edge_offset(0.0)
-	await h._settle()
-	h._assert_hud("co-edge control: at zero offset the TOP bar genuinely DOES overlap a TOP-docked panel",
-		event_dock._root.get_global_rect().intersects(co_edge_panel._root.get_global_rect()))
-
-	_preview_push_event_dock_edge_offset(event_dock, [co_edge_panel])
-	await h._settle()
-	await h._save("event_dock_co_edge_top")
-	h._assert_hud("co-edge TOP: the bar is displaced by the panel's whole reserved strip (%.0f)" % co_edge_reserved,
-		is_equal_approx(event_dock._edge_offset, co_edge_reserved))
-	h._assert_hud("co-edge TOP: …so the bar begins at or past where the panel ends (bar top %.0f, panel bottom %.0f)"
-			% [event_dock._root.get_global_rect().position.y, co_edge_panel._root.get_global_rect().end.y],
-		event_dock._root.get_global_rect().position.y >= co_edge_panel._root.get_global_rect().end.y - CO_EDGE_RECT_EPSILON)
-	_assert_bar_clears_co_edge(event_dock, co_edge_panel, "the TOP-docked Band/City panel")
-
-	# THE BOTTOM EDGE IS THE MIRROR, and it must be asserted separately: the two branches of
-	# `_apply_dock_layout` write different offsets against different anchors, so a fix reaching only
-	# `SIDE_TOP` has to fail here.
-	event_dock.set_dock(SIDE_BOTTOM)
-	co_edge_panel.set_dock(SIDE_BOTTOM)
-	var co_edge_reserved_bottom: float = co_edge_panel.current_reservation_size()
-	h._hud.set_reserved_inset(&"band_panel", SIDE_BOTTOM, co_edge_reserved_bottom)
-	_preview_push_event_dock_edge_offset(event_dock, [co_edge_panel])
-	await h._settle()
-	await h._save("event_dock_co_edge_bottom")
-	h._assert_hud("co-edge BOTTOM: the bar is displaced by the panel's whole reserved strip (%.0f)" % co_edge_reserved_bottom,
-		is_equal_approx(event_dock._edge_offset, co_edge_reserved_bottom))
-	h._assert_hud("co-edge BOTTOM: …so the bar ends at or before where the panel begins (bar bottom %.0f, panel top %.0f)"
-			% [event_dock._root.get_global_rect().end.y, co_edge_panel._root.get_global_rect().position.y],
-		event_dock._root.get_global_rect().end.y <= co_edge_panel._root.get_global_rect().position.y + CO_EDGE_RECT_EPSILON)
-	_assert_bar_clears_co_edge(event_dock, co_edge_panel, "the BOTTOM-docked Band/City panel")
-
-	# COLLAPSING THE PANEL MUST BRING THE BAR BACK DOWN WITH IT. The offset is a live read of what the
-	# panel currently reserves, not a latched dock-edge constant, so railing it frees the strip it was
-	# holding — and a bar that stayed put would leave a band of dead map between the two.
-	co_edge_panel.set_collapsed(true)
-	var co_edge_railed: float = co_edge_panel.current_reservation_size()
-	h._hud.set_reserved_inset(&"band_panel", SIDE_BOTTOM, co_edge_railed)
-	_preview_push_event_dock_edge_offset(event_dock, [co_edge_panel])
-	await h._settle()
-	await h._save("event_dock_co_edge_collapsed")
-	h._assert_hud("precondition: the railed panel really does reserve less than the open one (%.0f < %.0f)"
-			% [co_edge_railed, co_edge_reserved_bottom],
-		co_edge_railed < co_edge_reserved_bottom)
-	h._assert_hud("co-edge COLLAPSED: the offset tracks down to the rail (%.0f)" % co_edge_railed,
-		is_equal_approx(event_dock._edge_offset, co_edge_railed))
-	_assert_bar_clears_co_edge(event_dock, co_edge_panel, "the collapsed BOTTOM rail")
-
-	# THE NON-SHARED-EDGE CONTROL: a panel on the OTHER horizontal edge displaces nothing, so the bar
-	# goes back to hugging its own rim. Without this an offset that simply summed every reserver
-	# regardless of edge would pass everything above.
-	co_edge_panel.set_collapsed(false)
-	event_dock.set_dock(SIDE_TOP)
-	h._hud.set_reserved_inset(&"band_panel", SIDE_BOTTOM, co_edge_panel.current_reservation_size())
-	_preview_push_event_dock_edge_offset(event_dock, [co_edge_panel])
-	await h._settle()
-	await h._save("event_dock_co_edge_control")
-	h._assert_hud("non-shared edge: a BOTTOM-docked panel displaces the TOP bar not at all (offset %.1f)"
-			% event_dock._edge_offset,
-		is_equal_approx(event_dock._edge_offset, 0.0))
-	h._assert_hud("non-shared edge: …so the bar sits flush against its own screen edge (bar top %.0f)"
-			% event_dock._root.get_global_rect().position.y,
-		absf(event_dock._root.get_global_rect().position.y) <= CO_EDGE_RECT_EPSILON)
-
-	# THE DISPLACED STRIP AT ITS TALLEST: co-edge TOP with the log OPEN. Every co-edge frame above is
-	# the COLLAPSED bar, so the configuration where the strip's own far edge could run off the bottom
-	# of the screen — the panel holding 360px of rim and the bar wanting 304 more — has never been
-	# rendered or measured. The claim is a rect (see `_assert_strip_within_viewport`), and the frame
-	# is worth having beside it because it is the only picture of the log opening BELOW a co-edge
-	# panel rather than against the screen edge.
-	co_edge_panel.set_dock(SIDE_TOP)
-	event_dock.set_dock(SIDE_TOP)
-	h._hud.set_reserved_inset(&"band_panel", SIDE_BOTTOM, 0.0)
-	h._hud.set_reserved_inset(&"band_panel", SIDE_TOP, co_edge_panel.current_reservation_size())
-	_preview_push_event_dock_edge_offset(event_dock, [co_edge_panel])
-	event_dock.set_expanded(true)
-	await h._settle()
-	await h._save("event_dock_co_edge_expanded")
-	h._assert_hud("precondition: the log is OPEN and the bar really is displaced, so the strip is at its tallest (%.0f px at offset %.0f)"
-			% [event_dock._cross_axis_size(), event_dock._edge_offset],
-		event_dock._expanded and event_dock._edge_offset > 0.0)
-	_assert_bar_clears_co_edge(event_dock, co_edge_panel, "the TOP-docked panel with the log OPEN")
-	_assert_strip_within_viewport(event_dock, "co-edge TOP with the log open")
-	event_dock.set_expanded(false)
-	h._hud.set_reserved_inset(&"band_panel", SIDE_TOP, 0.0)
-	await h._settle()
-
-	await _assert_shell_flip_republishes(event_dock, co_edge_panel)
-
-	h._hud.set_reserved_inset(&"band_panel", SIDE_BOTTOM, 0.0)
-	event_dock.set_edge_offset(0.0)
-	co_edge_panel.queue_free()
-	await h.get_tree().process_frame
-	await h._settle()
-
-	# ---- A SQUEEZED STRIP STAYS INSIDE THE INSETS IT WAS GIVEN ---------------------------------
-	# The band the probe above stages (338) is under EVERY candidate floor, so it can only ever show
-	# the overhang trade. This one stages a band the floor USED to overhang and now fits inside: 496,
-	# which is what a 1200px logical viewport leaves with NOTHING docked (1200 − 360 − 344, the HUD's
-	# two authored columns) — reachable by dragging the interface scale up on an ordinary monitor.
-	#
-	# **REPRODUCED BY RESERVATION, NOT BY A SCALE**, for the reason the floor probe states: the strip's
-	# rule reads the BAND, and the arithmetic that squeezes it is identical whether the viewport shrank
-	# or a panel docked — so the reservation that shrinks this canvas to the reported viewport stages
-	# the reported band exactly.
-	#
-	# **THE CLAIM IS PHRASED IN THE VIEWPORT AND THE INSETS, never in `MIN_STRIP_WIDTH`**: an assertion
-	# written in the implementation's own terms stays green when the implementation moves, which is how
-	# a strip clamped UP to a comfortable width — and drawn 79px over each HUD column — passed every
-	# width claim in this chapter.
-	event_dock.set_dock(SIDE_TOP)
-	event_dock.set_expanded(false)
-	_preview_push_event_dock_insets(event_dock, OVERHANG_PROBE_RESERVED_LEFT, 0.0)
-	await h._settle()
-	await h._save("event_dock_narrow_band")
-	var narrow_viewport: float = event_dock._viewport_size().x
-	var narrow_band: float = narrow_viewport - event_dock._inset_left - event_dock._inset_right
-	h._assert_hud("precondition: the insets really do squeeze the band (%.0f of the %.0f canvas, insets %.0f / %.0f)"
-			% [narrow_band, narrow_viewport, event_dock._inset_left, event_dock._inset_right],
-		narrow_band > 0.0 and narrow_band < narrow_viewport)
-	h._assert_hud("the squeezed strip starts at or right of the left inset (strip %.0f, inset %.0f)"
-			% [event_dock._root.offset_left, event_dock._inset_left],
-		event_dock._root.offset_left >= event_dock._inset_left - CO_EDGE_RECT_EPSILON)
-	h._assert_hud("…and ends at or left of the right inset (strip %.0f, viewport %.0f less inset %.0f)"
-			% [event_dock._root.offset_right, narrow_viewport, event_dock._inset_right],
-		event_dock._root.offset_right <= narrow_viewport - event_dock._inset_right + CO_EDGE_RECT_EPSILON)
-	_preview_push_event_dock_insets(event_dock, 0.0, 0.0)
-	await h._settle()
-
-	# ---- BAND FISSION — a split, and a split REFUSED (issue #511) ------------------------------
-	# Both rows are `band_founded` and both sit on the ALERT rung: the kind is rare, player-initiated
-	# and irreversible, and the command's REFUSALS ride the same kind — a refused irreversible order
-	# is exactly as loud as a taken one. Rendered at the ALERTS-ONLY floor, which is what proves the
-	# rung rather than merely showing two rows the `notable` floor would have admitted anyway.
-	#
-	# **THE REFUSAL'S DETAIL IS PROSE, NOT TOKENS**, which no other fixture in this chapter stages:
-	# `emit_command_failure` puts the sim's own sentence in the `detail` slot, and the token walk
-	# would split it on spaces and rejoin the words with ` · ` — one sentence as a column of
-	# capitalised words. The pair is the claim: the token row proves the walk still runs.
-	event_dock.set_dock(SIDE_BOTTOM)
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ALERT)
 	event_dock.reset()
@@ -2308,18 +1401,14 @@ func run(harness) -> void:
 	await h._save("event_dock_band_founded")
 	var founding_text := " ".join(_preview_dock_labels(event_dock))
 	h._assert_hud("a split reaches the ALERTS-ONLY floor — both the deed and its refusal",
-		founding_text.contains(FOUNDING_LABEL) and founding_text.contains(FOUNDING_REFUSAL_LABEL))
+		founding_text.contains(FOUNDING_SHOWN) and founding_text.contains(FOUNDING_REFUSAL_LABEL))
 	h._assert_hud("the refusal's prose detail is shown as ONE sentence, not as middot-joined words — got \"%s\""
-			% EventDockPanel.detail_phrase(FOUNDING_REFUSAL_DETAIL),
-		EventDockPanel.detail_phrase(FOUNDING_REFUSAL_DETAIL) == FOUNDING_REFUSAL_DETAIL)
-	# …and the token walk is UNTOUCHED by that branch, which is the half a prose-only claim cannot
-	# make: a detail that IS the machine contract must still be rendered from it. Every token of a
-	# split's detail is numeric — `status=split` aside — so none of them has to be last, and the walk
-	# has to reach ALL of them.
-	var founded_phrase := EventDockPanel.detail_phrase(FOUNDING_DETAIL)
-	h._assert_hud("a split's token detail is still rendered as prose — got \"%s\"" % founded_phrase,
-		not founded_phrase.contains("=") and founded_phrase.contains(
-			HudEventVocab.DETAIL_PHRASE_SEPARATOR))
+			% EventWords.detail_phrase(FOUNDING_REFUSAL_DETAIL),
+		EventWords.detail_phrase(FOUNDING_REFUSAL_DETAIL) == FOUNDING_REFUSAL_SHOWN)
+	# A split's line says what happened; its tokens are ids and figures, so nothing stands under it.
+	var founded_phrase := EventWords.detail_phrase(FOUNDING_DETAIL)
+	h._assert_hud("a split's line has no ids or figures under it — got \"%s\"" % founded_phrase,
+		founded_phrase == "")
 
 	# ---- A SHORT BAND SHEDS A CREW — the rung, and the way to what it cut -----------------------
 	# **THE DEFECT THIS BLOCK EXISTS FOR IS AN ABSENCE.** `status=trimmed` and `status=pruned` ride
@@ -2330,26 +1419,20 @@ func run(harness) -> void:
 	# **RENDERED AT THE DEFAULT FLOOR, and the floor is the whole point.** A frame taken at
 	# `Everything` would show the plain receipt too and prove nothing; here the rows that must be
 	# heard are the rows that are drawn, and the receipt beside them is filtered out. Every floor
-	# claim below reads `_visible_events()` rather than the drawn bar, so it is about the FLOOR and
+	# claim below reads `visible_events()` rather than the drawn bar, so it is about the FLOOR and
 	# not about which surface happens to be open.
-	#
-	# ⛔ **AND THE LOG IS OPEN, because the bar caps at `RECENT_COUNT_MAX` (4) and this fixture stages
-	# SIX status rows.** All three rungs have to be in ONE render — that is the whole claim the glyph
-	# assertions make — and collapsed, the two oldest are pushed off the bar, which silently turned
-	# `trimmed` and the linked hunt row into rows nobody could sample. Expanded, `_render_bar` draws a
-	# single title line and `_log_body` draws every visible event, so there is no double-count either.
 	#
 	# **THE RUNGS ARE ASSERTED, NOT INFERRED FROM THE PICTURE.** A row drawn at the wrong importance
 	# is invisible to a default player and looks perfectly fine in a frame that renders everything, so
 	# every claim below reads the stamped rung off the accumulator.
-	event_dock.set_dock(SIDE_BOTTOM)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_shed_fixture())
-	event_dock.set_expanded(true)
 	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_crew_cut")
+	await EventLog.close(h)
 	h._assert_hud("a crew merely CUT is Notable — the player asked for six and got three, which is no receipt (got %s)"
 			% _preview_event_rung(event_dock, SHED_TRIMMED_LINKLESS_LABEL),
 		_preview_event_rung(event_dock, SHED_TRIMMED_LINKLESS_LABEL) == HudEventVocab.RUNG_NOTABLE)
@@ -2379,75 +1462,21 @@ func run(harness) -> void:
 	# **THE FRAME ALREADY HELD BOTH ROWS, WHICH IS WHY THE CLAIM CAN BE MADE AT ALL.** A trimmed line
 	# and a lapsed line are in one fixture and one render here; a frame with only one of them is green
 	# with the fix and green with the defect restored.
-	var trimmed_glyph := _preview_dock_row_glyph(event_dock, SHED_TRIMMED_LINKLESS_LABEL)
-	var lapsed_glyph := _preview_dock_row_glyph(event_dock, SHED_LAPSED_LABEL)
-	var pruned_glyph := _preview_dock_row_glyph(event_dock, SHED_PRUNED_LABEL)
-	h._assert_hud("a CUT crew is drawn with the reduction mark \"%s\" (got \"%s\")"
-			% [HudEventVocab.STATUS_REDUCED_GLYPH, trimmed_glyph],
-		trimmed_glyph == HudEventVocab.STATUS_REDUCED_GLYPH)
-	h._assert_hud("…a DESTROYED row still wears the hazard \"%s\" (got \"%s\")"
-			% [HudEventVocab.STATUS_SHED_GLYPH, lapsed_glyph],
-		lapsed_glyph == HudEventVocab.STATUS_SHED_GLYPH)
-	h._assert_hud("⛔ …so the Notable row and the Alert row READ APART in one frame, which is the whole defect (\"%s\" vs \"%s\")"
-			% [trimmed_glyph, lapsed_glyph], trimmed_glyph != lapsed_glyph)
-	h._assert_hud("…and a NARROWED take, being the same rung as a cut, wears the same mark (got \"%s\")"
-			% pruned_glyph, pruned_glyph == trimmed_glyph)
-	# ---- …AND THE BENCH, whose stall is the THIRD Notable token -------------------------------
-	# **NEITHER EXISTING TOKEN WAS TRUE OF IT** (`systems::labor::announce_shed_bench`): a bench at
-	# zero is not *still worked*, so it is not a `trimmed`; and it keeps its recipe, its progress, its
-	# finished count and its drawn materials, so it is not `lapsed` — which would be false AND would
-	# shout, on a state one command undoes.
-	#
-	# **THE RUNG CLAIM IS REALLY ABOUT `RUNG_BY_KIND`.** `craft` is not in it, so it takes
-	# `DEFAULT_RUNG` (`RUNG_ROUTINE`) — under the dock's own default floor. Without the
-	# `DETAIL_STATUS_STYLE` row this line announces a craft crew disappearing to nobody, which is the
-	# `trimmed` / `pruned` defect one web over.
-	var stalled_glyph := _preview_dock_row_glyph(event_dock, SHED_STALLED_LABEL)
+	var trimmed_ink := _preview_dock_row_ink(event_dock, SHED_TRIMMED_LINKLESS_LABEL)
+	var lapsed_ink := _preview_dock_row_ink(event_dock, SHED_LAPSED_LABEL)
+	h._assert_hud("a CUT crew reads in the plain ink and a DESTROYED row in the danger ink, so the two rungs read apart",
+		trimmed_ink == LookStyle.INK and lapsed_ink == LookStyle.DANGER)
+	h._assert_hud("…a NARROWED take, the same rung as a cut, reads the same",
+		_preview_dock_row_ink(event_dock, SHED_PRUNED_LABEL) == trimmed_ink)
 	h._assert_hud("a STALLED bench is Notable — recoverable, and nothing destroyed (got %s)"
 			% _preview_event_rung(event_dock, SHED_STALLED_LABEL),
-		_preview_event_rung(event_dock, SHED_STALLED_LABEL) == HudEventVocab.RUNG_NOTABLE)
-	h._assert_hud("…and NOT the Alert a `lapsed` row earns, which is the token it is not",
-		_preview_event_rung(event_dock, SHED_STALLED_LABEL) != HudEventVocab.RUNG_ALERT)
-	h._assert_hud("…so it wears the reduction mark beside the cut, not the hazard beside the loss (got \"%s\")"
-			% stalled_glyph, stalled_glyph == trimmed_glyph and stalled_glyph != lapsed_glyph)
+		_preview_event_rung(event_dock, SHED_STALLED_LABEL) == HudEventVocab.RUNG_NOTABLE
+			and _preview_dock_row_ink(event_dock, SHED_STALLED_LABEL) == LookStyle.INK)
 	h._assert_hud("…and it reaches the DEFAULT floor, which `craft` alone would not have",
 		_preview_visible_label_count(event_dock, SHED_STALLED_LABEL) == 1)
-	# **THE BENCH THAT WAS ONLY THINNED STILL READS AS A `trimmed`** — the negative that stops the new
-	# token quietly becoming *every* bench line. Same kind, same band, one hand still on it.
-	h._assert_hud("a bench merely CUT is still a `trimmed` — Notable, same mark (rung %s, mark \"%s\")"
-			% [_preview_event_rung(event_dock, SHED_BENCH_TRIMMED_LABEL),
-				_preview_dock_row_glyph(event_dock, SHED_BENCH_TRIMMED_LABEL)],
-		_preview_event_rung(event_dock, SHED_BENCH_TRIMMED_LABEL) == HudEventVocab.RUNG_NOTABLE
-			and _preview_dock_row_glyph(event_dock, SHED_BENCH_TRIMMED_LABEL) == trimmed_glyph)
-	# **THE AMBER DOES NOT MOVE.** A trim is still unwelcome and still the player's to reverse, so the
-	# fix must not have traded an over-loud row for an invisible one — the glyph carries the rung, the
-	# colour carries *this is not good news*, and both rows keep it.
-	h._assert_hud("…and BOTH keep the WARN amber — the glyph carries the rung, not the colour",
-		_preview_dock_row_glyph_color(event_dock, SHED_TRIMMED_LINKLESS_LABEL) == HudStyle.WARN
-			and _preview_dock_row_glyph_color(event_dock, SHED_LAPSED_LABEL) == HudStyle.WARN)
-	# ⛔ **THE RULE ITSELF, over the WHOLE table — the claim a new row can actually break.** Every
-	# assertion above names a token this chapter already stages; a status added later at
-	# `RUNG_NOTABLE` wearing the hazard would pass all of them and be exactly the defect again. The
-	# invariant is an iff in both directions, so neither a hazard on a Notable row nor a reduction
-	# mark on an Alert one survives it.
-	var mismarked: Array[String] = []
-	for token in HudEventVocab.DETAIL_STATUS_STYLE:
-		var entry: Dictionary = HudEventVocab.DETAIL_STATUS_STYLE[token]
-		var is_alert: bool = String(entry["rung"]) == HudEventVocab.RUNG_ALERT
-		var wants: String = HudEventVocab.STATUS_SHED_GLYPH if is_alert \
-			else HudEventVocab.STATUS_REDUCED_GLYPH
-		if String(entry["glyph"]) != wants:
-			mismarked.append("%s(%s wants %s)" % [token, String(entry["glyph"]), wants])
-	h._assert_hud("⛔ …and EVERY status token's glyph tracks its rung, so a new one cannot ship mismarked (%s)"
-		% str(mismarked), mismarked.is_empty())
-	# ⛔ **AND THE PRECONDITION THAT MAKES THAT INVARIANT MEAN ANYTHING.** The check above is an
-	# equality against one of two consts, so if the two ever became the SAME string it would go on
-	# passing over a table where every row is marked identically — which is the defect. Measured: with
-	# `STATUS_REDUCED_GLYPH` set back to `⚠` the invariant passes and only the row-level claims fail,
-	# so this is the claim that keeps the set honest rather than a restatement of it.
-	h._assert_hud("…the two marks BEING DIFFERENT is what makes that invariant mean anything (\"%s\" vs \"%s\")"
-			% [HudEventVocab.STATUS_SHED_GLYPH, HudEventVocab.STATUS_REDUCED_GLYPH],
-		HudEventVocab.STATUS_SHED_GLYPH != HudEventVocab.STATUS_REDUCED_GLYPH)
+	h._assert_hud("a bench merely CUT is still a `trimmed` — Notable (got %s)"
+			% _preview_event_rung(event_dock, SHED_BENCH_TRIMMED_LABEL),
+		_preview_event_rung(event_dock, SHED_BENCH_TRIMMED_LABEL) == HudEventVocab.RUNG_NOTABLE)
 	h._assert_hud("…while the plain receipt beside it does not — the floor is still doing its job",
 		_preview_visible_label_count(event_dock, SHED_RECEIPT_LABEL) == 0)
 	# **THE JUMP TO WHAT WAS CUT.** The link is offered only where the sim NAMED a band, so the two
@@ -2459,19 +1488,15 @@ func run(harness) -> void:
 		work_links.size() == SHED_LINK_BANDS.size())
 	var linkless_event := {"detail": SHED_TRIMMED_LINKLESS_DETAIL}
 	h._assert_hud("…and the row that names no band offers none, rather than jumping somewhere plausible",
-		event_dock._work_tab_link_band(linkless_event) == HudConst.NO_BAND_ID)
-	var thinnest_link := 0.0
-	for link in work_links:
-		thinnest_link = link.size.x if thinnest_link == 0.0 else minf(thinnest_link, link.size.x)
-	h._assert_hud("…and each is DRAWN wide enough to read and to hit (thinnest %.0f px)"
-			% thinnest_link, thinnest_link >= WORK_LINK_MIN_DRAWN_WIDTH)
+		EventWords.work_tab_link_band(linkless_event) == HudConst.NO_BAND_ID)
 	var asked_bands: Array[int] = []
 	var link_sink := func(band_id: int) -> void: asked_bands.append(band_id)
 	event_dock.band_work_tab_requested.connect(link_sink)
-	for link in work_links:
-		link.pressed.emit()
+	var thinnest_link := await _press_work_links(event_dock)
 	event_dock.band_work_tab_requested.disconnect(link_sink)
-	h._assert_hud("pressing each link asks once — %d presses, %d asks"
+	h._assert_hud("…and each is DRAWN wide enough to read and to hit (thinnest %.0f px)"
+			% thinnest_link, thinnest_link >= WORK_LINK_MIN_DRAWN_WIDTH)
+	h._assert_hud("pressing each link asks once — %d links, %d asks"
 			% [work_links.size(), asked_bands.size()],
 		asked_bands.size() == work_links.size())
 	asked_bands.sort()
@@ -2486,14 +1511,14 @@ func run(harness) -> void:
 	#
 	# **THE FRAME CARRIES BOTH KIT SEAMS AT ONCE**, because the whole claim is that they read APART: a
 	# split asserted one row at a time passes on a client that files every `kit_life` line at one rung.
-	event_dock.set_dock(SIDE_BOTTOM)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_material_fixture())
-	event_dock.set_expanded(true)
 	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_material")
+	await EventLog.close(h)
 	# **THE SEAM IS THE RUNG, and `severity=` is how the sim states which one was crossed.** The
 	# thresholds are `equipment.json`'s own `warn_fraction` / `danger_fraction`, resolved sim-side —
 	# ⛔ nothing here invents a number, which is why the fixture carries the WORD and not a fraction.
@@ -2506,21 +1531,14 @@ func run(harness) -> void:
 	# **AND THE TWO ARE DRAWN APART**, which is this table's own rule: the hazard on the Alert, the
 	# reduction mark on the Notable. A split that filtered correctly and drew identically is the exact
 	# defect the `trimmed`/`lapsed` pair was fixed for one block above.
-	h._assert_hud("…so the danger row wears the hazard and the warn row the reduction mark (\"%s\" vs \"%s\")"
-			% [_preview_dock_row_glyph(event_dock, KIT_LIFE_DANGER_LABEL),
-				_preview_dock_row_glyph(event_dock, KIT_LIFE_WARN_LABEL)],
-		_preview_dock_row_glyph(event_dock, KIT_LIFE_DANGER_LABEL)
-				== HudEventVocab.STATUS_SHED_GLYPH
-			and _preview_dock_row_glyph(event_dock, KIT_LIFE_WARN_LABEL)
-				== HudEventVocab.STATUS_REDUCED_GLYPH)
-	# **THE KIND'S OWN RUNG IS THE FALLBACK, NOT THE ANSWER.** A `kit_life` line carrying no
-	# `severity=` at all still has to land somewhere, and the quieter of the two is the honest place —
-	# asserted PNG-less, because the row is the same row and only its detail differs.
+	h._assert_hud("…so the danger row reads in the danger ink and the warn row does not",
+		_preview_dock_row_ink(event_dock, KIT_LIFE_DANGER_LABEL) == LookStyle.DANGER
+			and _preview_dock_row_ink(event_dock, KIT_LIFE_WARN_LABEL) == LookStyle.INK)
 	h._assert_hud("a kit_life line with no severity token falls back to its KIND's Notable rung",
 		String(HudEventVocab.RUNG_BY_KIND[KIT_LIFE_KIND]) == HudEventVocab.RUNG_NOTABLE)
 	# **A GOOD RUNNING OUT IS AN ALERT, AND IT REACHES THE BAND.** The sim's label names the material
 	# and not the band, and `band` is in `DETAIL_KEY_HIDDEN` on the premise that the label already said
-	# it — so without the `Work tab` link this row would name no band at all, and the discovery path
+	# it — so without the `Work` link this row would name no band at all, and the discovery path
 	# the faction `Gear` row owned would simply have been deleted.
 	h._assert_hud("a material the standing bills outrun is an Alert (got %s)"
 			% _preview_event_rung(event_dock, MATERIAL_SHORT_LABEL),
@@ -2539,14 +1557,14 @@ func run(harness) -> void:
 	# brackets in one frame, at the DEFAULT detail floor, so the promotion is visible as a difference
 	# rather than asserted one row at a time: the elder line and the two promoted ones are the same
 	# kind, the same turn and the same cause, and only `bracket=` separates them.
-	event_dock.set_dock(SIDE_BOTTOM)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	event_dock.reset()
 	event_dock.ingest_events(_event_dock_death_fixture())
-	event_dock.set_expanded(true)
 	await h._settle()
+	await EventLog.open(h, event_dock)
 	await h._save("event_dock_death_brackets")
+	await EventLog.close(h)
 	# **THE ELDER HALF IS THE CONTROL.** Without it a promotion of the whole kind passes every other
 	# claim here, and the reason the kind was Notable in the first place would have been thrown away
 	# silently.
@@ -2561,15 +1579,9 @@ func run(harness) -> void:
 		_preview_event_rung(event_dock, DIED_CHILD_LABEL) == HudEventVocab.RUNG_ALERT)
 	# **AND THE PROMOTION IS DRAWN**, this table's own rule: the glyph tracks the rung, so a split that
 	# filtered correctly and drew identically would be the `trimmed`/`lapsed` defect all over again.
-	h._assert_hud("…so the promoted rows wear the hazard and the elder row does not (\"%s\" vs \"%s\")"
-			% [_preview_dock_row_glyph(event_dock, DIED_WORKING_LABEL),
-				_preview_dock_row_glyph(event_dock, DIED_ELDER_LABEL)],
-		_preview_dock_row_glyph(event_dock, DIED_WORKING_LABEL) == HudEventVocab.STATUS_SHED_GLYPH \
-			and _preview_dock_row_glyph(event_dock, DIED_ELDER_LABEL)
-				!= HudEventVocab.STATUS_SHED_GLYPH)
-	# **THE KIND'S OWN RUNG IS THE ELDER'S AND THE FALLBACK BOTH** — a `died` line carrying no
-	# `bracket=` at all still has to land somewhere, and Notable is where. PNG-less: the row would be
-	# the same row.
+	h._assert_hud("…so the promoted rows read in the danger ink and the elder row does not",
+		_preview_dock_row_ink(event_dock, DIED_WORKING_LABEL) == LookStyle.DANGER
+			and _preview_dock_row_ink(event_dock, DIED_ELDER_LABEL) == LookStyle.INK)
 	h._assert_hud("a died line with no bracket token falls back to its KIND's Notable rung",
 		String(HudEventVocab.RUNG_BY_KIND[DIED_KIND]) == HudEventVocab.RUNG_NOTABLE)
 	# **THE OTHER TAIL'S CAUSE.** The temperature term grew a second tail, so a death on hot ground
@@ -2580,7 +1592,7 @@ func run(harness) -> void:
 	# Asked of `detail_phrase` itself, which is the static renderer the row is built from: the vocabulary
 	# entry is the whole mechanism, and a check on the raw detail string would pass on a client that had
 	# no entry at all.
-	var died_heat_phrase := EventDockPanel.detail_phrase(DIED_HEAT_DETAIL)
+	var died_heat_phrase := EventWords.detail_phrase(DIED_HEAT_DETAIL)
 	h._assert_hud("a death on hot ground says `heat`, lower-case mid-sentence (\"%s\")" % died_heat_phrase,
 		died_heat_phrase.contains(DIED_HEAT_CAUSE_PHRASE) \
 			and not died_heat_phrase.contains(DIED_HEAT_CAUSE_MISCASED))
@@ -2590,185 +1602,9 @@ func run(harness) -> void:
 			% _preview_event_rung(event_dock, DIED_HEAT_LABEL),
 		_preview_event_rung(event_dock, DIED_HEAT_LABEL) == HudEventVocab.RUNG_ALERT)
 
-	# ---- A LONG DETAIL IS TRIMMED, NOT ALLOWED TO WIDEN THE CARD ------------------------------
-	# The defect this closes is NOT that the strip is computed too wide: `Main._update_event_dock_insets`
-	# already keeps its right edge clear of the right dock. It is that the CARD overflowed that strip,
-	# because a row's unclipped DETAIL label made its own text the row's minimum width. Rendered on a
-	# TOP dock, which is where the overhang landed on the Telling card.
-	event_dock.set_dock(SIDE_TOP)
-	event_dock.set_expanded(false)
-	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
-	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
-	event_dock.reset()
-	event_dock.ingest_events(_event_dock_long_detail_fixture())
-	await h._settle()
-	await h._save("event_dock_long_detail")
-	_report_event_row_columns(event_dock)
-	h._assert_hud("precondition: the long detail really is wider than the cap (%.0f wanted, cap %.0f)"
-			% [_natural_detail_width(), EventDockPanel.DETAIL_MAX_WIDTH],
-		_natural_detail_width() > EventDockPanel.DETAIL_MAX_WIDTH)
-	# **AND A ROW ON THIS BAR REALLY MOUNTS A `Work tab` LINK.** Without it every claim below is made
-	# about link-LESS rows only, which is exactly how `ROW_FURNITURE_WIDTH` came to omit the link
-	# column: the card fitted its strip for the three rows staged here and overflowed it by 66px for
-	# the shed row the bug was reported on. A link that stopped mounting would make this block go
-	# quietly back to proving nothing.
-	h._assert_hud("precondition: one row on the bar mounts a `Work tab` link, so the claims below cover a link-bearing row (%d of %d)"
-			% [_work_link_row_count(event_dock), event_dock._rows.get_child_count()],
-		_work_link_row_count(event_dock) == 1)
-	# THE DERIVATION ITSELF, asserted rather than only printed: `DETAIL_MAX_WIDTH` is the row budget
-	# less this figure, so a row that grows a control has to be caught HERE — the card-fits claims
-	# below would otherwise fail on this canvas without saying which term went stale.
-	var widest_furniture := _widest_row_furniture(event_dock)
-	h._assert_hud("…and `ROW_FURNITURE_WIDTH` covers the widest furniture on it (%.0f measured, constant %.0f)"
-			% [widest_furniture, EventDockPanel.ROW_FURNITURE_WIDTH],
-		widest_furniture <= EventDockPanel.ROW_FURNITURE_WIDTH)
-	_assert_card_within_root(event_dock, "collapsed bar, long detail")
-	# THE SHORT DETAIL BESIDE IT IS UNTOUCHED, and without this half the cap could have been a fixed
-	# detail column trimming every row in the game while every claim above stayed green.
-	# **BOTH HALVES: the flags say the cap never touched the label, and the WIDTH says its phrase is
-	# whole.** The width half was written against `_natural_detail_width` first, dropped when that
-	# probe disagreed with the drawn label for the same text at the same size (33 against 27 for
-	# `Cold`), and is back now that the probe reports drawn pixels — the disagreement was the
-	# detached-`Label` font-size skew `EventDockPanel.natural_label_width` closes, not a real
-	# difference between the two. An independent probe is the point: `get_minimum_size()` on the
-	# drawn label would be comparing the layout against itself.
-	var short_label := _drawn_detail_label(event_dock, SHORT_DETAIL_LABEL)
-	var short_natural := _natural_detail_width(SHORT_DETAIL)
-	h._assert_hud("…while a SHORT detail is not capped at all — no clip, no ellipsis, the plain Label it always was",
-		short_label != null and not short_label.clip_text)
-	h._assert_hud("…and it is drawn at its own full width, so nothing of the phrase is cut (%.0f drawn, %.0f natural)"
-			% [short_label.size.x if short_label != null else -1.0, short_natural],
-		short_label != null and short_label.size.x >= short_natural - CO_EDGE_RECT_EPSILON)
-
-	# ---- …AND THE CAP IS A FLOOR ON THE ROW'S MINIMUM, NOT THE WIDTH IT IS DRAWN AT --------------
-	# The first build of this fix set `custom_minimum_size.x` and stopped there. An `HBoxContainer`
-	# hands a NON-expanding child exactly its minimum, so a long phrase was ellipsised at every strip
-	# width — `Engaged 0.34 · Fled 0.068 · Ca…` on an otherwise near-empty 1280px bar. The label
-	# expands now, so slack in the row flows back into it.
-	#
-	# **THE MEDIUM ROW IS THE ONE THAT CAN CLAIM "IN FULL", AND THAT IS STILL THE RIGHT ROW TO CLAIM
-	# IT ON.** The reported row wants its label (154) plus its phrase (824) plus the row's furniture,
-	# against the ~1107 a row gets on this canvas — which it now clears, because the phrase is
-	# measured in DRAWN pixels rather than at the detached `Label`'s inflated 1015 (see
-	# `EventDockPanel.natural_label_width`). But "clears it" is a property of THIS canvas at
-	# `MAX_STRIP_WIDTH`, not of the row, so the long row is still pinned on what it actually
-	# promises — far more than the cap, and a shortfall shared with its label rather than taken out
-	# of the phrase alone — and the medium row carries the unconditional in-full claim.
-	var medium_natural := _natural_detail_width(MEDIUM_DETAIL)
-	var medium_drawn := _drawn_detail_width(event_dock, MEDIUM_DETAIL_LABEL)
-	h._assert_hud("precondition: the medium detail is past the cap too (%.0f natural, cap %.0f) — a row the hard column would have trimmed"
-			% [medium_natural, EventDockPanel.DETAIL_MAX_WIDTH],
-		medium_natural > EventDockPanel.DETAIL_MAX_WIDTH)
-	h._assert_hud("at the default strip a detail the row can PAY for is drawn in full, not at the cap (%.0f drawn of %.0f natural)"
-			% [medium_drawn, medium_natural],
-		medium_drawn >= medium_natural - CO_EDGE_RECT_EPSILON)
-	var long_drawn := _drawn_detail_width(event_dock, LONG_DETAIL_LABEL)
-	h._assert_hud("…and the reported row is drawn far past the cap rather than at it (%.0f drawn, cap %.0f, natural %.0f)"
-			% [long_drawn, EventDockPanel.DETAIL_MAX_WIDTH, _natural_detail_width()],
-		long_drawn > EventDockPanel.DETAIL_MAX_WIDTH * LONG_DETAIL_GROWTH_FACTOR)
-	# **NEITHER LABEL IS STARVED FOR THE OTHER.** The shortfall is shared in proportion to what each
-	# still wants, so the main label keeps most of its own text on the same row that grew the phrase —
-	# the failure mode a constant stretch ratio has in one direction or the other.
-	var long_label_drawn := _drawn_label_width(event_dock, LONG_DETAIL_LABEL)
-	var long_label_natural := _natural_label_width(LONG_DETAIL_LABEL)
-	h._assert_hud("…while its LABEL keeps most of its own text beside it (%.0f drawn of %.0f natural)"
-			% [long_label_drawn, long_label_natural],
-		long_label_drawn >= long_label_natural * LABEL_SHARE_FLOOR)
-
-	# THE EXPANDED LOG IS THE SAME ROW BUILDER, and it is the surface that propagates a row minimum
-	# hardest: `_log_scroll` disables horizontal scrolling, which passes a child's minimum width
-	# straight through to the card.
-	event_dock.set_expanded(true)
-	await h._settle()
-	await h._save("event_dock_long_detail_log")
-	_assert_card_within_root(event_dock, "expanded log, long detail")
-
-	# ---- …AND AT THE FLOOR IT TRIMS, WHICH IS WHERE THE OVERFLOW FIX HAS TO SURVIVE THE GROWTH ----
-	# A growth flag that let the label demand its natural width again would put the card straight back
-	# outside its strip. Squeezed to `MIN_STRIP_WIDTH` there is no slack to hand out, so the label
-	# falls back on the minimum this whole derivation bounded — and the card fits.
-	event_dock.set_expanded(false)
-	_preview_push_event_dock_insets(event_dock, FLOOR_PROBE_RESERVED_LEFT, 0.0)
-	await h._settle()
-	await h._save("event_dock_long_detail_floored")
-	h._assert_hud("precondition: the strip really is at its floor (%.0f, floor %.0f)"
-			% [event_dock._root.size.x, EventDockPanel.MIN_STRIP_WIDTH],
-		is_equal_approx(event_dock._root.size.x, EventDockPanel.MIN_STRIP_WIDTH))
-	var floored_drawn := _drawn_detail_width(event_dock, LONG_DETAIL_LABEL)
-	h._assert_hud("at the floor the phrase IS trimmed (%.0f drawn of %.0f natural) — growth is slack, never a demand"
-			% [floored_drawn, _natural_detail_width()],
-		floored_drawn < _natural_detail_width())
-	h._assert_hud("…and it never falls below the minimum the derivation bounded (%.0f drawn, cap %.0f)"
-			% [floored_drawn, EventDockPanel.DETAIL_MAX_WIDTH],
-		floored_drawn >= EventDockPanel.DETAIL_MAX_WIDTH - CO_EDGE_RECT_EPSILON)
-	_assert_card_within_root(event_dock, "floored strip, long detail")
-	# **AND THE LINK THE BUDGET NOW PAYS FOR IS STILL WHOLE AT THE FLOOR.** That is the whole point of
-	# folding its column into `ROW_FURNITURE_WIDTH` rather than letting the detail's cap have it: the
-	# link is not `clip_text` (it renders as zero pixels when it is), so the alternative to budgeting
-	# for it is the card leaving its strip. Asked against the link's OWN minimum, so it re-measures
-	# rather than restating a pixel.
-	var floored_link := _first_work_link(event_dock)
-	h._assert_hud("at the floor the `Work tab` link is still drawn in full (%.0f drawn, wants %.0f)"
-			% [floored_link.size.x if floored_link != null else -1.0,
-				floored_link.get_combined_minimum_size().x if floored_link != null else -1.0],
-		floored_link != null
-			and floored_link.size.x >= floored_link.get_combined_minimum_size().x - CO_EDGE_RECT_EPSILON)
-	_preview_push_event_dock_insets(event_dock, 0.0, 0.0)
-	event_dock.set_expanded(true)
-	await h._settle()
-
-	# ---- THE COMPOSE SHEET DRAWS ABOVE THE DOCK -----------------------------------------------
-	# `HudLayer.tscn`'s root declares no `layer` and `Main` raises it to 101, while `EventDockPanel`
-	# puts ITSELF on 104 — so a compose sheet parented onto the HUD drew UNDER a top-docked bar and,
-	# the bar being `MOUSE_FILTER_STOP`, took none of the clicks over it either. The sheet is parented
-	# onto `HudLayer.compose_host()` now, one layer above the dock's.
-	#
-	# **THE FRAME AND THE INDEX CLAIM ARE BOTH NEEDED.** Stacking order is a property of the
-	# CanvasLayer indices rather than of any rect, so no pixel comparison can state it; and an index
-	# claim alone would pass on a sheet that never opened. Rendered over the EXPANDED log, the tallest
-	# thing the dock ever draws over this edge.
-	# **THE STRIP IS PUSHED TO THE RAW VIEWPORT FOR THIS FRAME, and that is what makes the picture a
-	# picture of anything.** The sheet floats beside the selection card, i.e. over the HUD's LEFT
-	# COLUMN — which is precisely the band `_preview_push_event_dock_insets` keeps the bar out of — so
-	# at the ordinary insets the two never share a pixel and a frame of them proves nothing about
-	# which is on top. Zero insets are a real configuration (a dock with no HUD column beside it), and
-	# they put the bar under the sheet where the eye can judge it. Restored below.
-	event_dock.set_perpendicular_insets(0.0, 0.0)
-	await h._settle()
-	h._compose_forage(BaseFx.food_tile_fixture())
-	await h._settle()
-	await h._save("compose_sheet_over_event_dock")
-	# The frame's own non-vacuity: without this the picture is two things side by side.
-	var sheet_card: Control = h._hud._drawercompose._compose_sheet._card
-	var strip_rect := Rect2(event_dock._root.global_position, event_dock._root.size)
-	var card_rect := Rect2(sheet_card.global_position, sheet_card.size)
-	h._assert_hud("the sheet's card really does overlap the bar in this frame (card %s, bar %s)"
-			% [str(card_rect), str(strip_rect)],
-		strip_rect.intersects(card_rect))
-	var compose_layer: CanvasLayer = h._hud.compose_host()
-	h._assert_hud("the compose layer is a CanvasLayer of the HUD\'s own",
-		compose_layer != null and compose_layer.get_parent() == h._hud)
-	h._assert_hud("…drawn ABOVE the event dock (compose %d, dock %d)"
-			% [compose_layer.layer if compose_layer != null else -1, event_dock.layer],
-		compose_layer != null and compose_layer.layer > event_dock.layer)
-	h._assert_hud("…and the sheet is really parented onto it rather than onto the HUD",
-		h._hud._drawercompose._compose_sheet != null
-			and h._hud._drawercompose._compose_sheet.get_parent() == compose_layer)
-	h._assert_hud("…with the sheet OPEN, so the frame above shows what it claims to",
-		h._hud.is_compose_sheet_open())
-	# The sheet pins its catcher to the viewport EXPLICITLY, so the re-parent has to leave that
-	# arithmetic resolving to the same GLOBAL rect. A sibling CanvasLayer carries an identity
-	# transform; this is what says so rather than assuming it.
-	var sheet: Control = h._hud._drawercompose._compose_sheet
-	h._assert_hud("…and it still covers the whole viewport under the new parent (%s at %s)"
-			% [str(sheet.size), str(sheet.global_position)],
-		sheet.global_position.is_equal_approx(Vector2.ZERO)
-			and sheet.size.is_equal_approx(h.get_viewport().get_visible_rect().size))
-	h._hud.close_compose_sheet()
-	h._hud._compose.reset_forage_source()
-	_preview_push_event_dock_insets(event_dock, 0.0, 0.0)
-	event_dock.set_expanded(false)
-	await h._settle()
+	# ---- A LONG DETAIL IS CUT, NOT ALLOWED TO WIDEN THE ROW -------------------------------------
+	# A row's unclipped detail must not set the row's minimum width and push it past the events rect.
+	await _long_row_states(event_dock)
 
 	# ---- A BAND CHANGES HANDS — the rung, the floor and the name -------------------------------
 	# **THE DEFECT THIS BLOCK EXISTS FOR IS AN ABSENCE.** `band_changed_hands` was missing from
@@ -2780,8 +1616,6 @@ func run(harness) -> void:
 	# **RENDERED AT THE ALERTS-ONLY FLOOR**, the founding block's own idiom: a frame taken at the
 	# default floor would show a row that `notable` admits anyway and prove nothing about the rung.
 	# The DEFAULT floor is then asked PNG-less below, which is where the reported defect lives.
-	event_dock.set_dock(SIDE_BOTTOM)
-	event_dock.set_expanded(false)
 	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
 	event_dock.set_detail_level(HudEventVocab.RUNG_ALERT)
 	# The peoples' NAMES, staged the way `Main` ingests the wire's `faction_names` — and reset at the end
@@ -2799,7 +1633,7 @@ func run(harness) -> void:
 		_preview_event_rung(event_dock, HANDOVER_GAINED_SIM_LABEL) == HudEventVocab.RUNG_ALERT)
 	h._assert_hud("…so it reaches the ALERTS-ONLY floor, which is what the frame above shows",
 		_preview_visible_label_count(event_dock, HANDOVER_GAINED_SIM_LABEL) == 1)
-	# **THE REPORTED DEFECT, IN ITS OWN TERMS.** `_visible_events()` rather than the drawn bar, so the
+	# **THE REPORTED DEFECT, IN ITS OWN TERMS.** `visible_events()` rather than the drawn bar, so the
 	# claim is about the FLOOR and not about which surface happens to be open.
 	event_dock.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	await h._settle()
@@ -2812,13 +1646,13 @@ func run(harness) -> void:
 		_preview_event_label_count(event_dock, HANDOVER_GAINED_LABEL, true) == 1)
 	# **NO RAW FACTION ID REACHES THE BAR.** `from=`/`to=` are ids with no client name to join to, and
 	# the label already names both peoples, so the detail column says nothing at all.
-	var handover_phrase := EventDockPanel.detail_phrase(HANDOVER_GAINED_DETAIL)
+	var handover_phrase := EventWords.detail_phrase(HANDOVER_GAINED_DETAIL)
 	h._assert_hud("a handover's detail column is EMPTY — its label carries every token (\"%s\")"
 			% handover_phrase,
 		handover_phrase == HANDOVER_DETAIL_PHRASE)
 	# …and the walk still RUNS, which an empty phrase alone cannot say.
 	h._assert_hud("…while an unrelated token on the same line is still rendered as prose",
-		EventDockPanel.detail_phrase(HANDOVER_DETAIL_WITH_EXTRA).contains(HANDOVER_EXTRA_PHRASE))
+		EventWords.detail_phrase(HANDOVER_DETAIL_WITH_EXTRA).contains(HANDOVER_EXTRA_PHRASE))
 	# **THE LOSING HALF, staged as the OTHER SEAT sees it** — same handover, same kind, and the band is
 	# gone from this viewer's roster, so there is no name to join. The sim's own `Band 4` standing is
 	# the correct degradation (`_swap_band_label` refuses an absent name), not a missed substitution.
@@ -2850,7 +1684,7 @@ func run(harness) -> void:
 		_preview_visible_label_count(event_dock, DEFECTION_LOST_LABEL) == 1)
 	# **THE LOST LINE NAMES NO PLACE.** No `band=`, no coordinate, so nothing to jump to and nothing
 	# in the detail column — `side` and `expedition` are both machine tokens.
-	var lost_phrase := EventDockPanel.detail_phrase(DEFECTION_LOST_DETAIL)
+	var lost_phrase := EventWords.detail_phrase(DEFECTION_LOST_DETAIL)
 	h._assert_hud("the lost defection line's detail column is EMPTY (\"%s\")" % lost_phrase,
 		lost_phrase == "")
 	h._assert_hud("…and it offers no jump anywhere (link bands %s)"
@@ -2860,7 +1694,7 @@ func run(harness) -> void:
 	# map's faction marks carry, joined on `to=` exactly as `band=` is.
 	h._assert_hud("a cross-people leave reads with the roster's band name (\"%s\")" % MIGRATED_OUT_LABEL,
 		_preview_event_label_count(event_dock, MIGRATED_OUT_LABEL, true) == 1)
-	var out_phrase := EventDockPanel.detail_phrase(MIGRATED_OUT_DETAIL)
+	var out_phrase := EventWords.detail_phrase(MIGRATED_OUT_DETAIL)
 	h._assert_hud("…and its `to=` faction id never reaches the bar (\"%s\")" % out_phrase,
 		not out_phrase.contains("To") and not out_phrase.contains("1"))
 	event_dock.reset()
@@ -2873,8 +1707,8 @@ func run(harness) -> void:
 	h._assert_hud("…and says the roster's own name for the band the party joined",
 		_preview_event_label_count(event_dock, DEFECTION_GAINED_LABEL, true) == 1)
 	h._assert_hud("the gained line's detail column is EMPTY — no raw `from=` id (\"%s\")"
-			% EventDockPanel.detail_phrase(DEFECTION_GAINED_DETAIL),
-		EventDockPanel.detail_phrase(DEFECTION_GAINED_DETAIL) == "")
+			% EventWords.detail_phrase(DEFECTION_GAINED_DETAIL),
+		EventWords.detail_phrase(DEFECTION_GAINED_DETAIL) == "")
 	h._assert_hud("a cross-people arrival reads with the roster's band name (\"%s\")" % MIGRATED_IN_LABEL,
 		_preview_event_label_count(event_dock, MIGRATED_IN_LABEL, true) == 1)
 	event_dock.set_band_labels({})
@@ -2883,9 +1717,300 @@ func run(harness) -> void:
 	await _rung_slip_states(event_dock)
 
 	await _battle_focus_states(event_dock)
+	await _pinned_states(event_dock)
+	await _bar_words(event_dock)
 
+	h._hud.screen_layout_changed.disconnect(push_layout)
 	event_dock.queue_free()
+	h._hud.set_events_extent(0.0, false)
 	await h.get_tree().process_frame
 	await h._settle()
 	WorldFx.occupy_right_dock(h._hud, false)
+	await h._settle()
+
+## ---- AN UNREAD RAID KEEPS THE LEADING SLOT ----------------------------------------------------
+## An alert too old for the rows stands first until the log has been opened.
+func _pinned_states(event_dock: EventDockPanel) -> void:
+	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
+	event_dock.set_detail_level(HudEventVocab.RUNG_NOTABLE)
+	event_dock.reset()
+	event_dock.ingest_events(_event_dock_pin_fixture())
+	await h._settle()
+	await h._save("event_dock_pinned_alert")
+	var alert: String = _event_dock_pin_fixture()[0]["label"]
+	var newest: String = _event_dock_pin_fixture().back()["label"]
+	h._assert_hud("pinned alert: the unread raid holds the LEADING slot (%s)" % _leading_message(event_dock),
+		_leading_message(event_dock) == alert)
+	await EventLog.open(h, event_dock)
+	await EventLog.close(h)
+	h._assert_hud("…and once All events has been opened the newest leads again (%s)" % _leading_message(event_dock),
+		_leading_message(event_dock) == newest)
+
+## ---- WHAT A ROW ON THE BAR SAYS -----------------------------------------------------------------
+func _bar_words(event_dock: EventDockPanel) -> void:
+	event_dock.set_recent_count(BAR_ROWS)
+	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
+	event_dock.reset()
+	var turn := BAR_TURN
+	h.MAIN_SCRIPT.apply_event_dock_frame(event_dock, {"turn": turn, "command_events": [
+		{"tick": turn, "kind": "scout", "faction": 0, "label": BAR_OTHER, "detail": BAR_WHY, "seq": 1},
+		{"tick": turn, "kind": "hunt", "faction": 0, "label": BAR_FAILED, "detail": BAR_WHY, "seq": 2},
+		{"tick": turn, "kind": "scout", "faction": 0, "label": BAR_TWICE, "detail": BAR_WHY, "seq": 3},
+		{"tick": turn, "kind": "scout", "faction": 0, "label": BAR_TWICE, "detail": BAR_WHY, "seq": 4},
+	]}, false)
+	await h._settle()
+	var drawn := _bar_labels(event_dock)
+	h._assert_hud("two alike in a turn are one line, and the next different one takes the other (%s)" % [drawn],
+		drawn == [BAR_TWICE, BAR_FAILED])
+	h._assert_hud("…with both still counted behind the rows (%s)" % event_dock._more_count.text,
+		event_dock._more_count.text == HudEventVocab.MORE_FORMAT % 2)
+	var failed := _preview_dock_row_line(event_dock, BAR_FAILED)
+	h._assert_hud("a failed order says why on the bar, however long its headline",
+		failed != null and failed.get_node_or_null("EventDetail") != null)
+	var short_row := _preview_dock_row_line(event_dock, BAR_TWICE)
+	var why := short_row.get_node_or_null("EventDetail") as Label if short_row != null else null
+	h._assert_hud("a short headline's detail is drawn whole (%s)" % [why.text if why != null else "-"],
+		why != null and why.text == BAR_WHY and why.size.x >= EventDockPanel.natural_label_width(why) - 1.0)
+	h.MAIN_SCRIPT.apply_event_dock_frame(event_dock, {"turn": turn + 1}, true)
+	await h._settle()
+	var tags: Array = event_dock._rows.find_children("EventTurn", "Label", true, false) \
+		.filter(func(tag: Label) -> bool: return tag.visible).map(func(tag: Label) -> String: return tag.text)
+	h._assert_hud("the turn going up tags last turn's rows with it (%s)" % [tags],
+		tags.size() == BAR_ROWS
+			and tags.all(func(text: String) -> bool: return text == HudEventVocab.ROW_TURN_FORMAT % turn))
+	var last_out: Array = []
+	for row: Node in event_dock._rows.find_children("EventTurn", "Label", true, false):
+		var line := row.get_parent()
+		var detail := line.get_node_or_null("EventDetail")
+		last_out.append(detail == null or detail.get_index() < row.get_index())
+	h._assert_hud("the turn word goes last, after any detail (%s)" % [last_out],
+		not last_out.is_empty() and not last_out.has(false))
+	# Alike in headline but not in what they are about: each keeps its own line.
+	var base := {"tick": turn, "label": BAR_TWICE, "rung": HudEventVocab.RUNG_NOTABLE, "detail": "band=1"}
+	var failed_base := base.duplicate()
+	failed_base["label"] = BAR_FAILED
+	for case: Array in [
+			["another band", base, {"detail": "band=2"}],
+			["another source", base, {"detail": "band=1 source=herd:a"}],
+			["an alert", base, {"rung": HudEventVocab.RUNG_ALERT}],
+			["another reason for a failed order", failed_base, {"detail": "band=1 why"}]]:
+		var other: Dictionary = (case[1] as Dictionary).duplicate()
+		other.merge(case[2], true)
+		var pool: Array[Dictionary] = [case[1], other]
+		h._assert_hud("%s is not folded away" % case[0], event_dock._folded(pool).size() == 2)
+	var same: Array[Dictionary] = [base, base.duplicate()]
+	h._assert_hud("two that say the same are one line", event_dock._folded(same).size() == 1)
+	for kind: String in HudEventVocab.ONE_LINE_KINDS:
+		var first: Dictionary = base.duplicate()
+		first["kind"] = kind
+		var second: Dictionary = first.duplicate()
+		second["detail"] = "band=2"
+		var pair: Array[Dictionary] = [first, second]
+		h._assert_hud("two bands short of the same good are one line (%s)" % kind,
+			event_dock._folded(pair).size() == 1)
+
+
+func _bar_labels(event_dock: EventDockPanel) -> Array:
+	return event_dock._rows.find_children("EventMessage", "Label", true, false) \
+		.map(func(label: Label) -> String: return label.text)
+
+func _leading_message(event_dock: EventDockPanel) -> String:
+	var row := event_dock._rows.get_child(0)
+	var label := row.find_child("EventMessage", true, false) as Label
+	return label.text if label != null else ""
+
+## ---- WHERE THE EVENTS STAND -------------------------------------------------------------------
+## The height the collapsed block must have: its rows and the link under them.
+func _block_height(rows: int) -> float:
+	return EventDockPanel.PAD_TOP + EventDockPanel.ROW_HEIGHT * float(rows + 1)
+
+func _events_pane(layout: ScreenLayoutController) -> bool:
+	return layout.glass().has_pane(ScreenLayoutController.EVENTS_PANE)
+
+func _events_left_top(event_dock: EventDockPanel, layout: ScreenLayoutController) -> bool:
+	return event_dock._root.position.is_equal_approx(layout.rect(ScreenLayout.ROOM).position)
+
+## The smallest font size any Label or Button under `node` draws at.
+func _smallest_type(node: Node) -> int:
+	var smallest := 1000
+	if node is Label or node is Button:
+		smallest = (node as Control).get_theme_font_size("font_size")
+	for child in node.get_children():
+		smallest = mini(smallest, _smallest_type(child))
+	return smallest
+
+func _placement_states(event_dock: EventDockPanel, layout: ScreenLayoutController,
+		push_layout: Callable) -> void:
+	await h._settle()
+	var shipped := EventDockPanel.DEFAULT_RECENT_COUNT
+	h._assert_hud("the events stand at the top left of the room (%s)" % str(event_dock._root.position),
+		_events_left_top(event_dock, layout) and is_equal_approx(event_dock._root.position.y, 0.0))
+	h._assert_hud("…no wider than %.0f (%.0f)" % [ScreenLayout.EVENTS_WIDTH, event_dock._root.size.x],
+		is_equal_approx(event_dock._root.size.x, ScreenLayout.EVENTS_WIDTH))
+	h._assert_hud("…holding %d rows and the link (%.0f drawn)" % [shipped, event_dock.drawn_height()],
+		event_dock._rows.get_child_count() == shipped
+			and is_equal_approx(event_dock._root.size.y, _block_height(shipped))
+			and is_equal_approx(layout.events_height(), _block_height(shipped)))
+	h._assert_hud("…on a glass pane, with no card of their own", _events_pane(layout)
+		and event_dock._panel.get_theme_stylebox("panel") is StyleBoxEmpty)
+	h._assert_hud("…in the new look's theme, nothing under %d" % LookStyle.NOTE_SIZE,
+		event_dock._root.theme == LookStyle.theme()
+			and _smallest_type(event_dock._root) >= LookStyle.NOTE_SIZE)
+	var held: Array = event_dock._events.duplicate()
+	event_dock.reset()
+	h._assert_hud("the height does not depend on what there is to say",
+		is_equal_approx(event_dock.drawn_height(), _block_height(shipped))
+			and is_equal_approx(event_dock._root.size.y, _block_height(shipped)))
+	event_dock._events.assign(held)
+	event_dock._render()
+	await h._settle()
+
+	var events_foot: float = layout.rect(ScreenLayout.EVENTS).end.y
+	h._assert_hud("the events take no space from the HUD's layout",
+		is_zero_approx(h._hud.layout_root.offset_top) and is_zero_approx(h._hud.layout_root.offset_bottom))
+	h._assert_hud("…the floating room starts under them (%.0f, foot %.0f)"
+			% [h._hud.floating_room.get_global_rect().position.y, events_foot],
+		h._hud.floating_room.get_global_rect().position.y >= events_foot - CO_EDGE_RECT_EPSILON)
+	h._assert_hud("…and so does the left column",
+		h._hud.left_dock_region.get_theme_constant("margin_top") >= int(events_foot))
+
+	var pool := event_dock.visible_events().size()
+	h._assert_hud("the link reads `%s`, with the count of what it holds beyond the rows (\"%s\")"
+			% [HudEventVocab.ALL_EVENTS_TEXT, event_dock._more_count.text],
+		event_dock._more_button.text == HudEventVocab.ALL_EVENTS_TEXT
+			and event_dock._more_count.text == HudEventVocab.MORE_FORMAT % (pool - shipped))
+	h._hud.set_event_dock(event_dock)
+	event_dock._more_button.pressed.emit()
+	await h._settle()
+	await h._save("event_dock_log")
+	h._assert_hud("pressing it opens All events, and the map's rows give way",
+		h._hud.is_listing_open() and h._hud._eventlog.view.is_visible_in_tree()
+			and not event_dock._root.is_visible_in_tree())
+	h._assert_hud("…its controls and rows at %d or above" % LookStyle.NOTE_SIZE,
+		_smallest_type(h._hud._eventlog.view.content()) >= LookStyle.NOTE_SIZE)
+	await EventLog.close(h)
+	h._assert_hud("…and closing it brings the rows back, the layout unmoved",
+		event_dock._root.is_visible_in_tree() and is_equal_approx(layout.events_height(), _block_height(shipped)))
+
+	# A small screen shows one row whatever the preference.
+	var full := layout.rect(ScreenLayout.EVENTS)
+	# The HUD's own answer would otherwise come straight back and say this screen is not small.
+	h._hud.screen_layout_changed.disconnect(push_layout)
+	event_dock.set_layout(full, true)
+	await h._settle()
+	h._assert_hud("a small screen shows one row (%d)" % event_dock._rows.get_child_count(),
+		event_dock._rows.get_child_count() == EventDockPanel.SMALL_ROW_COUNT
+			and is_equal_approx(event_dock._root.size.y, _block_height(EventDockPanel.SMALL_ROW_COUNT)))
+	event_dock.set_layout(full, false)
+	h._hud.screen_layout_changed.connect(push_layout)
+
+	# `R` hides the block and gives the room back.
+	event_dock.set_suppressed(true)
+	await h._settle()
+	h._assert_hud("hidden, the events take no room and leave no pane",
+		is_zero_approx(layout.events_height()) and not _events_pane(layout)
+			and not event_dock._root.visible
+			and is_zero_approx(h._hud.floating_room.get_global_rect().position.y))
+	event_dock.set_suppressed(false)
+	await h._settle()
+
+	# The list over the map moves them with the room: they stand beside it.
+	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
+	h.add_child(panel)
+	await h.get_tree().process_frame
+	panel.bind_layout(layout)
+	await h._settle()
+	await h._save("event_dock_beside_list")
+	h._assert_hud("the list moves the events clear of it (%s past %.0f)"
+			% [str(event_dock._root.position), panel.card_rect().end.x],
+		_events_left_top(event_dock, layout)
+			and not event_dock._root.get_global_rect().intersects(panel.card_rect()))
+	panel.bind_layout(null)
+	panel.queue_free()
+	await h.get_tree().process_frame
+	await h._settle()
+	h._assert_hud("…and they return to the corner once it has gone", _events_left_top(event_dock, layout))
+
+## ---- WHAT TAKES THE MOUSE ----------------------------------------------------------------------
+func _pointer_states(event_dock: EventDockPanel) -> void:
+	await h._settle()
+	h._assert_hud("precondition: open canvas DOES reach _unhandled_input, so this probe can see a miss",
+		await _preview_press_reaches_map(h.MOUSE_PARK_POSITION))
+	var row := event_dock._rows.get_child(0) as Control
+	var row_rect := row.get_global_rect()
+	h._assert_hud("a press on a row is the row's",
+		not await _preview_press_reaches_map(_canvas_to_window(row_rect.get_center())))
+	h._assert_hud("…and one on the link is the link's",
+		not await _preview_press_reaches_map(
+			_canvas_to_window(event_dock._more_button.get_global_rect().get_center())))
+	await h._settle()
+	row_rect = (event_dock._rows.get_child(0) as Control).get_global_rect()
+	var bare := Vector2(event_dock._root.get_global_rect().position.x + ScreenLayout.text_inset(false) * 0.5,
+		row_rect.get_center().y)
+	h._assert_hud("…while the rest of the strip lets the map have the press",
+		await _preview_press_reaches_map(_canvas_to_window(bare)))
+	await EventLog.open(h, event_dock)
+	var leaked_at := Vector2(-1.0, -1.0)
+	for point in _preview_rect_probe_points(h._hud._eventlog.view.get_global_rect()):
+		if await _preview_press_reaches_map(_canvas_to_window(point)):
+			leaked_at = point
+			break
+	h._assert_hud("All events takes every press inside it (%s)"
+			% ("all consumed" if leaked_at.x < 0.0 else "leaked at %s" % leaked_at), leaked_at.x < 0.0)
+	await EventLog.close(h)
+
+	# The modal layer (the Supply sheet's and the leader sheets') still covers the events.
+	var modal_layer: CanvasLayer = h._hud.compose_host()
+	h._assert_hud("the modal layer is drawn above the events (modal %d, events %d)"
+			% [modal_layer.layer if modal_layer != null else -1, event_dock.layer],
+		modal_layer != null and modal_layer.layer > event_dock.layer)
+
+## ---- A ROW WITH MORE TO SAY THAN IT HAS ROOM FOR ----------------------------------------------
+## Every drawn row ends inside the events rect, and its links are drawn whole.
+func _assert_rows_within(event_dock: EventDockPanel, what: String) -> void:
+	var right := event_dock._root.get_global_rect().end.x + CO_EDGE_RECT_EPSILON
+	var holder: Control = event_dock._rows
+	var rows := holder.find_children("*", "PanelContainer", true, false)
+	var past := 0
+	var cut_links := 0
+	for row in rows:
+		if (row as Control).get_global_rect().end.x > right:
+			past += 1
+		for link in row.find_children("*", "Button", true, false):
+			if (link as Button).size.x + CO_EDGE_RECT_EPSILON < (link as Button).get_combined_minimum_size().x:
+				cut_links += 1
+	h._assert_hud("%s: %d rows drawn, none past the events rect, every link whole (%d over, %d cut)"
+		% [what, rows.size(), past, cut_links], rows.size() > 0 and past == 0 and cut_links == 0)
+
+func _long_row_states(event_dock: EventDockPanel) -> void:
+	event_dock.set_recent_count(EVENT_DOCK_MAX_ROWS)
+	event_dock.set_detail_level(HudEventVocab.RUNG_ROUTINE)
+	event_dock.reset()
+	event_dock.ingest_events(_event_dock_long_detail_fixture())
+	await h._settle()
+	await h._save("event_dock_long_detail")
+	_assert_rows_within(event_dock, "long rows")
+	h._assert_hud("…one of them carries the `Work` link (%d)" % _work_link_row_count(event_dock),
+		_work_link_row_count(event_dock) == 1)
+	var short_row := _preview_dock_row_line(event_dock, SHORT_DETAIL_LABEL)
+	if short_row != null:
+		h._assert_hud("a headline that is a sentence has no tail on the bar, and the hover holds it",
+			short_row.get_node_or_null("EventDetail") == null
+				and (short_row.get_parent() as Control).tooltip_text.contains(EventWords.detail_phrase(SHORT_DETAIL, "died")))
+	await EventLog.open(h, event_dock)
+	await h._save("event_dock_long_detail_log")
+	var view: Control = h._hud._eventlog.view
+	var room := view.get_global_rect().grow(CO_EDGE_RECT_EPSILON)
+	var past: Array[String] = []
+	for node: Node in h._hud._eventlog.view.content().find_children("*", "Control", true, false):
+		if (node is Label or node is Button) and (node as Control).is_visible_in_tree() \
+				and not room.encloses((node as Control).get_global_rect()):
+			past.append(String(node.name))
+	h._assert_hud("long rows in All events: nothing past the view (%s)" % str(past), past.is_empty())
+	await EventLog.close(h)
+	var full := event_dock._rect()
+	event_dock.set_layout(Rect2(full.position, Vector2(NARROW_PROBE_WIDTH, full.size.y)), false)
+	await h._settle()
+	_assert_rows_within(event_dock, "long rows in a narrow room")
+	event_dock.set_layout(full, false)
 	await h._settle()

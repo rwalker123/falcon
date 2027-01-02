@@ -46,6 +46,7 @@ signal answer_help_requested(surface_id: String, subject: int)
 
 # --- Collaborators (handed in by HudLayer) ---
 var _turn_orb: TurnOrb = null
+var _needs: NeedsController = null
 # The HUD CanvasLayer, so the RefCounted controller has a node to parent the fork panel into.
 var _host: Node = null
 var _telling: TellingPanel = null
@@ -116,29 +117,23 @@ func _init(turn_orb: TurnOrb, host: Node, telling: TellingPanel, note_sink: Call
 	_host = host
 	_telling = telling
 	_note_sink = note_sink
-	_connect_turn_orb()
 	_ensure_fork_panel()
 
 ## Wire the turn orb: it re-emits the existing advance/jump signals, so the Main wiring
 ## (next_turn_requested / alert_focus_requested → MapView.focus_on_tile) is unchanged — the orb just
 ## replaces the old advance-turn button as their source.
-func _connect_turn_orb() -> void:
-	if _turn_orb == null:
-		return
-	if not _turn_orb.is_connected("focus_requested", Callable(self, "_on_turn_orb_focus")):
-		_turn_orb.focus_requested.connect(_on_turn_orb_focus)
-	if not _turn_orb.is_connected("advance_requested", Callable(self, "_on_turn_orb_advance")):
-		_turn_orb.advance_requested.connect(_on_turn_orb_advance)
-	if not _turn_orb.is_connected("proposal_action_requested", Callable(self, "_on_turn_orb_proposal_action")):
-		_turn_orb.proposal_action_requested.connect(_on_turn_orb_proposal_action)
-	if not _turn_orb.is_connected("panel_requested", Callable(self, "_on_turn_orb_panel_requested")):
-		_turn_orb.panel_requested.connect(_on_turn_orb_panel_requested)
-	if not _turn_orb.is_connected("supply_action_requested", Callable(self, "_on_turn_orb_supply_action")):
-		_turn_orb.supply_action_requested.connect(_on_turn_orb_supply_action)
-	if not _turn_orb.is_connected("answer_change_requested", Callable(self, "_on_answer_change_requested")):
-		_turn_orb.answer_change_requested.connect(_on_answer_change_requested)
-	if not _turn_orb.is_connected("answer_link_requested", Callable(self, "_on_answer_link_requested")):
-		_turn_orb.answer_link_requested.connect(_on_answer_link_requested)
+## What is collected here is shown and pressed there.
+func set_needs_controller(needs: NeedsController) -> void:
+	_needs = needs
+	needs.advance_requested.connect(_on_turn_orb_advance)
+	needs.proposal_requested.connect(_on_turn_orb_proposal_action)
+	needs.supply_requested.connect(_on_turn_orb_supply_action)
+	needs.focus_requested.connect(_on_turn_orb_focus)
+	needs.panel_requested.connect(_on_turn_orb_panel_requested)
+	needs.change_requested.connect(_on_answer_change_requested)
+	needs.link_requested.connect(_on_answer_link_requested)
+	needs.battle_card_requested.connect(func(band_id: int) -> void: gates_focus_requested.emit(band_id))
+	_push_attention()
 
 # ---- The Telling: the fork decision surface --------------------------------
 
@@ -164,10 +159,9 @@ func set_stage(stage: StageController) -> void:
 
 ## The strip's badge was pressed: open the orb's attention list (the waiting questions are rows in it).
 func open_attention_list() -> void:
-	if _turn_orb != null:
-		_turn_orb.open_popover()
+	if _needs != null:
+		_needs.open_view()
 
-## The stage's held/waiting set changed: the waiting rows follow it.
 func on_stage_changed() -> void:
 	_push_attention()
 
@@ -370,14 +364,11 @@ func set_starting_loadout_panel(loadout: StartingLoadoutController) -> void:
 ## Forward the authoritative snapshot turn to the orb, so HudLayer.update_overlay's fan-out no longer
 ## touches the orb node directly.
 func set_turn(turn: int) -> void:
-	if _turn_orb != null:
-		_turn_orb.set_turn(turn)
+	if _needs != null:
+		_needs.set_turn(turn)
 
-## The orb registry = the cached band/expedition producers + the cached knowledge producer + the fork
-## producer, pushed as ONE replace. `TurnOrb.set_attention` replaces wholesale, so every half must fold
-## in here rather than call it separately — a second call would wipe every row the others produced.
 func _push_attention() -> void:
-	if _turn_orb == null:
+	if _needs == null:
 		return
 	var attention: Array = _band_attention.duplicate(true)
 	attention.append_array(_event_attention)
@@ -390,8 +381,7 @@ func _push_attention() -> void:
 	attention.append_array(_pending_fork_attention())
 	attention.append_array(_gates_blocking_attention())
 	attention.append_array(_waiting_attention())
-	_turn_orb.set_attention(attention)
-	_turn_orb.set_answered(_answered_rows())
+	_needs.set_rows(attention, _answered_rows())
 
 ## Is this pending fork answered? The sim keeps an answered fork in `pending_forks` until the turn resolves, with
 ## `answered_choice` naming the choice on record (`""` = unanswered).
@@ -463,12 +453,17 @@ func _answered_rows() -> Array:
 		var fork: Dictionary = fork_variant
 		rows.append({
 			"kind": HudAttentionVocab.ATTENTION_KIND_ANSWERED_DECISION,
-			"label": HudAttentionVocab.ATTENTION_DECISION_LABEL,
+			# The question, then the answer under it.
+			"label": _asked(fork, register),
 			"detail": _choice_label(fork, String(fork.get("answered_choice", "")), register),
 		})
 	rows.append_array(_camp_answered)
 	rows.append_array(_battle_rows)
 	return rows
+
+func _asked(fork: Dictionary, register: String) -> String:
+	var said := NarrativeForkPanel.text_in_register(fork.get("narration", []), register)
+	return said if said != "" else HudAttentionVocab.ATTENTION_DECISION_LABEL
 
 ## The words of the choice `choice_id` on `fork`, in the player's register.
 func _choice_label(fork: Dictionary, choice_id: String, register: String) -> String:
@@ -485,69 +480,11 @@ func _fork_row_detail(fork: Dictionary, register: String) -> String:
 		return narration
 	return narration.substr(0, HudAttentionVocab.ATTENTION_DECISION_DETAIL_MAX_CHARS).strip_edges() + HudAttentionVocab.ATTENTION_DECISION_DETAIL_ELLIPSIS
 
-var _battle_caption: PanelContainer = null
-var _battle_caption_text := ""
+## The camps ending the turn would fight (`CampStoryController.fights`).
+func set_fights(fights: Array) -> void:
+	if _needs != null:
+		_needs.set_fights(fights)
 
-## The End-turn control's caption while a camp has an army at its gates ("End turn · battle at <camp>"); `""` clears it.
-func set_battle_caption(text: String) -> void:
-	if _battle_caption_text == text:
-		return
-	_battle_caption_text = text
-	_refresh_battle_caption()
-
-func battle_caption() -> Control:
-	return _battle_caption
-
-func _refresh_battle_caption() -> void:
-	if _battle_caption_text == "":
-		if _battle_caption != null:
-			_battle_caption.visible = false
-		return
-	if _battle_caption == null:
-		_battle_caption = PanelContainer.new()
-		_battle_caption.name = "BattleCaption"
-		_battle_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var label := Label.new()
-		label.name = "Text"
-		label.add_theme_font_size_override("font_size", HudCampStoryVocab.CHIP_FONT_SIZE)
-		label.add_theme_color_override("font_color", HudStyle.DANGER)
-		_battle_caption.add_child(label)
-		var box := StyleBoxFlat.new()
-		box.bg_color = HudStyle.PANEL_SOLID
-		box.border_color = HudStyle.DANGER
-		box.set_border_width_all(1)
-		box.set_corner_radius_all(HudCampStoryVocab.CHIP_RADIUS)
-		box.content_margin_left = HudCampStoryVocab.CHIP_PAD_X
-		box.content_margin_right = HudCampStoryVocab.CHIP_PAD_X
-		box.content_margin_top = HudCampStoryVocab.CHIP_PAD_Y
-		box.content_margin_bottom = HudCampStoryVocab.CHIP_PAD_Y
-		_battle_caption.add_theme_stylebox_override("panel", box)
-		_battle_caption.z_index = HudCampStoryVocab.CHIP_Z
-		_host.add_child(_battle_caption)
-		_battle_caption.resized.connect(_place_battle_caption)
-		_turn_orb.resized.connect(_place_battle_caption)
-		_turn_orb.item_rect_changed.connect(_place_battle_caption)
-		_turn_orb.get_viewport().size_changed.connect(_place_battle_caption)
-	(_battle_caption.get_node("Text") as Label).text = _battle_caption_text
-	_battle_caption.visible = true
-	_battle_caption.reset_size()
-	_place_battle_caption()
-	# The orb's own layout may not have settled the frame the chip is first shown on.
-	_place_battle_caption.call_deferred()
-
-## The chip sits to the orb disc's LEFT, vertically centred on it, from the orb's live rect so it follows a resize,
-## an interface-scale change or the orb moving. The orb's popover opens ABOVE the disc, so the left side is clear.
-func _place_battle_caption() -> void:
-	if _battle_caption == null or _turn_orb == null or not _battle_caption.visible:
-		return
-	var orb := _turn_orb.orb_rect()
-	var size := _battle_caption.get_combined_minimum_size()
-	_battle_caption.global_position = Vector2(
-		orb.position.x - HudCampStoryVocab.CHIP_ORB_GAP - size.x,
-		orb.position.y + (orb.size.y - size.y) * 0.5)
-
-## Open the panel automatically the FIRST time a fork appears — an identity-defining moment should not
-## wait behind a click. Tracked by beat_id so a dismissed fork does not re-open every snapshot.
 func _maybe_auto_open_fork() -> void:
 	var fork := _first_unanswered_fork()
 	if fork.is_empty():

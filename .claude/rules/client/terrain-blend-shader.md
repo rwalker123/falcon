@@ -270,8 +270,10 @@ speckle, and the height term is a no-op on smooth low-variance water anyway.
       with the grey hex; the bank is a slim annulus with its own soft alpha. State 17's fixture carries no
       `underlying_terrain`, so its hexes still key on the bank layer and its sweep still bites — judge a
       profile there only for that reason; `BANK_shipped` now renders as `BANK_off`.
-    * **Shipped:** `alluvial_plain` (id 10) **(2.2 / 1.9 / 2.2)** — the dark outlier (mean luma ~55) that is
-      high-contrast against most of its neighbours, prairie (~112) above all. Chosen on `blend_probe` state
+    * **Shipped:** `alluvial_plain` (id 10) **(2.2 / 1.9 / 2.2)**. The profile was tuned when the texture was
+      dark tilled soil (mean luma ~55) and high-contrast against most of its neighbours, prairie (~112) above
+      all. The texture is meadow green now (mean luma ~112): the tone gap is gone, the hue gap against prairie
+      is not, and the wide seam still serves it. Chosen on `blend_probe` state
       **22 (ECO)**, AFTER the antisymmetric-wobble fix (with the step gone, the global ecotone still left an
       isolated alluvial hex a soft-rimmed hexagon). `1.6/1.4/1.8` still read as a hexagon; `2.6/2.2/2.6` (the
       bank's) hazed the isolated alluvial hex into a smear. Both isolated-hex crops keep solid interiors at
@@ -911,7 +913,7 @@ as a silty **BANK with a wide channel through it**. The old `HydrologyOverlay` p
       uniform via `RIVER_DEFAULT_NAVIGABLE_BANK_WIDTH`).
     - The bank's base texture (`textures/base/37_navigable_river.png`) is still the **BANK ground**
       (placeholder: a copy of `09_floodplain`; real silty-bank art lands later) and its config `color` (the
-      fallback solid + minimap pixel) is a bank tone. The id-37 entry carries **no `blend_profile`** — its
+      fallback solid + small-map colour) is a bank tone. The id-37 entry carries **no `blend_profile`** — its
       2.6 one retired with the base-layer keying above (see Edge Blending). **The `blend_class` G-channel code stays
       "flat" (from terrain 37)** — since both the valley base and its flat neighbours are flat class, the
       flat↔flat blend fires and the navigable hex body merges seamlessly into the surrounding land with no
@@ -1093,6 +1095,11 @@ as a silty **BANK with a wide channel through it**. The old `HydrologyOverlay` p
   the boundary wrap 4+ sides of the same hexagon, manufacturing a honeycomb that real hydrology (a downhill
   walk on the corner lattice) never produces — the original fixture did exactly that and made the render
   look far worse than it is.
+
+## The map view draws one copy of the world
+
+`col_window` limits the shader to the columns `[x, x + y)` of the known land (`map-renderers.md` → "The map
+view"); `y = 0` draws them all. `fog_color` is `MapView.unknown_fill()`.
 
 ## Water surface
 

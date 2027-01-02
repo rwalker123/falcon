@@ -67,6 +67,8 @@ const CLASS_MAP_MOTION := "map_motion"
 const CLASS_MAP_VIEW := "map_view"
 ## The HUD surfaces (I V R F and the backquote workbench) — polled in `Main._process`.
 const CLASS_PANEL_TOGGLE := "panel_toggle"
+## Turning a big view's pages (Page Up / Page Down) — read by the view that is up, through `page_direction`.
+const CLASS_PAGE := "page"
 ## The way out. **Allowed under every owner**, and routed by `Main.escape_claimant`.
 const CLASS_ESCAPE := "escape"
 
@@ -87,6 +89,7 @@ const SITE_MAP_PROCESS := "MapView._process"
 const SITE_MAP_UNHANDLED := "MapView._unhandled_input"
 const SITE_MAIN_PROCESS := "Main._process"
 const SITE_MAIN_UNHANDLED := "Main._unhandled_input"
+const SITE_PAGE_DIRECTION := "KeyboardArbiter.page_direction"
 
 ## **EVERY GAMEPLAY KEY THE CLIENT READS.** One row per key; `id` is the action name for the two
 ## action kinds and a descriptive name for a raw key. `keycode` is authoritative for
@@ -116,6 +119,12 @@ const REGISTRY := [
 		"keycode": KEY_O, "site": SITE_MAP_UNHANDLED},
 	{"id": "map_living_names", "class": CLASS_MAP_VIEW, "kind": KIND_KEYCODE,
 		"keycode": KEY_N, "site": SITE_MAP_UNHANDLED},
+	{"id": "map_view", "class": CLASS_MAP_VIEW, "kind": KIND_KEYCODE,
+		"keycode": KEY_M, "site": SITE_MAP_UNHANDLED},
+	{"id": "map_view_zoom_in", "class": CLASS_MAP_VIEW, "kind": KIND_KEYCODE,
+		"keycode": KEY_EQUAL, "site": SITE_MAP_UNHANDLED},
+	{"id": "map_view_zoom_in_keypad", "class": CLASS_MAP_VIEW, "kind": KIND_KEYCODE,
+		"keycode": KEY_KP_ADD, "site": SITE_MAP_UNHANDLED},
 	{"id": "toggle_inspector", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
 		"keycode": KEY_I, "site": SITE_MAIN_PROCESS},
 	{"id": "toggle_victory", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
@@ -137,6 +146,10 @@ const REGISTRY := [
 	# with the rest of the class. It is the one panel-toggle row with no panel: the "panel" is the overlay.
 	{"id": "playtest_report", "class": CLASS_PANEL_TOGGLE, "kind": KIND_POLLED_ACTION,
 		"keycode": KEY_F1, "site": SITE_MAIN_PROCESS},
+	{"id": "ui_page_up", "class": CLASS_PAGE, "kind": KIND_EVENT_ACTION,
+		"keycode": KEY_PAGEUP, "site": SITE_PAGE_DIRECTION},
+	{"id": "ui_page_down", "class": CLASS_PAGE, "kind": KIND_EVENT_ACTION,
+		"keycode": KEY_PAGEDOWN, "site": SITE_PAGE_DIRECTION},
 	{"id": "ui_cancel", "class": CLASS_ESCAPE, "kind": KIND_EVENT_ACTION,
 		"keycode": KEY_ESCAPE, "site": SITE_MAIN_UNHANDLED},
 	{"id": "targeting_cancel", "class": CLASS_ESCAPE, "kind": KIND_KEYCODE,
@@ -207,6 +220,29 @@ static func is_escape_key(event: InputEvent) -> bool:
 	if key == null:
 		return false
 	return key.pressed and not key.echo and key.keycode == KEY_ESCAPE
+
+## Which way a Page Up / Page Down press turns: -1, 1, or 0 for any other event.
+static func page_direction(event: InputEvent) -> int:
+	if event.is_action_pressed("ui_page_down"):
+		return 1
+	if event.is_action_pressed("ui_page_up"):
+		return -1
+	return 0
+
+## Which way a press leaves a typed field: Tab and Down go on (1), Shift+Tab and Up go back (-1), 0 for
+## any other event. Focus navigation, not a gameplay key, so it has no registry row.
+static func field_exit_step(event: InputEvent) -> int:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return 0
+	match key.keycode:
+		KEY_TAB:
+			return -1 if key.shift_pressed else 1
+		KEY_DOWN:
+			return 1
+		KEY_UP:
+			return -1
+	return 0
 
 ## **THE SUBMIT CHORD** — Ctrl/Cmd+Enter, which the playtest report's note field sends with. Lives here
 ## because this file is the one place keycodes may be compared. Echo repeats are dropped.

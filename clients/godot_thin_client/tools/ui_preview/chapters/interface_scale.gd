@@ -20,7 +20,7 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 15
+const EXPECTED_CHECKPOINTS := 27
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 
@@ -39,6 +39,21 @@ const SCALE_TERRAIN_ID := 11
 ## How far a length may drift and still count as unchanged. A pixel, because the quantities compared
 ## are viewport extents and hex radii in a float pipeline, not integers.
 const SCALE_EPSILON_PX := 1.0
+
+## The size rule's own table: window pixels, `ui_scale`, and the logical canvas it must give. The last
+## row is the cap: 150% on a 1280x800 window stops at the 1280x800 canvas.
+const SIZE_RULE_BASE := Vector2(1920, 1080)
+const SIZE_RULE_CASES: Array = [
+	[Vector2(1280, 800), 1.0, Vector2(1280, 800)],
+	[Vector2(3840, 1050), 1.0, Vector2(3840, 1050)],
+	[Vector2(1920, 1080), 1.0, Vector2(1920, 1080)],
+	[Vector2(2560, 1440), 1.0, Vector2(1920, 1080)],
+	[Vector2(1280, 720), 1.0, Vector2(1422.2222, 800.0)],
+	[Vector2(1280, 800), 1.5, Vector2(1280, 800)],
+	[Vector2(1920, 1080), 1.5, Vector2(1280, 720)],
+]
+## The window the live half of the size rule is run in.
+const SIZE_RULE_WINDOW := Vector2i(1280, 800)
 
 ## The map under test, alive for the length of this chapter only.
 var _map: Node2D = null
@@ -85,6 +100,8 @@ func run(harness) -> void:
 	_assert_scale_holds(ClientSettings.UI_SCALE_MAX)
 	await h._save("interface_scale_large")
 
+	await _walk_size_rule()
+
 	# RESTORE, and assert the restore landed — a leaked scale corrupts every later frame silently, so
 	# "we set it back" is exactly the kind of claim that must not be taken on trust.
 	await _apply_scale(ClientSettings.UI_SCALE_DEFAULT)
@@ -92,6 +109,46 @@ func run(harness) -> void:
 		is_equal_approx(h.get_window().content_scale_factor, float(ClientSettings.UI_SCALE_DEFAULT)))
 	_map.queue_free()
 	_map = null
+
+
+## The size rule: the table through the pure function, then the live applier in a small window with the
+## rule switched on. The map must be drawn exactly as it is with the rule off.
+func _walk_size_rule() -> void:
+	var scaler: Node = h.get_node("/root/UiScaler")
+	for row: Array in SIZE_RULE_CASES:
+		var got: Vector2 = scaler.canvas_for(row[0], SIZE_RULE_BASE, row[1])
+		h._assert_hud("size rule: %s at %.2f gives a %s canvas (got %s)"
+			% [str(row[0]), row[1], str(row[2].round()), str(got.round())],
+			got.distance_to(row[2]) <= SCALE_EPSILON_PX)
+
+	await _apply_scale(ClientSettings.UI_SCALE_DEFAULT)
+	var pinned: Vector2i = h._canvas_size
+	h._canvas_size = SIZE_RULE_WINDOW
+	await h._settle()
+	var screen_without: Vector2 = _map.screen_size_local()
+	var radius_without: float = _map.last_hex_radius
+
+	scaler.fit_in_harness = true
+	scaler.apply()
+	await h._settle()
+	var canvas: Vector2 = h.get_viewport().get_visible_rect().size
+	h._assert_hud("size rule: a %s window lays out at %s (got %s)"
+		% [str(SIZE_RULE_WINDOW), str(SIZE_RULE_WINDOW), str(canvas.round())],
+		canvas.distance_to(Vector2(SIZE_RULE_WINDOW)) <= SCALE_EPSILON_PX)
+	h._assert_hud("size rule: the map's screen extent holds still (%s local px)"
+		% str(_map.screen_size_local()),
+		_map.screen_size_local().distance_to(screen_without) <= SCALE_EPSILON_PX)
+	h._assert_hud("size rule: the hexes hold their size (radius %.2f)" % _map.last_hex_radius,
+		absf(_map.last_hex_radius - radius_without) <= SCALE_EPSILON_PX)
+	await h._save("interface_scale_size_rule")
+
+	scaler.fit_in_harness = false
+	scaler.apply()
+	h._canvas_size = pinned
+	await h._settle()
+	h._assert_hud("size rule: the harness canvas is restored",
+		h.get_window().size == pinned
+		and is_equal_approx(h.get_window().content_scale_factor, float(ClientSettings.UI_SCALE_DEFAULT)))
 
 
 ## Push a scale the way the Options slider does — through `ClientSettings.changed`, so `UiScaler` and

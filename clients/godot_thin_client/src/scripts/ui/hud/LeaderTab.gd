@@ -76,8 +76,11 @@ static func _row(faction: int, leader: Dictionary, places: Array, by_key: Dictio
 	var held := LeaderRules.held_key(leader)
 	var where := LeaderRules.where(leader, by_key) if by_key.has(held) \
 		else V.TAB_FROM_FORMAT % LeaderRules.home_label(leader, places, by_key)
-	words.add_child(LeaderSheet._clipped(V.TAB_ROW_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], where],
-		V.SMALL_FONT_SIZE, HudStyle.INK_DIM))
+	# What a leader is and where wraps, so no name is cut.
+	var sub := LeaderSheet._label(V.TAB_ROW_SUB_FORMAT % [leader[V.KEY_SPECIALTY_WORD], where],
+		V.SMALL_FONT_SIZE, HudStyle.INK_DIM)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(sub)
 	face.add_child(words)
 	var door := LeaderBlock.door(face, String(leader[V.KEY_NAME]), id, func() -> void: on_open.call(id))
 	door.size_flags_horizontal = Control.SIZE_EXPAND_FILL

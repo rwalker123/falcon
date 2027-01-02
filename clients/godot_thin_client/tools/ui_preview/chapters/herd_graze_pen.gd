@@ -17,6 +17,8 @@ const KnowledgeFx := preload("res://tools/ui_preview/fixtures_knowledge.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 ## The test tree's one transcription of the sim's rung derivation: a fixture states its standing
 ## rung off its own flags through this, and re-stamps after any mutation of them.
 const RungFx := preload("res://tools/ui_preview/fixtures_rung.gd")
@@ -360,7 +362,7 @@ func _depleted_corral_herd_fixture() -> Dictionary:
 ## `Fed:` row reads **"100% — all pasture"** — the ONE state in the corpus where the land covers the
 ## pen outright, so the row has no second term and nothing to split. This is the state the Extend-pen
 ## affordance renders on — a built pen, no ring in flight (`pen_extend_progress` 0), so
-## `_build_herd_assign_controls` shows the "Extend pen" button.
+## the herd offers "Extend pen".
 func _self_feeding_pen_herd_fixture() -> Dictionary:
 	var fixture := HerdFx.domesticated_herd_fixture()
 	fixture["pen_radius"] = 2
@@ -377,7 +379,7 @@ func _self_feeding_pen_herd_fixture() -> Dictionary:
 	return fixture
 
 ## The SAME pen mid-EXTENSION (Grazing 2d-γ): the keeper is fencing the next ring, so
-## `_build_herd_assign_controls` replaces the "Extend pen" button with a WARN-amber "Fencing 60%"
+## "Extend pen" gives way to a WARN-amber "Fencing 60%"
 ## badge. Partial pasture (60%) with the inherited fodder draw covering the rest of a fed pen, so the
 ## `Fed:` row reads "100% — 60% pasture · 40% fodder".
 ##
@@ -416,7 +418,7 @@ const PEN_FED_UNFODDERED_NEEDLE := "Fed: ⚠ 40% — 40% pasture · no fodder ·
 ## its build meter — no fed percentage welded on, and above all not the word "starving", which is the
 ## whole regression risk of collapsing `corral_built_label` down to the badge. Matched lowercased, so
 ## a re-introduced "⚠ Starving — 47% fed" fails however it is capitalized.
-const CORRAL_BADGE_NEEDLE := "Corral: 🐄 Corralled 100%"
+const CORRAL_BADGE_NEEDLE := "Corral: 🐄 Penned 100%"
 
 const RETIRED_STARVING_WORD := "starving"
 
@@ -446,71 +448,6 @@ func _extending_pen_herd_fixture() -> Dictionary:
 	fixture["pen_extend_cost"] = PEN_RING_WORK_COST
 	return fixture
 
-
-## ⛔ **THIS CLAIM IS INVERTED, NOT DELETED** (`docs/plan_standing_upkeep.md` §4.9 item 12c). It read
-## *"THE BADGE QUOTES THE PAIR, NOT THE NUMERATOR"* — reported from play as `Fencing 6900%`, the ring
-## meter having moved from a normalized `0..1` fraction to WORK UNITS while the badge went on scaling
-## the raw field by 100 — and it asserted the NUMBER on both the pill and its hover, at both the
-## builder and the in-place patch (`_update_extend_pen_control`, a known drift pair).
-##
-## ⛔ **PAIRED WITH A LIVENESS CLAIM, or it passes on a drawer that renders nothing.** The herd's
-## action row still has to draw what it always drew beside them — the standing summary and the
-## `Assign …  ▸` button — and a containment test alone cannot tell "the badge retired" from "the whole
-## drawer broke". `band_panel_preview` carries the positive half: that the ring is declarable from the
-## work row's mark.
-func _assert_pen_controls_left_the_tile_card() -> void:
-	var host: Node = h._hud._drawercompose._herd_assign_controls
-	if host == null:
-		h._fail("the herd drawer has no action row at all — nothing to judge")
-		return
-	var faces: Array[String] = []
-	for child in host.get_children():
-		if child is Label:
-			faces.append((child as Label).text)
-		elif child is Button:
-			faces.append((child as Button).text)
-	# ⛔ **THE PRECONDITION, and without it both negatives below are free.** "No `Fencing` badge" is
-	# trivially true of a pen with no ring going up, so the fixture is asserted to really BE
-	# mid-extension first — through `pen_extend_fraction`, the one division that meter has ever had.
-	var fixture := _extending_pen_herd_fixture()
-	h._assert_hud("the pen under test really has a ring mid-flight (%d%% of its work banked)"
-			% PEN_RING_PERCENT,
-		SourceForecast.pen_ring_is_in_flight(fixture)
-			and HudFormat.progress_percent(SourceForecast.pen_extend_fraction(fixture))
-				== PEN_RING_PERCENT)
-	# THE LIVENESS HALF, so the two negatives below cannot pass on an empty drawer.
-	h._assert_hud("the extending pen's herd drawer still draws its action row (%s)" % str(faces),
-		not host.get_children().is_empty())
-	h._assert_hud("…and the `Fencing N%` badge is gone from it — the ring's build chip dates it now",
-		_fencing_badge() == null)
-	h._assert_hud("…and so is the `Extend pen` button, which is a `⌃` on the work row's mark now",
-		_extend_pen_button() == null)
-
-## The retired WARN-amber pill, still searched for BY ITS OWN WORDS. `PEN_FENCING_LABEL` retired with
-## it, so the needle is spelled here: **a retired thing needs a test that it is gone**, and a needle
-## reached through a const that no longer exists is a test that cannot fail.
-const RETIRED_FENCING_BADGE_NEEDLE := "Fencing"
-
-## …and the retired button, the same way. `PEN_EXTEND_LABEL` is gone too.
-const RETIRED_EXTEND_PEN_NEEDLE := "Extend pen"
-
-func _fencing_badge() -> Label:
-	var host: Node = h._hud._drawercompose._herd_assign_controls
-	if host == null:
-		return null
-	for child in host.get_children():
-		if child is Label and (child as Label).text.begins_with(RETIRED_FENCING_BADGE_NEEDLE):
-			return child as Label
-	return null
-
-func _extend_pen_button() -> Button:
-	var host: Node = h._hud._drawercompose._herd_assign_controls
-	if host == null:
-		return null
-	for child in host.get_children():
-		if child is Button and (child as Button).text == RETIRED_EXTEND_PEN_NEEDLE:
-			return child as Button
-	return null
 
 ## A FODDERED pen (Flora roster F3): the pen draws fodder, its own footprint grazes most of the
 ## feed and its keeper tops the rest up, so it is FULLY FED off BOTH sources — `Fed: 100% — 88%
@@ -554,17 +491,14 @@ func run(harness) -> void:
 	# A band that works NO herd, so the sheet offers each verb (a worked herd offers `Stop working here`).
 	h._hud._band_labor._player_band = _band_without_hunt_rows(BandFx.band_fixture())
 	h._show_herd(HerdFx.herd_fixture())
-	h._compose_herd(HerdFx.herd_fixture())
+	var job: BigView = h._job_herd(HerdFx.herd_fixture())
 	await h._settle()
 	await h._save("herd_verbs")
-	# THE PAIR. Without a wild herd asserted here, "commits with the herders' verb" is satisfied by a
-	# button hard-coded the OTHER way — the same bug with the sides swapped.
-	h._assert_hud("a WILD herd is still staffed by HUNTERS and still commits `Hunt Here`",
-		Readout.crew_row_label(h._hud._drawercompose._compose_sheet)
-				== HudComposeVocab.HUNT_CREW_LABEL.to_upper()
-			and Q.compose_commit_button(h._hud._drawercompose._compose_sheet) != null
-			and Q.compose_commit_button(h._hud._drawercompose._compose_sheet).text
-				== HudComposeVocab.ASSIGN_LOCAL_HUNT_BUTTON)
+	# THE PAIR. Without a wild herd asserted here, "a managed herd is staffed by herders" is satisfied
+	# by a heading hard-coded the OTHER way — the same bug with the sides swapped.
+	h._assert_hud("a WILD herd is still staffed by HANDS and started with `%s`" % JobVocab.START,
+		JobReadout.crew_title(job) == JobVocab.HANDS
+			and JobReadout.button(job, JobVocab.START) != null)
 	# ASSERT the HARMLESS case: the base Red Deer carries no combat components (all default 0), so its
 	# component rows all read empty — and crucially NO "Harmless"/"Deadly" verdict word appears (words
 	# don't survive the roster). The rows are the raw components, Elevation-style.
@@ -636,7 +570,7 @@ func run(harness) -> void:
 	await h._settle()
 	await h._save("herd_predator_heading")
 	h._assert_hud("a pack that has set off names the camp on its card",
-		h._hud.occupant_detail.text.contains("Heading for %s"
+		Readout.picked_text(h).contains("Heading for %s"
 			% HudFormat.band_name(camp)))
 	h._hud._band_labor._player_bands = bands_before
 	# A HERBIVORE (the deer, prey_sense_radius absent/0) is byte-for-byte unchanged — still "game".
@@ -699,7 +633,7 @@ func run(harness) -> void:
 	await h._save("herd_grazing_small_game")
 
 	# State 3c — a domesticated + corralled herd: the drawer shows "Husbandry 🐄 Domesticated"
-	# AND "Corral 🐄 Corralled" (SIGNAL tint), the herd end of the intensification ladder — and NO cost
+	# AND "Corral 🐄 Penned" (SIGNAL tint), the herd end of the intensification ladder — and NO cost
 	# row beneath them, a pen billing the food larder for nothing. What it does carry is the `Fed:` row,
 	# "100% — 0% pasture · 100% fodder": barren footprint, fodder doing the whole job, nothing owed.
 	h._show_herd(HerdFx.domesticated_herd_fixture())
@@ -756,17 +690,16 @@ func run(harness) -> void:
 	# is only ever *am I short*, which is the shed sentence and the rung row's own mark.
 	h._assert_hud("an under-kept herd prints no sentence about it: the mark and its hover carry the news",
 		not _lines_any_contain(under_lines, "drifting off")
-		and not _lines_any_contain(under_lines, "Under-herded")
-		and not _lines_any_contain(under_lines, HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD))
-	# **THE ROW IS THE MARK ALONE** — no `drifting`, no `slipping` — and the remedy on the row's hover
+		and not _lines_any_contain(under_lines, "Under-herded"))
+	# **THE ROW IS THE MARK AND `drifting`** (the mark is stripped in the card's look) — and the remedy on the row's hover
 	# is the Husbandry note rather than the Agriculture one. The two
 	# webs' pair is asserted together, since one picker answering both is a wrong answer that looks
 	# like a right one.
-	h._assert_hud("…and the built rung reads a bare ⚠, with what is lost and the hands wanted on its hover",
+	h._assert_hud("…and the built rung reads `drifting`, with what is lost and the hands wanted on its hover",
 		_line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).ends_with(
-			HudSelectionVocab.RUNG_HAZARD_GLYPH)
+			"%s %s" % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD])
 		and not _line_with_key(under_lines, DetailFormat.HUSBANDRY_ROW).contains(
-			HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD)
+			HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD)
 		and _herd_under_kept_hover(_under_herded_herd_fixture())
 			== DetailFormat.HERDERS_SHED_HOVER_FORMAT % SourceForecast.keepers_wanted(
 				_under_herded_herd_fixture(), HudComposeVocab.BARE_FORECAST_PREFIX))
@@ -818,6 +751,14 @@ func run(harness) -> void:
 		and not _lines_any_contain(unpaid_lines, RETIRED_AT_RISK_ROW_NEEDLE)
 		and not _lines_any_contain(unpaid_lines, "the pool covers"))
 
+	# A half-tamed herd whose build still has a count of turns says it is shedding all the same.
+	var shedding := unpaid_tame.duplicate(true)
+	shedding["build_turns_remaining"] = HerdFx.ANIMAL_BUILD_TURNS_REMAINING
+	var shedding_row := _line_with_key(DetailFormat.herd_summary_lines(shedding,
+		h._hud._band_labor.world_herds()), DetailFormat.HUSBANDRY_ROW)
+	h._assert_hud("a half-tamed herd that is shedding reads `drifting` on its row (%s)" % shedding_row,
+		shedding_row.contains(HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD))
+
 	# State 2d-γ self-feeding pen — a radius-2 pen (19 fenced tiles) on lush land: the fenced footprint
 	# grazes the WHOLE feed and no fodder is carried in, so the `Fed:` row reads "100% — all pasture" —
 	# no second term and no shortfall. Also carries the "Pen: radius 2 · 19 tiles" footprint row.
@@ -825,17 +766,33 @@ func run(harness) -> void:
 	# work row's standing-rung mark now, so this drawer states the pen and offers nothing about its size.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_self_feeding_pen_herd_fixture())
-	h._compose_herd(_self_feeding_pen_herd_fixture())
+	h._job_herd(_self_feeding_pen_herd_fixture())
 	await h._settle()
 	await h._save("herd_pen_self_feeding")
 
 	# State 2d-γ extending pen — the SAME pen mid-extension (42 of 70 work banked toward the ring).
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_extending_pen_herd_fixture())
-	h._compose_herd(_extending_pen_herd_fixture())
+	h._job_herd(_extending_pen_herd_fixture())
 	await h._settle()
 	await h._save("herd_pen_extending")
-	_assert_pen_controls_left_the_tile_card()
+	var pen_improve: Array = (h._hud._jobs.model()["columns"] as Array).filter(
+		func(column: Dictionary) -> bool: return String(column["id"]) == "improve")
+	h._assert_hud("a pen's Improve takes the narrow width, so it stays on the first page",
+		pen_improve.size() == 1 and HudLandPanelVocab.column_width(pen_improve[0]) == float(HudLandPanelVocab.COLUMN_WIDTHS["improve"]))
+	var pen_view: BigView = h._hud._jobs.view
+	h._hud._jobs.open_big()
+	await h._settle()
+	h._assert_hud("…its big view writes out the feed, and says nothing of growth a penned herd has none of",
+		JobReadout.unwritten(h._hud._jobs.model(), pen_view).is_empty()
+			and not JobReadout.has_text(pen_view, "at best"))
+	var pen_chart: Dictionary = (h._hud._jobs.model()["sections"] as Array).filter(
+		func(section: Dictionary) -> bool: return String(section[JobVocab.KIND]) == JobVocab.S_CHART)[0]
+	h._assert_hud("…and still what stands in it (%s)" % str(pen_chart["note"]),
+		bool((pen_chart["model"] as Dictionary).get("known", false))
+			or String(pen_chart["note"]).begins_with("now "))
+	h._hud._jobs.close_big()
+	await h._settle()
 
 	# State F3 foddered pen — the pen's TWO feed sources, both stated as SHARES of the one demand:
 	# "Fed: 100% — 88% pasture · 12% fodder", the 12% being `pen_fed_fraction` less
@@ -845,7 +802,7 @@ func run(harness) -> void:
 	# on the wire, so it may not be reconstructed by dividing the draw by a ratio.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_foddered_pen_herd_fixture())
-	h._compose_herd(_foddered_pen_herd_fixture())
+	h._job_herd(_foddered_pen_herd_fixture())
 	await h._settle()
 	await h._save("herd_pen_foddered")
 	# **THE `Fed:` ROW HAS FOUR STATES AND THEY ARE JUDGED IN ONE BLOCK, over four line-sets.** What
@@ -918,7 +875,7 @@ func run(harness) -> void:
 	# picker offers the extractive four with NO Corral rung.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.wild_herd_fixture())
-	h._compose_herd(HerdFx.wild_herd_fixture())
+	h._job_herd(HerdFx.wild_herd_fixture())
 	await h._settle()
 	await h._save("herd_ceiling_wild")
 
@@ -927,7 +884,7 @@ func run(harness) -> void:
 	# policy picker again drops the Corral rung.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_pastoral_herd_fixture())
-	h._compose_herd(_pastoral_herd_fixture())
+	h._job_herd(_pastoral_herd_fixture())
 	await h._settle()
 	await h._save("herd_ceiling_pastoral")
 
@@ -960,59 +917,52 @@ func run(harness) -> void:
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 0.0, "penning": CORRAL_GATE_PENNING}}])
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.corral_locked_herd_fixture())
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	job = h._job_herd(HerdFx.corral_locked_herd_fixture())
 	await h._settle()
 	await h._save("herd_corral_gated")
-	var corral_gated = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet,
-		SourceForecast.IMPROVEMENT_CORRAL)
-	# **THE FAILURE THIS CATCHES IS AN OFFER, not a hidden Label.** Suppressing the reason without
-	# suppressing the control leaves an unchecked, live `Pen this herd` box on a
-	# faction 35% of the way through Penning — a commitment the sim rejects — so the assertion is
-	# ABSENCE, and the DONE label below is what proves the sheet did not simply fail to build.
-	h._assert_hud("a Corral blocked ONLY on knowledge renders NO improvement control on this sheet",
-		corral_gated == null)
-	# The whole reason string, so this is safe to ask of the SHEET AT LARGE where the bare word
-	# "Penning" is not (it also appears in the top-bar strip and in a hint's craft clause — exactly how
-	# the `two_meter_split` assertion below once passed for the wrong reason). Suppressed must mean it
-	# appears NOWHERE, including in the note slot beneath a control.
-	h._assert_hud("…and the knowledge reason it would have carried appears nowhere on the sheet",
-		not Q.has_label_containing(h._hud._drawercompose._compose_sheet,
-			HudFloraVocab.GATE_REASON_PENNING_KNOWLEDGE_FORMAT % [
-				HudFormat.progress_percent(CORRAL_GATE_PENNING),
-				FoodIcons.for_floor_zone(SourceForecast.FLOOR_ZONE_PEAK)]))
-	# …and the removal is a progression rather than a hole, on this web too: the ASIDE is naming the
+	# **THE FAILURE THIS CATCHES IS AN OFFER.** A faction 35% of the way through Penning must meet no
+	# `Build` on the Corral rung — a commitment the sim rejects. The rung itself stays on the ladder,
+	# locked, and the DONE row below is what proves the job did not simply fail to build.
+	var locked_herd := HerdFx.corral_locked_herd_fixture()
+	h._assert_hud("a Corral blocked ONLY on knowledge offers NO press on this job",
+		JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL) == null
+			and JobReadout.improve_row(job,
+				_rung_name(SourceForecast.IMPROVEMENT_CORRAL, locked_herd)) != "")
+	# The whole reason string, so this is safe to ask of the job at large where the bare word
+	# "Penning" is not. The ladder states it on the rung's hover, never as a line.
+	h._assert_hud("…and the knowledge reason is on the rung's hover, on no line of the job",
+		not JobReadout.has_text(job, _penning_reason())
+			and JobReadout.tooltip_containing(job.section(JobVocab.S_IMPROVE), _penning_reason()) != "")
+	# …and the removal is a progression rather than a hole, on this web too: the NOTES are naming the
 	# craft this herd's standing rung teaches — penning — in the same frame, live.
-	h._assert_hud("…while the aside still names the lesson being earned, so the rung is not silent",
-		Readout.teaching_line(h._hud._drawercompose._compose_sheet).contains(
-			"penning"))
+	h._assert_hud("…while the notes still name the lesson being earned, so the rung is not silent",
+		JobReadout.section_text(job, JobVocab.S_NOTES).contains("penning"))
 	# …and the rung it has already climbed reads as the STATE it is, above the one it cannot start.
-	h._assert_hud("…beneath the DONE label for the rung this herd has climbed",
-		ForageFx.improvement_state(h._hud._drawercompose._compose_sheet,
-			HudConst.LABOR_POLICY_TAME) == ForageFx.IMPROVEMENT_STATE_DONE)
+	var climbed := JobReadout.improve_row(job,
+		_rung_name(SourceForecast.IMPROVEMENT_TAME, locked_herd))
+	h._assert_hud("…the ladder starting above the rung this herd has climbed",
+		climbed == ""
+			and JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_TAME) == null)
 
 	# State 3c-corral-ungated — the SAME herd once Penning is fully known. Nothing about the ANIMAL
 	# changed, so if the box does not go live the gate is keyed to something it should not be.
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 0.0, "penning": 1.0}}])
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.corral_locked_herd_fixture())
-	h._compose_herd(HerdFx.corral_locked_herd_fixture())
+	job = h._job_herd(HerdFx.corral_locked_herd_fixture())
 	await h._settle()
 	await h._save("herd_corral_ungated")
-	var corral_ungated = ForageFx.find_improvement_control(h._hud._drawercompose._compose_sheet,
-		SourceForecast.IMPROVEMENT_CORRAL)
-	# **BY STATE, NOT BY TYPE** (`docs/plan_standing_upkeep.md` §4.7a ①). Every state of this control
-	# is a `Label` now, so the type says nothing; what says the gate cleared is that the state moved
-	# from GATED to OFFERED. The gated frame above pins the other half.
+	var corral_press := JobReadout.improve_button(job, SourceForecast.IMPROVEMENT_CORRAL)
 	h._assert_hud("Penning alone unlocks Corral — the same herd now OFFERS it",
-		corral_ungated != null and String(corral_ungated.get_meta(
-			ForageFx.IMPROVEMENT_STATE_META, "")) == ForageFx.IMPROVEMENT_STATE_OFFERED)
-	# **AND THE ASIDE STOPS TEACHING IT, in the same breath.** This is the animal half of the A/B the
+		corral_press != null and corral_press.text == JobVocab.IMPROVE_GO)
+	# **AND THE NOTES STOP TEACHING IT, in the same breath.** This is the animal half of the A/B the
 	# plant web runs on `forage_lesson_known`: nothing about the herd moved between the two frames, so
 	# the gated one above naming `penning` and this one naming nothing is the whole claim that the line
-	# reads the FACTION and not just the rung. No build is composed here, so no half of the sentence
-	# survives — a line, not a blank.
-	h._assert_hud("…and the aside stops teaching a craft the faction has finished learning",
-		Readout.teaching_line(h._hud._drawercompose._compose_sheet) == "")
+	# reads the FACTION and not just the rung.
+	var ungated_notes := JobReadout.section_text(job, JobVocab.S_NOTES)
+	h._assert_hud("…and the notes stop teaching a craft the faction has finished learning",
+		not ungated_notes.contains("penning")
+			and not ungated_notes.contains(Readout.TEACHING_LESSON_NEEDLE))
 	# **RETIRED — the two CHECKBOX-ART probes** (`docs/plan_standing_upkeep.md` §4.7a ①). They measured
 	# the offered rung's indicator against the panel (Godot's stock `unchecked` art is a filled
 	# near-black square drawn for a LIGHT surface, so it reserved its width and painted nothing) and
@@ -1033,21 +983,15 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	h._hud._band_labor._player_band = _band_without_hunt_rows(BandFx.band_fixture())
 	h._show_herd(HerdFx.corral_ready_herd_fixture())
-	h._compose_herd(HerdFx.corral_ready_herd_fixture(), Spine.COMPOSE_COUNT_UNSET, ForageFx.COMPOSE_FLOOR_UNSET, "corral")
+	job = h._job_herd(HerdFx.corral_ready_herd_fixture())
 	await h._settle()
 	await h._save("herd_corral")
-	# **THE COMMIT VERB FOLLOWS THE CREW NOUN ON THIS WEB TOO, and it did not.** `_herd_crew_noun` has
-	# always resolved Hunters/Herders off the standing rung, and the eyebrow, the stepper and the
-	# drawer's open button all followed — but the commit button was HARD-CODED, so an `ASSIGN HERDERS`
-	# sheet over a `Herders` stepper committed with `Hunt Here`. Reported from play. Asserted with the
-	# stepper beside it, because the claim is that the two agree, not merely that the button changed.
-	h._assert_hud("a managed herd's sheet is staffed by HERDERS",
-		Readout.crew_row_label(h._hud._drawercompose._compose_sheet)
-			== HudComposeVocab.HERD_CREW_LABEL.to_upper())
-	h._assert_hud("…and commits with their own verb, not the hunt one",
-		Q.compose_commit_button(h._hud._drawercompose._compose_sheet) != null
-			and Q.compose_commit_button(h._hud._drawercompose._compose_sheet).text
-				== HudComposeVocab.ASSIGN_LOCAL_HERD_BUTTON)
+	# **THE CREW NOUN FOLLOWS THE STANDING RUNG** — Hands on a wild herd, Herders on a managed one —
+	# and one `Start` begins either.
+	h._assert_hud("a managed herd's job is staffed by HERDERS",
+		JobReadout.crew_title(job) == JobVocab.HERDERS)
+	h._assert_hud("…and starts with the job's one verb",
+		JobReadout.button(job, JobVocab.START) != null)
 	# **WHAT THE GEAR ADDS PER TURN** (`docs/plan_standing_upkeep.md` §4.8) — the readout that is the
 	# ONLY way a player can tell a tool is worth carrying at all: a build's pace is its crew plus this.
 	# **The ANIMAL web is where it is judged**, no plant item declaring the stat yet (issue #539), and
@@ -1061,7 +1005,7 @@ func run(harness) -> void:
 	# Judged as a PAIR with the plant tile beside it, because a line rendered unconditionally would
 	# satisfy the positive alone — and the negative is the `> 0` gate's whole contract: a crew that
 	# carries nothing that helps must read no line, never `−0 work`.
-	var corral_drawer: String = h._hud.occupant_detail.text
+	var corral_drawer: String = Readout.picked_text(h)
 	h._assert_hud("a geared animal build states what its keepers ADD to it each turn",
 		corral_drawer.contains(HudSelectionVocab.BUILD_GEAR_WORK_ROW_FORMAT
 			% DetailFormat.format_work_units(HerdFx.ANIMAL_BUILD_WORK_FROM_GEAR)))
@@ -1088,12 +1032,8 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = under_herded_band
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_under_herded_corral_fixture())
-	# The three-line auto-max idiom (`herd_hunt_automax`): open once so the rung is composed, arm the
-	# one-shot, then re-open so it is consumed against the COMPOSED Corral. Arming before the first open
-	# spends the one-shot on the re-seeded rung instead, and dialing an explicit count would overwrite
-	# whatever auto-max produced — the frame must show auto-max REACHING the cap, not advertising it.
-	h._compose_herd(_under_herded_corral_fixture(), Spine.COMPOSE_COUNT_UNSET, ForageFx.COMPOSE_FLOOR_UNSET, "corral")
-	h._compose_herd(_under_herded_corral_fixture())
+	# No count is dialled: the frame must show the job REACHING the deficit, not being told to.
+	job = h._job_herd(_under_herded_corral_fixture())
 	await h._settle()
 	await h._save("herd_corral_under_herded")
 	# The claim is REACHABILITY, and it is the herder FLOOR that guarantees it: auto-max fills to the
@@ -1101,8 +1041,8 @@ func run(harness) -> void:
 	# because the cap is now the SELECTED STANCE's take-useful raised to the floor (issue #442) rather
 	# than a build verb's 1-worker prep count raised to it — a crew building a pen still hunts, and the
 	# stance says how hard. Asserting equality would pin the old overload's arithmetic.
-	h._assert_hud("the corral crew the sheet staffs reaches the herder deficit, proving it is reachable",
-		Readout.stepper_value(h._hud._drawercompose._compose_sheet) >= UNDER_HERDED_CORRAL_HERDERS_NEEDED)
+	h._assert_hud("the corral crew the job states reaches the herder deficit, proving it is reachable",
+		JobReadout.hands(job) >= UNDER_HERDED_CORRAL_HERDERS_NEEDED)
 	# Restore the reference band (4 herders on game_deer_07) for everything downstream.
 	h._hud._band_labor._player_band = BandFx.band_fixture()
 
@@ -1112,7 +1052,8 @@ func run(harness) -> void:
 	# SHOW that zero and carry the WARN "⚠ Too depleted to pen" note, never suppress it as missing data.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_depleted_corral_herd_fixture())
-	h._compose_herd(_depleted_corral_herd_fixture(), Spine.COMPOSE_COUNT_UNSET, ForageFx.COMPOSE_FLOOR_UNSET, "corral")
+	job = h._job_herd(_depleted_corral_herd_fixture(), Spine.COMPOSE_COUNT_UNSET,
+		ForageFx.COMPOSE_FLOOR_UNSET, "corral")
 	await h._settle()
 	await h._save("herd_corral_depleted")
 	# **THE WARNING HAS OUTLIVED TWO HOMES FOR THE ZERO IT EXPLAINS** — a deal LINE, then the control's
@@ -1120,16 +1061,16 @@ func run(harness) -> void:
 	# throughout (the slot the paused-build line uses), because it is a warning about the RUNG. This
 	# frame is the only one that produces it, so it is where a silent loss would show. The zero is
 	# asserted beside it: a note over a suppressed payoff warns about a number the player cannot see.
-	h._assert_hud("…beside a readout row that still states the zero payoff, bare and unsubtracted",
-		Readout.improvement_deal_text(h._hud._drawercompose._compose_sheet)
-			.contains(SourceForecast.PICKER_FOOD_PRODUCT_FORMAT
-				% SourceForecast.format_magnitude(0.0)))
-	h._assert_hud("…and the strip's ⚠ carries the `Too depleted to pen` warning the retired control wore",
-		(ForageFx.strip_model(h._hud._drawercompose._compose_sheet).get(WorkStrip.M_WARN_LINES, []) as Array)
-			.has(HudComposeVocab.IMPROVEMENT_DEAL_DEPLETED_NOTE))
-	h._assert_hud("…and the box's own face carries no payoff to state it a second time",
-		not ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-			SourceForecast.IMPROVEMENT_CORRAL).contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
+	var depleted_row := JobReadout.improve_row(job,
+		_rung_name(SourceForecast.IMPROVEMENT_CORRAL, _depleted_corral_herd_fixture()))
+	h._assert_hud("…beside a note that still states the zero payoff, bare and unsubtracted",
+		JobReadout.section_text(job, JobVocab.S_IMPROVE).contains(
+			SourceForecast.PICKER_FOOD_PRODUCT_FORMAT % SourceForecast.format_magnitude(0.0)))
+	h._assert_hud("…and the job carries the `Too depleted to pen` warning the retired control wore",
+		JobReadout.has_text(job, HudComposeVocab.IMPROVEMENT_DEAL_DEPLETED_NOTE.trim_prefix("⚠ "))
+			and not JobReadout.has_text(job, "⚠"))
+	h._assert_hud("…and the rung's own row carries no payoff to state it a second time",
+		depleted_row != "" and not depleted_row.contains(ForageFx.IMPROVEMENT_PAYOFF_NEEDLE))
 
 	# ---- THE INTENSIFICATION LADDER, slice 6b -----------------------------------------------------
 	# THE TWO-METER SPLIT (docs/plan_intensification_ladder.md §4.1) — the headline of this slice, and
@@ -1159,7 +1100,7 @@ func run(harness) -> void:
 	h._hud.update_intensification([{"faction": 0, "knowledges": {"cultivation": 1.0, "herding": 1.0, "seed_selection": 0.12, "penning": TWO_METER_PENNING}}])
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.fully_tamed_herd_fixture())
-	h._compose_herd(HerdFx.fully_tamed_herd_fixture())
+	job = h._job_herd(HerdFx.fully_tamed_herd_fixture())
 	await h._settle()
 	await h._save("two_meter_split")
 	# THE TWO-METER SPLIT'S OWN INVARIANT, asked of the three SPECIFIC controls that carry it. The pair
@@ -1181,10 +1122,9 @@ func run(harness) -> void:
 		is_equal_approx(h._hud._topbar.faction_knowledge(HudConst.PLAYER_FACTION_ID,
 			HudFloraVocab.KNOWLEDGE_TRACK_PENNING), TWO_METER_PENNING))
 	h._assert_hud("…and THIS HERD's own progress lives in its own drawer's Husbandry row",
-		Q.has_label_containing(h._hud.occupant_detail,
-			DetailFormat.rung_badge_markup(DetailFormat.husbandry_built_label())))
+		Readout.picked_text(h).contains(DetailFormat.husbandry_built_label()))
 	h._assert_hud("…and no knowledge percent leaks into the drawer, where it would read as a stat of the animal",
-		not Q.has_label_containing(h._hud.occupant_detail,
+		not Readout.picked_text(h).contains(
 			KnowledgeFx.label_for(HudFloraVocab.KNOWLEDGE_TRACK_PENNING)))
 	# **THE GATED-CORRAL BRIDGE ASSERTION IS REMOVED, NOT WEAKENED.** It read the gated Corral control's
 	# own face — "Your people know Penning 45% — ♻ hunt a tamed herd to learn it" — and the compose
@@ -1196,9 +1136,8 @@ func run(harness) -> void:
 	# THE BRIDGE, as it now stands — the aside's teaching line, read BY META so neither the hint text
 	# nor the top-bar strip can satisfy it. It names the CRAFT and not the percent, which is the honest
 	# claim: the sheet is where the lesson is being earned, the strip is where its progress is read.
-	h._assert_hud("…and the aside's teaching line is the bridge: the craft this herd's rung teaches",
-		Readout.teaching_line(h._hud._drawercompose._compose_sheet).contains(
-			"penning"))
+	h._assert_hud("…and the notes' teaching line is the bridge: the craft this herd's rung teaches",
+		JobReadout.section_text(job, JobVocab.S_NOTES).contains("penning"))
 
 	# State 6b-tame — the ◎ Tame affordance itself: a 6th option in the LOCAL hunt picker, beside
 	# Sustain/Surplus/Deplete/Eradicate/Corral, ENABLED (Herding is known) and selected on a
@@ -1220,11 +1159,11 @@ func run(harness) -> void:
 	h._hud._compose.reset_hunt_source()
 	var stalled_herd := _taming_stalled_herd_fixture()
 	h._show_herd(stalled_herd)
-	h._compose_herd(stalled_herd, Spine.COMPOSE_COUNT_UNSET, SourceForecast.FLOOR_MAX, "tame")
+	job = h._job_herd(stalled_herd, Spine.COMPOSE_COUNT_UNSET, SourceForecast.FLOOR_MAX, "tame")
 	await h._settle()
 	await h._save("herd_tame_stalled")
-	var stalled_face := ForageFx.improvement_face(h._hud._drawercompose._compose_sheet,
-		SourceForecast.IMPROVEMENT_TAME)
+	var stalled_face := JobReadout.improve_row(job,
+		_rung_name(SourceForecast.IMPROVEMENT_TAME, stalled_herd))
 	print("ui_preview: tame stalled  face=%s" % stalled_face)
 	# The PRECONDITIONS: the herd really is standing entirely below the composed floor (`_show_herd`
 	# floorifies the fixture, so the stock is read back off the DICT the sheet was handed rather than
@@ -1235,9 +1174,9 @@ func run(harness) -> void:
 	h._assert_hud("…and the herd is not Thriving, so the retired pause line would have fired",
 		String(stalled_herd["ecology_phase"]) != HudFloraVocab.ECOLOGY_PHASE_THRIVING)
 	h._assert_hud("a stalled Tame quotes NO turns — not the fastest number on the floor axis",
-		not stalled_face.contains(TAME_TURN_ESTIMATE_NEEDLE))
+		stalled_face != "" and not stalled_face.contains(TAME_TURN_ESTIMATE_NEEDLE))
 	h._assert_hud("…and states no PAUSE, the phase gating nothing on this web either",
-		not Q.has_label_containing(h._hud._drawercompose._compose_sheet, RETIRED_PAUSED_NOTE_NEEDLE))
+		not JobReadout.has_text(job, RETIRED_PAUSED_NOTE_NEEDLE))
 
 	# **THE KEEPER CREW IS NOT A TERM IN THE TAKE CAP** (`docs/plan_standing_upkeep.md` §2.2), and this
 	# pair is what pins it. The cap used to be FLOORED on a managed herd's `herdersNeeded` (and, for an
@@ -1258,14 +1197,14 @@ func run(harness) -> void:
 	h._hud._band_labor._player_bands = [tame_cap_band]
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_tame_worker_cap_herd_fixture())
-	# Tame is DIALED IN through `_compose_herd`, which survives the source-change re-seed — see its doc.
+	# Tame is DIALED IN through `_job_herd`, which survives the source-change re-seed — see its doc.
 	# The FLOOR is stated on both halves of the pair, so the only thing differing between them is the
 	# verb — an unset floor would let the re-seed pick one and the comparison would be about that.
-	h._compose_herd(_tame_worker_cap_herd_fixture(), Spine.COMPOSE_COUNT_UNSET,
+	job = h._job_herd(_tame_worker_cap_herd_fixture(), Spine.COMPOSE_COUNT_UNSET,
 		SourceForecast.FLOOR_FOOD_PEAK, "tame")
 	await h._settle()
 	await h._save("herd_tame_worker_cap")
-	var tame_cap := Readout.stepper_value(h._hud._drawercompose._compose_sheet)
+	var tame_cap := JobReadout.hands(job)
 	h._assert_hud("a composed Tame staffs a take crew at all (%d)" % tame_cap, tame_cap > 0)
 	h._assert_hud("…and it is NOT the would-be herder crew (%d) — that keeping is the band POOL's"
 		% TAME_CAP_WOULD_BE_HERDERS, tame_cap != TAME_CAP_WOULD_BE_HERDERS)
@@ -1273,10 +1212,10 @@ func run(harness) -> void:
 	# take-useful count: the take is what the stepper is for, and a build beside it moves nothing.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(_tame_worker_cap_herd_fixture())
-	h._compose_herd(_tame_worker_cap_herd_fixture(), Spine.COMPOSE_COUNT_UNSET, SourceForecast.FLOOR_FOOD_PEAK)
+	job = h._job_herd(_tame_worker_cap_herd_fixture(), Spine.COMPOSE_COUNT_UNSET, SourceForecast.FLOOR_FOOD_PEAK)
 	await h._settle()
 	await h._save("herd_tame_worker_cap_sustain")
-	var bare_cap := Readout.stepper_value(h._hud._drawercompose._compose_sheet)
+	var bare_cap := JobReadout.hands(job)
 	# The take-useful crew is sized on a RATE (`fauna::hunt_crew_for_take`), which is 3 on this room
 	# where the retired whole-animal drop named 7.
 	h._assert_hud("an extractive compose staffs its own take-useful crew (3)", bare_cap == 3)
@@ -1287,10 +1226,20 @@ func run(harness) -> void:
 	# the starving pen above, but its keeper carried in nothing at all (no store), so
 	# the `Fed:` row reads "⚠ 40% — 40% pasture · no fodder · needs 12.0 /turn": `no fodder` where the
 	# share would sit, and a shortfall clause with no `more` in it, there being no more than nothing.
-	# **Its Corral row is the plain "🐄 Corralled 100%" badge**, like every other pen's — the frame that
+	# **Its Corral row is the plain "🐄 Penned 100%" badge**, like every other pen's — the frame that
 	# shows a starving pen and a rung row minding its own business in the same picture.
 	h._hud._compose.reset_hunt_source()
 	h._show_herd(HerdFx.unfoddered_pen_herd_fixture())
-	h._compose_herd(HerdFx.unfoddered_pen_herd_fixture())
+	h._job_herd(HerdFx.unfoddered_pen_herd_fixture())
 	await h._settle()
 	await h._save("herd_pen_no_fodder")
+	h._hud._jobs.close()
+
+func _rung_name(verb: String, herd: Dictionary) -> String:
+	return JobModel.rung_name(verb, herd, HudComposeVocab.BARE_FORECAST_PREFIX)
+
+## The gated Corral's knowledge reason at this chapter's part-learned Penning.
+func _penning_reason() -> String:
+	return HudFloraVocab.GATE_REASON_PENNING_KNOWLEDGE_FORMAT % [
+		HudFormat.progress_percent(CORRAL_GATE_PENNING),
+		FoodIcons.for_floor_zone(SourceForecast.FLOOR_ZONE_PEAK)]

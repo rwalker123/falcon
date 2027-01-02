@@ -147,11 +147,7 @@ const SAVES_CLASS_JOIN := ", "
 const BUILD_DESTINATION_KEY := "build_destination_rung"
 const NO_BUILD_FRACTION := -1.0
 const PERCENT_SCALE := 100.0
-## The pit's place word when it stands on the band's own tile (`Storage pit · in camp`).
-const STORE_IN_CAMP := "in camp"
 const BUILD_BUTTON_LABEL := "Build"
-## The Build button's meta, valued with its branch.
-const BUILD_BUTTON_META := &"storage_build_button"
 ## The Stop button a band improvement's row wears while a build is declared on its branch: the Build
 ## button's slot. `unqueue` keeps the meter, so the tooltip says the work done so far is kept.
 const STOP_BUTTON_LABEL := "Stop"
@@ -294,11 +290,6 @@ static func band_store_state(band: Dictionary, branch: String) -> int:
 		return StoreState.BUILT
 	return StoreState.BUILDING if bool(save.get(DECLARED_KEY, false)) else StoreState.NOT_BUILT
 
-## Whether the row offers Build: known, unheld and no build declared yet.
-static func offers_build(band: Dictionary, branch: String) -> bool:
-	return is_known_unheld_band_store(band, branch) \
-		and not bool(save_of(band, branch).get(DECLARED_KEY, false))
-
 ## A tile store's state off its published tile-improvement row (`current_rung`, `is_queued`); `rung_key` is
 ## the bare key the branch's store raises.
 static func tile_store_state(tile_row: Dictionary, rung_key: String) -> int:
@@ -335,6 +326,64 @@ static func tile_store_row(tile_row: Dictionary, next_key: String, root_key: Str
 static func _bare_rung(rung_id: String) -> String:
 	return rung_id.split(RUNG_ID_SEPARATOR)[-1]
 
+## The rung a tile improvement is being raised to, `""` where none is: queued, above what stands, and no repair
+## of it. A queued row that names no destination is raised to the rung after the one it stands at in `catalog`.
+static func raising_rung(improvement: Dictionary, catalog: Array) -> String:
+	if not bool(improvement.get("is_queued", false)) or HudWorkVocab.falls_in(improvement) \
+			or HudWorkVocab.is_falling(improvement) \
+			or SourceForecast.build_is_repair(improvement, SourceForecast.BARE_SOURCE_PREFIX):
+		return ""
+	var destination := _bare_rung(String(improvement.get(BUILD_DESTINATION_KEY, "")))
+	var current := _bare_rung(String(improvement.get("current_rung", "")))
+	if destination == "":
+		return _rung_after(catalog, String(improvement.get("branch", "")), current)
+	return "" if destination == current else destination
+
+## Whether nothing of `improvement`'s branch stands here yet: its first build is queued.
+static func is_unbuilt(improvement: Dictionary, catalog: Array) -> bool:
+	if raising_rung(improvement, catalog) == "":
+		return false
+	var current := _bare_rung(String(improvement.get("current_rung", "")))
+	var floor_entry := HudDepositVocab.branch_floor_entry(HudTileVocab.tile_ladder(catalog),
+		String(improvement.get("branch", "")))
+	return current == "" or (HudDepositVocab.catalog_verb(floor_entry) == HudDepositVocab.RUNG_CATALOG_NONE
+		and current == _bare_rung(HudDepositVocab.catalog_rung_key(floor_entry)))
+
+## The bare key of the rung of `branch` that follows `current` in `catalog`, `""` where it has none.
+static func _rung_after(catalog: Array, branch: String, current: String) -> String:
+	# Ground that names no rung stands at its branch's first.
+	var found := false
+	for entry: Dictionary in HudDepositVocab.branch_ladder(HudTileVocab.tile_ladder(catalog), branch):
+		var rung := _bare_rung(HudDepositVocab.catalog_rung_key(entry))
+		if found:
+			return rung
+		found = rung == current or (current == "" and HudDepositVocab.catalog_verb(entry) == HudDepositVocab.RUNG_CATALOG_NONE)
+	return ""
+
+## The rung whose picture a tile improvement wears: the one being raised (drawn dimmed), else the one standing.
+static func pictured_rung(improvement: Dictionary, catalog: Array) -> String:
+	var raising := raising_rung(improvement, catalog)
+	return raising if raising != "" else _bare_rung(String(improvement.get("current_rung", "")))
+
+static func is_granary(improvement: Dictionary) -> bool:
+	return _bare_rung(String(improvement.get("current_rung", ""))) == GRANARY_RUNG
+
+const HANDS_BUILDING := "building"
+const HANDS_KEEPING_BUILDING := "keeping, %d building"
+const HANDS_SPLIT_FORMAT := "%s %s"
+
+## A site's hands while something is raised on it, `{figure, side, words, building, total}`: `4 building`, or
+## `1 keeping, 4 building`. `{}` where nobody is building.
+static func hands_split(improvement: Dictionary, keeping: int) -> Dictionary:
+	# The builders are the site's own count, beside the hands on its rows.
+	var building := int(improvement.get(BUILDERS_STAFFED_KEY, 0))
+	if building <= 0:
+		return {}
+	var figure := str(keeping if keeping > 0 else building)
+	var side := HANDS_KEEPING_BUILDING % building if keeping > 0 else HANDS_BUILDING
+	return {"figure": figure, "side": side, "words": HANDS_SPLIT_FORMAT % [figure, side],
+		"building": building, "total": keeping + building}
+
 ## `meat keeps 20 turns` / `meat keeps 20 turns, greens 30`: every held class of the rung, in the panel's
 ## food words with its shelf life, one line.
 static func held_line(held_rows: Array) -> String:
@@ -355,10 +404,10 @@ static func state_line(state: int, fraction: float = NO_BUILD_FRACTION, held_row
 			return held_line(held_rows) if not held_rows.is_empty() else STORE_BUILT_LINE
 		StoreState.BUILDING:
 			if repair and fraction >= 0.0:
-				return STORE_REPAIR_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
+				return STORE_REPAIR_PERCENT_FORMAT % HudFormat.progress_percent(fraction)
 			if fraction < 0.0:
 				return STORE_BUILDING_LINE
-			return STORE_BUILDING_PERCENT_FORMAT % roundi(fraction * PERCENT_SCALE)
+			return STORE_BUILDING_PERCENT_FORMAT % HudFormat.progress_percent(fraction)
 	return STORE_NOT_BUILT_LINE
 
 # ---- Storehouse, storage pit, granary (#1077) ---------------------------------------------------------

@@ -131,7 +131,7 @@ static var CREW_BUILD := VOICE_INK.darkened(CREW_BUILD_DARKEN)
 static var CREW_BUILD_LINE := VOICE_INK.lightened(CREW_BUILD_LINE_LIGHTEN)
 
 # ---- Work trails: the kind of work, and the account a good belongs to ------------------------
-# The selected band's overlay (`WorkOverlayModel`, `WorkTrailsLayer`, `WorkBar`) names hands by KIND OF
+# The selected band's overlay (`WorkOverlayModel`, `WorkTrailsLayer`, `BandRow`) names hands by KIND OF
 # WORK on the map and the bar, and goods by ACCOUNT on the dots. Every one is DERIVED from an authored
 # token inside `apply_palette`, so a theme swap re-tints the overlay with the rest of the HUD.
 ## Blend weights for the accounts that are a mix of two authored tokens.
@@ -195,15 +195,11 @@ static var DANGER_HEX := "e8746a"
 static var HEALTHY_HEX := "76cd80"
 static var INK_HEX := "e9efe9"
 static var INK_DIM_HEX := "9db0ad"
-## **THE DOOR ROW'S TWO WASHES** (`[cell bg=#RRGGBBAA]`, the tile card's rows that open a sheet). They
-## differ in KIND, not just strength, so the pair reads at a glance: hover is a neutral faint `INK` tint
-## (the pointer is merely over it), selected is `SIGNAL` (this HUD's LIVE state, the ink the compose-open
-## button wears `primary` in while its sheet is open). Derived by `apply_palette` with the other hex
-## strings, `RRGGBBAA` because that is what `bg=` takes.
+## **THE DOOR ROW'S HOVER WASH** (`[cell bg=#RRGGBBAA]`, the tile card's rows that open a job): a faint
+## `INK` tint. Derived by `apply_palette` with the other hex strings, `RRGGBBAA` because that is what
+## `bg=` takes.
 const DOOR_HOVER_WASH_OPACITY := 0.10
-const DOOR_SELECTED_WASH_OPACITY := 0.34
 static var DOOR_HOVER_WASH_HEX := "e9efe91a"
-static var DOOR_SELECTED_WASH_HEX := "4fe0cf57"
 
 # ---- the Band/City panel's header levels --------------------------------------------------------------------
 ## What the panel is showing, each with its own header colour (`level_accent`). Band is the quietest; none is a
@@ -222,12 +218,6 @@ const LEVEL_WASH_OPACITY_BAND := 0.10
 ## Added to the wash while the pointer is over a title that jumps to the map.
 const LEVEL_WASH_HOVER_LIFT := 0.12
 
-static func level_strip_width(level: StringName) -> int:
-	return LEVEL_STRIP_WIDTH_BAND if level == LEVEL_BAND else LEVEL_STRIP_WIDTH
-
-static func level_wash(level: StringName, hover: bool = false) -> Color:
-	var opacity := LEVEL_WASH_OPACITY_BAND if level == LEVEL_BAND else LEVEL_WASH_OPACITY
-	return Color(level_accent(level), opacity + (LEVEL_WASH_HOVER_LIFT if hover else 0.0))
 
 ## Read at call time, so a palette swap reaches it.
 static func level_accent(level: StringName) -> Color:
@@ -305,7 +295,6 @@ static func apply_palette(p: Dictionary) -> void:
 	INK_HEX = INK.to_html(false)
 	INK_DIM_HEX = INK_DIM.to_html(false)
 	DOOR_HOVER_WASH_HEX = Color(INK, DOOR_HOVER_WASH_OPACITY).to_html(true)
-	DOOR_SELECTED_WASH_HEX = Color(SIGNAL, DOOR_SELECTED_WASH_OPACITY).to_html(true)
 	# The GENERATED ICON RASTERS bake INK/SIGNAL into pixels, so a palette swap has to drop them; each
 	# rebuilds on the next styled control. A raster is the one thing in this file a re-assignment
 	# cannot reach — it is already pixels by the time the theme changes.
@@ -380,7 +369,7 @@ static func empty_stylebox() -> StyleBoxEmpty:
 	return StyleBoxEmpty.new()
 
 # ---- nav cluster backing ---------------------------------------------------
-# The bottom-left minimap + zoom rail share one rounded semi-transparent black
+# The small map's corner shares one rounded semi-transparent black
 # panel (matches the nav prototype). Deliberately darker/plainer than a card so it
 # reads as map chrome, not a content surface — hence a bespoke box, not card_stylebox.
 const NAV_BACKING_OPACITY := 0.85
@@ -600,23 +589,6 @@ static func role_card_stylebox() -> StyleBoxFlat:
 	sb.content_margin_right = ROLE_CARD_PADDING
 	sb.content_margin_top = ROLE_CARD_PADDING
 	sb.content_margin_bottom = ROLE_CARD_PADDING
-	return sb
-
-## **ONE PIECE OF A BOX THAT RUNS PAST A COLUMN'S END.** The bottom dock flows a box's content column-major, so the box is
-## drawn as a run of pieces, one per block. Every piece wears the box's side borders; only the FIRST has the top border and
-## top corners and only the LAST has the bottom border and bottom corners, so a box that continues in the next column reads
-## as the same box. A piece's vertical padding is kept only on the edge that has a border, so two pieces in one column abut
-## with no seam. `base` is the box's own stylebox (`role_card_stylebox`, `readout_stylebox`, ...) and is never mutated.
-static func piece_stylebox(base: StyleBoxFlat, is_first: bool, is_last: bool) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = base.duplicate()
-	sb.border_width_top = base.border_width_top if is_first else 0
-	sb.border_width_bottom = base.border_width_bottom if is_last else 0
-	sb.corner_radius_top_left = base.corner_radius_top_left if is_first else 0
-	sb.corner_radius_top_right = base.corner_radius_top_right if is_first else 0
-	sb.corner_radius_bottom_left = base.corner_radius_bottom_left if is_last else 0
-	sb.corner_radius_bottom_right = base.corner_radius_bottom_right if is_last else 0
-	sb.content_margin_top = base.content_margin_top if is_first else 0.0
-	sb.content_margin_bottom = base.content_margin_bottom if is_last else 0.0
 	return sb
 
 ## The IDLE CARD under the People block: the role card's chrome (bordered, rounded) in the WARN amber

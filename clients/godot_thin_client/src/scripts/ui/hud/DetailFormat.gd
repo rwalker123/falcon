@@ -127,7 +127,7 @@ const CORRAL_GLYPH := "🐄"
 # The two FIELD/PASTORAL marks come from `FoodIcons.POLICY_ICONS` — the ladder's own table, where each
 # verb wears the glyph of THE RUNG IT BUILDS, so `sow`'s ▦ IS the Field's mark and `tame`'s ◎ IS the
 # pastoral herd's. **The animal side has no rung glyph of its own and must borrow**:
-# `husbandry_built_label` (Domesticated) and `corral_built_label` (Corralled) BOTH wear 🐄, so reusing
+# `husbandry_built_label` (Domesticated) and `corral_built_label` (Penned) BOTH wear 🐄, so reusing
 # it for the pastoral rung would
 # make pastoral and penned indistinguishable — the one distinction a rung mark exists to draw.
 const CULTIVATION_GLYPH := "🌾"
@@ -694,7 +694,7 @@ const DANGER_AGGRESSION_ROW := "Aggressive"
 const DANGER_BAR_CELLS := 5
 ## The compact derived line the player reasons about: hunt cost vs unprovoked menace.
 const DANGER_DERIVED_ROW := "Danger"
-const DANGER_DERIVED_FORMAT := "Hunt %s · Threat %s"
+const DANGER_DERIVED_FORMAT := "%s when hunted · %s left alone"
 ## **THE THREE ROWS `Danger` IS MADE OF SIT UNDER IT; `Defense` DOES NOT.** `Hunt` is
 ## `attack × ferocity` and `Threat` is `attack × aggression` — three of the four components, and
 ## Defense appears in neither. It answers a different question (how hard the herd is to kill, and on
@@ -735,22 +735,23 @@ const FIELD_BADGE_LABEL := "Farm"
 # ---- RETIRED — **`PEN_STARVING_LABEL`** (`⚠ Starving — %d%% fed`), the Corral row's starving face.
 # It welded two unrelated percentages into one row: a built rung row renders `<label> <meter %>`, so a
 # starving pen read `Corral: ⚠ Starving — 47% fed 100%` — how FED the herd is beside how BUILT the pen
-# is, with no separator between them. The Corral row means the rung again (`🐄 Corralled 100%`), and
+# is, with no separator between them. The Corral row means the rung again (`🐄 Penned 100%`), and
 # the whole feed story — including the hazard mark and the tint — is the `Fed:` row below.
 
 # ---- The penned herd's own rows: the fenced footprint, and the `Fed:` row that carries the WHOLE
 # feed story. Every reader is `herd_summary_lines` below, so the whole block lives here.
 const PEN_FOOTPRINT_ROW := "Pen"
-const PEN_FOOTPRINT_FORMAT := "radius %d · %d tiles"
+const PEN_FOOTPRINT_FORMAT := "%d hexes"
+const PEN_FOOTPRINT_ONE := "1 hex"
 
 # **A PEN FENCED PAST A THRESHOLD IS A DIFFERENT KIND OF PEN, and the catalog names the tiers** (the
 # pen rung's `size_tiers`: the id, its label, the rings it takes, what it does for the keepers). A herd
 # standing in one reads its row by the tier's own label and states the bonus; a pen short of the first
 # tier states how many more rings would reach it. Both lines are DATA -- no tier is named here.
-const PEN_TIER_BONUS_FORMAT := "each keeper minds %s× the head"
-const PEN_TIER_RINGS_FORMAT := "%d more %s — %s× the head"
-const PEN_TIER_RING_ONE := "ring"
-const PEN_TIER_RING_MANY := "rings"
+const PEN_TIER_BONUS_FORMAT := "each keeper looks after %s× as many animals"
+const PEN_TIER_RINGS_FORMAT := "made larger %s, each keeper looks after %s× as many"
+const PEN_TIER_RING_ONE := "once more"
+const PEN_TIER_RING_MANY := "%d more times"
 const PEN_TIER_BONUS_DECIMALS := 2
 
 ## The pen's size-tier rows: the held tier's bonus, else the next tier's rings-to-go. `[]` for a pen
@@ -771,7 +772,7 @@ static func pen_tier_lines(herd_data: Dictionary, prefix: String) -> Array[Strin
     if to_go <= 0:
         return out
     out.append("%s: %s" % [String(upcoming.get("label", "")), PEN_TIER_RINGS_FORMAT % [
-        to_go, PEN_TIER_RING_ONE if to_go == 1 else PEN_TIER_RING_MANY,
+        PEN_TIER_RING_ONE if to_go == 1 else PEN_TIER_RING_MANY % to_go,
         format_trimmed(float(upcoming.get("keeper_ratio_gain", 1.0)), PEN_TIER_BONUS_DECIMALS)]])
     return out
 
@@ -900,7 +901,7 @@ const HERDERS_SHED_ONE_HOVER := "Animals are drifting off.\nThis herd wants 1 ha
 const HERDERS_SHED_HOVER_FORMAT := "Animals are drifting off.\nThis herd wants %d hands."
 
 # ---- THE STANDING-STOCK ROW, AND ITS KEY NAMES ITS UNIT. `Herd: 6 / 11` counts ANIMALS — the unit
-# the hunt sheet already delivers in — so the card and the sheet finally read in one currency. It
+# the herd's job delivers in — so the card and the job finally read in one currency. It
 # falls back to `Biomass: 821 / 1442` for a species the wire published no `body_mass` for, and the
 # label switches WITH the unit rather than staying put: `Herd 821` invites reading 821 as a head
 # count, which is wrong by the body mass. The two keys are the honest labels for the two readings.
@@ -1092,11 +1093,9 @@ class Context extends RefCounted:
     ## several inks at once (the sacred-ground sources bar). The line's own text still says the value
     ## plainly (a harness and a plain-text reader see it); the renderer swaps this in over it.
     var value_runs: Dictionary = {}
-    ## The door the pointer is over and the door whose sheet is open (metas, `""` for none). The renderer
-    ## washes BOTH cells of the row: `HudStyle.DOOR_HOVER_WASH_HEX` for the first, the stronger
-    ## `DOOR_SELECTED_WASH_HEX` for the second, and the second wins where both hold.
+    ## The door the pointer is over (its meta, `""` for none). The renderer washes BOTH cells of the row
+    ## with `HudStyle.DOOR_HOVER_WASH_HEX`.
     var hovered_door: String = ""
-    var selected_door: String = ""
     ## ⛔ **THE LAND CARD'S WASH SPANS THE LABEL** (`fill_width` > 0 turns it on). `[cell expand=N]` was
     ## measured and does NOT widen a table in this Godot (4.7.2) -- it only squeezes the other column -- so
     ## a door row's value cell is padded with non-breaking spaces up to the label's inner width instead,
@@ -1144,10 +1143,8 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
     var table_key_widths: Array[float] = []
     var table_widest_marked: Array[float] = []
     var fills := context.fill_width > 0.0 and context.fill_font != null
-    # The widest count text any mark on the card carries (` 4 ⚠`): every figure reserves it after itself, so the
-    # figures of crewed and uncrewed rows sit on one x and the counts trail them out to the right edge.
+    # The widest crew words any mark on the card carries: the mark column's width.
     var max_count_width := 0.0
-    var max_readout_width := 0.0
     for line_index in range(lines.size()):
         var line := String(lines[line_index])
         if line == "":
@@ -1265,23 +1262,19 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
             # is padded, up to the label's right edge less the mark column; every other value rides the column.
             var mark_cell := ""
             var has_mark := door != "" or int(crew_entry.get("crew", 0)) > 0
-            var mark := door_mark(crew_entry, door != "", door == context.hovered_door and door != "",
-                door == context.selected_door and door != "", context) if has_mark else {}
+            var mark := door_mark(crew_entry) if has_mark else {}
             if has_mark and fills:
                 var value_width := _rendered_width(context, String(kv[1]))
-                var lead_width := _rendered_width(context, String(mark["lead_plain"]))
+                # The words as the label lays them out: summed glyph advances run wide of a shaped run.
+                var lead_width := _run_width(context, String(mark["bbcode"]), String(mark["lead_plain"])) \
+                    if String(mark["bbcode"]) != "" else 0.0
                 table_widest_marked[table_index] = maxf(table_widest_marked[table_index], value_width)
                 value_run += "%s%d|%f%s" % [FILL_TOKEN, table_index, value_width, FILL_TOKEN]
-                if door != "":
-                    # The pills differ in width (a crewed one carries its count), so the column is as wide as the widest
-                    # warning-plus-pill and each row's filler tops its own up to that, ending every pill on one x.
-                    var mark_width := lead_width + float(mark["pill_width"])
-                    max_count_width = maxf(max_count_width, mark_width)
-                    mark_cell = "%s%f%s" % [FILL_COUNT_TOKEN, mark_width, FILL_COUNT_TOKEN] + String(mark["bbcode"])
-                else:
-                    max_readout_width = maxf(max_readout_width, lead_width + float(mark["readout_width_extra"]))
-                    mark_cell = String(mark["bbcode"])
-            elif has_mark:
+                # The column is as wide as the widest words and each row's filler tops its own up to that,
+                # ending every mark on one x.
+                max_count_width = maxf(max_count_width, lead_width)
+                mark_cell = "%s%f%s" % [FILL_COUNT_TOKEN, lead_width, FILL_COUNT_TOKEN] + String(mark["bbcode"])
+            elif has_mark and String(mark["bbcode"]) != "":
                 # The inline fallback: a no-break gap separates the value from its mark, never flush.
                 value_run += HudDisclosureVocab.DOOR_MARK_INLINE_GAP + String(mark["bbcode"])
             if door != "":
@@ -1290,16 +1283,16 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                 # sentence is `row_tooltips[row_key]`, handed to the host through `door_tooltips`). The
                 # workers mark closes the row so it reads as something that opens.
                 context.door_tooltips[door] = String(context.row_tooltips.get(row_key, ""))
+                # The row's name is the link: full ink and underlined, like every other link.
+                if not context.disclosures.has(row_key):
+                    key_run = "[u]%s[/u]" % key_run.replace(HudStyle.INK_DIM_HEX, HudStyle.INK_HEX)
                 value_run = door_wrap(door, value_run)
                 key_run = door_wrap(door, key_run)
                 if mark_cell != "":
                     mark_cell = door_wrap(door, mark_cell)
                 # **THE WASH IS A `[cell bg=…]` ON EVERY CELL** (measured: it paints one continuous band
-                # across the pair, no seam), the selected wash outranking the hover wash.
-                if door == context.selected_door:
-                    cell_open = "[cell bg=#%s]" % HudStyle.DOOR_SELECTED_WASH_HEX
-                    value_cell_open = cell_open
-                elif door == context.hovered_door:
+                # across the pair, no seam).
+                if door == context.hovered_door:
                     cell_open = "[cell bg=#%s]" % HudStyle.DOOR_HOVER_WASH_HEX
                     value_cell_open = cell_open
             else:
@@ -1309,6 +1302,9 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
                     value_run = hover_wrap(row_key, value_run, context)
                 if not context.disclosures.has(row_key):
                     key_run = hover_wrap(row_key, key_run, context)
+            # A table starts each column half its separation in: the card's names stand on the title's edge.
+            if context.fill_h_separation > 0.0:
+                cell_open = cell_open.replace("[cell", "[cell padding=%d,0,0,0" % roundi(-context.fill_h_separation * 0.5))
             if not fills:
                 out += "%s%s[/cell]%s%s[/cell]" % [cell_open, key_run, value_cell_open, value_run]
                 continue
@@ -1328,8 +1324,7 @@ static func detail_bbcode(lines: Array, ctx: Context = null) -> String:
     if table_open:
         out += "[/table]"
     if fills:
-        out = _fill_door_values(out, context, table_key_widths, table_widest_marked,
-            max_count_width, max_readout_width)
+        out = _fill_door_values(out, context, table_key_widths, table_widest_marked, max_count_width)
     return out
 
 ## Marks where a marked value's pad goes (`<table>|<value width>` between two of them) until every table's
@@ -1352,10 +1347,7 @@ const FILL_PIECE := "\u0008"
 const FILL_SAFETY_MARGIN := 6.0
 
 static func _fill_door_values(markup: String, context: Context, key_widths: Array[float],
-        widest_marked: Array[float], max_count_width: float, max_readout_width: float) -> String:
-    # The mark column's width: the widest count then the pill (every pill shares one left edge and one width), or the
-    # widest readout figure + count, whichever is wider.
-    var mark_col_width := maxf(max_count_width, max_readout_width)
+        widest_marked: Array[float], mark_col_width: float) -> String:
     markup = _split_wide_rows(markup, context, key_widths, widest_marked, mark_col_width)
     markup = _pad_keys(markup, context, key_widths)
     # Each piece of a split table pads its OWN widest marked value, so every piece reaches the label's right edge and the
@@ -1369,7 +1361,7 @@ static func _fill_door_values(markup: String, context: Context, key_widths: Arra
         if j % 2 == 0:
             finished += counts[j]
         else:
-            finished += _pad_run(context, max_count_width - float(counts[j]))
+            finished += _pad_run(context, mark_col_width - float(counts[j]))
     # A half left empty by a lifted first or last row is no table at all.
     return finished.replace("\n[table=3][/table]", "").replace("[table=3][/table]\n", "")
 
@@ -1504,46 +1496,32 @@ static func hover_wrap(key: String, inner: String, ctx: Context) -> String:
         return inner
     return "[url=%s%s]%s[/url]" % [HudDisclosureVocab.ROW_HOVER_META_PREFIX, key, inner]
 
-## ⛔ **THE DOOR MARK -- the worker figure and the crew count, right-aligned at the end of a door row's value.**
-## `crew_info` is the row's `Context.door_crews` entry (`{}` for none). Returns `bbcode` (the run to append
-## AFTER the fill pad), and `plain` (the text beside the image, for measuring). A crewed door wears the full-ink figure, the count in `INK`, and the `WARN` suffix where the
-## standing summary warns; an uncrewed door wears the figure alone in `INK_DIM` -- the dim figure is the
-## "nobody is on this" read. The image is `HudSprites`' `workers` mark, resolved through its path table.
-static func door_mark(crew_info: Dictionary, is_door: bool = true, hovered: bool = false, selected: bool = false,
-        ctx: Context = null) -> Dictionary:
+## ⛔ **THE CREW MARK IS WORDS** — `3 work here` at the end of a row's value, on a door and a readout alike; the
+## door itself is the row's underlined name. `crew_info` is the row's `Context.door_crews` entry (`{}` for none),
+## plus the `WARN` suffix where the standing summary warns. No crew, no words. Returns `bbcode` (the run to
+## append AFTER the fill pad) and `lead_plain` (its text, for measuring).
+static func door_mark(crew_info: Dictionary) -> Dictionary:
     var crew := int(crew_info.get("crew", 0))
-    var lit := hovered or selected
-    # A DOOR: the crew count (and its `⚠`) as plain text, then the pill image (`DoorChipArt`). A READOUT that states a
-    # crew keeps the plain figure and count, with no pill.
-    var ink_hex := HudStyle.INK_HEX
-    if is_door and lit:
-        ink_hex = HudStyle.SIGNAL_HEX
-    var count_plain := ""
-    var count_text := ""
-    if crew > 0 and not is_door:
-        count_plain = HudDisclosureVocab.DOOR_MARK_COUNT_FORMAT % crew
-        count_text = "[color=#%s]%s[/color]" % [ink_hex, count_plain]
-    # A DOOR's crew count is drawn INSIDE its pill (`DoorChipArt`); only the standing summary's warning stays as text
-    # (after the count on a readout, ahead of the pill on a door).
-    if crew > 0 and bool(crew_info.get("warn", false)):
+    if crew <= 0:
+        return {"bbcode": "", "lead_plain": ""}
+    var plain := crew_words(crew)
+    var text := "[color=#%s]%s[/color]" % [HudStyle.INK_DIM_HEX, plain]
+    # The warning word, in main ink.
+    var word := String(crew_info.get("word", ""))
+    if word != "":
+        var said := (", " + word).replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
+        plain += said
+        text += "[color=#%s]%s[/color]" % [HudStyle.INK_HEX, said]
+    if bool(crew_info.get("warn", false)):
         var warn := HudSelectionVocab.DOOR_WARN_SUFFIX.replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
-        count_plain += warn
-        count_text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
-    if not is_door:
-        var px := HudDisclosureVocab.DOOR_MARK_ICON_PX
-        var path := String(HudSprites.SPRITE_PATHS.get(HudDisclosureVocab.DOOR_MARK_ICON_ID, ""))
-        var img := ""
-        if path != "":
-            img = HudDisclosureVocab.DOOR_MARK_IMG_FORMAT % [px, px, ink_hex + HudDisclosureVocab.DOOR_MARK_OPAQUE_ALPHA_HEX, path]
-        return {"bbcode": img + count_text, "lead": img + count_text, "lead_plain": count_plain, "pill": "",
-            "readout_width_extra": float(px)}
-    var font: Font = ctx.fill_font if ctx != null else null
-    var font_size := ctx.fill_font_size if ctx != null else 0
-    var pill_width := DoorChipArt.width_for(crew, font, font_size)
-    var pill := HudDisclosureVocab.DOOR_PILL_IMG_FORMAT % [pill_width, DoorChipArt.PILL_HEIGHT_PX,
-        DoorChipArt.path_for(crew > 0, hovered, selected, crew, font, font_size)]
-    return {"bbcode": count_text + pill, "lead": count_text, "lead_plain": count_plain,
-        "pill": pill, "pill_width": float(pill_width), "readout_width_extra": 0.0}
+        plain += warn
+        text += "[color=#%s]%s[/color]" % [HudStyle.WARN_HEX, SymbolSprites.swap_glyph_hex(warn, HudStyle.WARN_HEX)]
+    return {"bbcode": text, "lead_plain": plain}
+
+## `1 works here` / `3 work here`, unbreakable: the mark column never wraps inside its words.
+static func crew_words(crew: int) -> String:
+    var form := HudDisclosureVocab.CREW_WORDS_ONE if crew == 1 else HudDisclosureVocab.CREW_WORDS_MANY
+    return (form % crew).replace(" ", HudDisclosureVocab.DOOR_MARK_NBSP)
 
 ## A door row's cell content under its `door:` meta (see `Context.door_metas`).
 static func door_wrap(meta: String, inner: String) -> String:
@@ -1773,10 +1751,9 @@ static func _split_kv(line: String) -> Array:
 ## the human-food vocabulary at all.
 ##
 ## **Gated on the module KEY, never its label** — a tile with no site still ships the label `"None"`,
-## which would read as a site called "None". Same test `SelectionCardController._land_row_meta` uses
-## for its `No forage` meta and `DrawerComposeController._forage_compose_available` for the Assign
-## button; it lives here so the three cannot drift, which is exactly how issue #464 happened — the
-## drawer rendered a full stand on ground the other two had already declared unworkable.
+## which would read as a site called "None". The test every forage readout and
+## `JobReadsForage.forage_compose_available` share; it lives here so they cannot drift, which is
+## exactly how issue #464 happened — a full stand rendered on ground declared unworkable elsewhere.
 ##
 ## **The wire only ever carries the curated sites** (`foodModules` ← `FoodSiteRegistry`), so presence
 ## IS the answer; there is no "has a module but is not a site" case to distinguish client-side.
@@ -2075,7 +2052,8 @@ static func rung_row_value(src: Dictionary, prefix: String, improvement: String,
             # (the `At risk:` retirement above) and the state word that briefly replaced them is gone
             # too — the sentence is the row's HOVER (`note_under_kept_hover`), and the warning ink keys
             # off the glyph (`rung_value_hex`), so nothing here needs a word.
-            return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face, HudSelectionVocab.RUNG_HAZARD_GLYPH]
+            return HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [face, "%s %s"
+                % [HudSelectionVocab.RUNG_HAZARD_GLYPH, rung_under_kept_word(kind)]]
         return face
     if declared_rung == improvement and progress <= BUILD_METER_EMPTY:
         return BUILD_UNSTARTED_VALUE
@@ -2134,7 +2112,7 @@ static func rung_built_label(improvement: String, src: Dictionary = {},
 ## The mark a rung with no hand-written badge wears.
 const GENERIC_RUNG_GLYPH := FoodIcons.GENERIC_POLICY
 
-## **THE FACE OF THE RUNG A SOURCE STANDS ON — `▦ Field 100%`, `🐄 Corralled 100%`, and the hazard
+## **THE FACE OF THE RUNG A SOURCE STANDS ON — `▦ Field 100%`, `🐄 Penned 100%`, and the hazard
 ## states with them** (`docs/plan_standing_upkeep.md` §4.9 item 12c). `""` on a source standing on its
 ## branch's floor, which is every wild patch and every wild herd.
 ##
@@ -2425,7 +2403,7 @@ static func rung_under_kept_word(kind: String) -> String:
         if kind == SourceForecast.SOURCE_KIND_HERD \
         else HudSelectionVocab.RUNG_UNDER_KEPT_PLANT_WORD
 
-## **A RUNG'S BADGE WORD, KEYED BY ITS IMPROVEMENT** — `Tended`, `Field`, `Domesticated`, `Corralled`,
+## **A RUNG'S BADGE WORD, KEYED BY ITS IMPROVEMENT** — `Tended`, `Field`, `Domesticated`, `Penned`,
 ## the four `*_built_label` words with their glyphs stripped. The countdown sentence names the rung it
 ## is counting down (`Tended is lost in 3 turns.`) and a glyph in a sentence reads as a typo, so this
 ## is the badges' own words rather than a fifth spelling of them. `""` for a rung with no badge —
@@ -2797,10 +2775,6 @@ static func build_crew_tooltip(src: Dictionary, prefix: String, item_names: Dict
     if with_stop_hint:
         lines.append(HudWorkVocab.BUILD_CREW_STOP_HINT)
     return "\n".join(PackedStringArray(lines))
-
-## Is this build's own kit short? (`build_toe` carries a line the settlement filled less than required.)
-static func build_toe_is_short(src: Dictionary, prefix: String) -> bool:
-    return HudWorkVocab.pool_toe_is_short(SourceForecast.build_toe(src, prefix))
 
 ## RETIRED — **THE `At risk:` ROW, ITS SHORTFALL AND ITS COUNTDOWN, AND THE REMEDY LINE UNDER IT.**
 ## An under-kept Tended patch used to spend three lines of the card on one fact: the rung row, an
@@ -3210,7 +3184,8 @@ static func flora_composition_lines(
     var biomass := _flora_biomass_split(entries, stock)
     for index in entries.size():
         var entry: Dictionary = entries[index]
-        var face := HudFloraVocab.FLORA_SHARE_FORMAT % [String(entry["display_name"]), int(entry["percent"])]
+        var face := HudFloraVocab.FLORA_SHARE_FORMAT % [LandPanelModel.sentence_case(String(entry["display_name"])),
+            int(entry["percent"])]
         # A STRIPPED patch prints shares alone rather than three zeros: 38% of nothing is a
         # true statement about the stand, `(0)` three times is noise about the same fact.
         if stock > 0.0:
@@ -3302,7 +3277,7 @@ static func corral_built_label() -> String:
     return "%s %s" % [DetailFormat.CORRAL_GLYPH, CORRAL_BUILT_WORD]
 
 ## The Corral rung's BUILT badge word and its lowercased needle.
-const CORRAL_BUILT_WORD := "Corralled"
+const CORRAL_BUILT_WORD := "Penned"
 
 const CORRAL_BUILT_NEEDLE := "corralled"
 
@@ -3539,7 +3514,7 @@ static func sacred_ground_run(tile_info: Dictionary, font: Font = null, font_siz
 ## The Height row's value as BBCode: the drawn bar filled `value / HEIGHT_VALUE_MAX` in the value ink, then the number.
 static func height_run(value: int, font: Font = null, font_size: int = 0) -> String:
     var fraction := clampf(float(value) / float(HudDisclosureVocab.HEIGHT_VALUE_MAX), 0.0, 1.0)
-    return "%s [color=#%s]%d[/color]" % [MeterBarArt.bbcode([[HudStyle.INK, MeterBarArt.fill_px(fraction)]], font, font_size),
+    return "%s [color=#%s]%d[/color]" % [MeterBarArt.bbcode([[LookStyle.STRAW, MeterBarArt.fill_px(fraction)]], font, font_size),
         HudStyle.INK_HEX, value]
 
 ## The row's hover: who honours the ground, or that none of the player's bands does.
@@ -3594,7 +3569,7 @@ static func food_turns_text(runway: float) -> String:
     # coming turn. Rounded, that read `1 turn`, which is a promise of a meal the band will not get.
     if runway < 1.0:
         return FOOD_RUNWAY_UNDER_ONE_FORMAT % FOOD_RUNWAY_UNIT
-    var turns := int(round(runway))
+    var turns := BandFoodStatus.whole_turns(runway)
     if turns == 1:
         return "%d %s" % [turns, FOOD_RUNWAY_UNIT]
     return "%d %ss" % [turns, FOOD_RUNWAY_UNIT]
@@ -4502,7 +4477,7 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
         lines.append("%s: %s" % [HERD_SIZE_ROW, size_format % size_class.capitalize()])
     # The stock row carries what is standing vs the K its range supports as a `current / max` pair —
     # the convention the tile card's own `Foraging` / `Grazing` rows use, and now in the same unit the
-    # hunt sheet answers in (see `HERD_STOCK_ROW`). K is derived each turn from the graze on the
+    # herd's job answers in (see `HERD_STOCK_ROW`). K is derived each turn from the graze on the
     # herd's range; an overgrazed herd has `biomass > K`, so the pair honestly reads `current > max`
     # (e.g. `15 / 11`) — a FEATURE that makes the overshoot visible in the numbers (the ⚠ row below
     # spells out the consequence), and the reason this is a PAIR rather than a fill percentage. Guard:
@@ -4609,7 +4584,7 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
                     SourceForecast.SOURCE_KIND_HERD, verb)
                 var pen_radius := int(herd_data.get("pen_radius", 0))
                 var footprint_tiles := int(herd_data.get("pen_footprint_tiles", 0))
-                lines.append("%s: %s" % [PEN_FOOTPRINT_ROW, PEN_FOOTPRINT_FORMAT % [pen_radius, footprint_tiles]])
+                lines.append("%s: %s" % [PEN_FOOTPRINT_ROW, PEN_FOOTPRINT_ONE if footprint_tiles == 1 else PEN_FOOTPRINT_FORMAT % footprint_tiles])
                 lines.append_array(pen_tier_lines(herd_data, herd_prefix))
                 lines.append("%s: %s" % [PEN_FEED_ROW, pen_feed_value(herd_data)])
                 if ctx != null and PenStatus.is_starving(PenStatus.fed_fraction(herd_data)):
@@ -4627,7 +4602,8 @@ static func herd_summary_lines(herd_data: Dictionary, world_herds: Array,
                 if not rung_value.contains(HudSelectionVocab.RUNG_HAZARD_GLYPH) \
                         and SourceForecast.is_under_kept(herd_data, herd_prefix) \
                         and rung_is_at_risk(herd_data, herd_prefix, SourceForecast.SOURCE_KIND_HERD, verb):
-                    rung_value = HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [rung_value, HudSelectionVocab.RUNG_HAZARD_GLYPH]
+                    rung_value = HudSelectionVocab.RUNG_UNDER_KEPT_FORMAT % [rung_value, "%s %s"
+                        % [HudSelectionVocab.RUNG_HAZARD_GLYPH, HudSelectionVocab.RUNG_UNDER_KEPT_ANIMAL_WORD]]
                 lines.append("%s: %s" % [row_key, rung_value])
                 note_lapsed_hover(ctx, row_key, rung_value, progress,
                     SourceForecast.meter_rot_per_turn(herd_data, herd_prefix))

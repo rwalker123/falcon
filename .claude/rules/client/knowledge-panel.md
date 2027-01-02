@@ -90,7 +90,7 @@ runs out of units is REMOVED, so a worn-out item and one never made both read `r
 
 `unspent_testable` is `is_step` **and** a verb resolved off the catalog (`KnowledgeRoster.unlock_for_track`,
 the inverse of each rung's `unlock_knowledge`; `RungGates.RUNG_KNOWLEDGE_TRACKS` is retired)
-— that table is what the compose sheet gates on, so reading it backwards is what makes "using it" here
+— that table is what the rung ladder gates on, so reading it backwards is what makes "using it" here
 and "allowed" there the same question.
 
 **The two halves catch different faults.** `is_step` comes off the LADDER and is what distinguishes
@@ -492,7 +492,7 @@ now the FALLBACK face rather than a placeholder, drawn when `for_mark` returns `
 no sprite, which is what makes the parameter an option on the descriptor rather than a new
 requirement.
 
-**`expand_icon` IS OFF here and ON for the compose sheet's quarry picker, and the difference is the
+**`expand_icon` IS OFF here and ON for a quarry picker, and the difference is the
 button's WIDTH.** Godot's expanded-icon layout fits the art into the box left after the stylebox
 padding *and* after a further subtraction of `icon_max_width`; on a row-wide picker that is
 imperceptible, on a 24px face it is a negative number, and the first cut of this rendered the cairn as

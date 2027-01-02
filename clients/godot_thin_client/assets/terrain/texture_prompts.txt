@@ -14,6 +14,13 @@
 # A vignette or a large-scale colour cast survives any seam fix and repeats across the map as a
 # grid of squares, so base prompts ask for even flat lighting and uniform tone.
 #
+# 06 to 11, 14, 20, 34 and 35 came from
+# google/gemini-nano-banana-3 (1024x1024, style "None", prompt enhance off), which has no Tiling toggle. The outer 40 px were cropped, the large-scale
+# tone flattened, the edges joined to an offset copy along a patchy mask, and the colour graded to match
+# the bottom panel's painting of the same ground (assets/paintings/). A hex and its painting must look
+# like the same place: change one, look at the other. The "concept-art" model with Tiling on was tried
+# first and drew objects instead of ground.
+#
 # After generating:
 #   1. Ensure textures are seamless/tileable: `python3 scripts/texture/make_seamless.py --check`
 #      must pass (without --check it cross-fades the wrap edges of any texture over the bar).
@@ -41,24 +48,24 @@
 # Coastal/Wetland (5-10)
 05_tidal_flat: Seamless tileable tidal flat texture, top-down view, wet sand and mud, shallow water channels, painterly style, muted browns and greys, 512x512 game asset
 
-06_river_delta: Seamless tileable river delta texture, top-down view, braided water channels, sediment patterns, lush green edges, painterly style, 512x512 game asset
+06_river_delta: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: river delta silt land seen from high up, so every detail is small. An even fine mix of soft olive and fresh green short grass and smooth pale tan silt, laced everywhere with many very thin winding threads of pale water, all about the same thin width, running in all directions. Perfectly uniform from edge to edge: no wide river, no big channel, no big sandbank, no blocky patches, no trees, no stones, no reflections of sky, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.
 
-07_mangrove_swamp: Seamless tileable mangrove swamp texture, top-down view, tangled roots in murky water, dark green foliage, painterly style, 512x512 game asset
+07_mangrove_swamp: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: the floor of a mangrove swamp seen from high up, so every detail is small. Shallow still dull olive-green water over brown mud, crossed everywhere by a fine even tangle of thin pale brown roots, with little tufts of moss green. Mid tone, clearly not black. Perfectly uniform from edge to edge: no tree trunks, no tree crowns, no big roots, no large leaves, no open ponds, no reflections of sky, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.  (Its treetops, canopy/07, were lightened from nearly black to a mean of about 66, 80, 42.)
 
-08_freshwater_marsh: Seamless tileable freshwater marsh texture, top-down view, reeds and cattails, shallow water, vibrant greens, painterly style, 512x512 game asset
+08_freshwater_marsh: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: freshwater marsh seen from high up, so every plant is tiny. A continuous even carpet of fine damp mid-green sedge and short reeds, slightly olive, with many small irregular shallow pools of pale grey-green water showing between the plants, scattered evenly everywhere, all about the same small size. Not dark, not black. Perfectly uniform from edge to edge: no big ponds, no channels, no large leaves, no lily pads, no flowers, no stones, no reflections of sky, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.
 
-09_floodplain: Seamless tileable floodplain texture, top-down view, fertile silty soil, seasonal water marks, rich brown earth, painterly style, 512x512 game asset
+09_floodplain: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: a lush river floodplain meadow seen from high up, so single blades are tiny. A continuous even carpet of fine rich olive-green grass, a little longer and deeper green than a dry meadow, with many small flecks of damp dark brown silt and a few tiny pale straw-coloured stalks showing evenly between the grass everywhere. Mid tone, clearly not dark. Perfectly uniform from edge to edge: no patches, no clumps, no water, no large leaves, no flowers, no stones, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.
 
-10_alluvial_plain: Seamless tileable alluvial plain texture, top-down view, fine-grained fertile loam soil, freshly tilled dark rich brown earth, smooth even crumbly texture, uniform fine silt with tiny soil aggregates, no large rocks, no stones, no pebbles, low contrast, soft even flat lighting, muted dark earth tones, painterly style, 512x512 game asset
+10_alluvial_plain: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: a continuous even carpet of very short fine meadow grass filling the whole square, seen from high up so single blades are tiny. Fresh mid green, a little lighter and yellower than forest green, with many tiny flecks of dark rich brown earth showing evenly between the grass everywhere. Perfectly uniform from edge to edge: no patches, no clusters, no flowers, no leaves, no stones, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.
 
 # Temperate (11-14)
-11_prairie_steppe: Seamless tileable prairie steppe texture, top-down view, tall golden grass, windswept patterns, painterly style, warm yellows and tans, 512x512 game asset
+11_prairie_steppe: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: a continuous even carpet of fine dry prairie grass filling the whole square, seen from high up so single blades are tiny. Soft pale gold and straw colour, with many tiny flecks of muted olive green and a little warm brown earth showing evenly between the grass everywhere. Not orange. Perfectly uniform from edge to edge: no clumps, no tufts, no tussocks, no patches, no bare ground, no flowers, no leaves, no stones, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.
 
 12_mixed_woodland: Seamless tileable forest floor texture, top-down view, grass, moss, leaf litter and fallen twigs under trees, NO trees and NO canopy, even flat overhead lighting, no vignette, no darker edges, uniform brightness across the whole image, evenly scattered detail, painterly hand-painted game-art style, muted dark greens and browns, 512x512 game asset
 
 13_boreal_taiga: Seamless tileable boreal taiga texture, top-down view, conifer forest canopy, dark green spruce, painterly style, muted colors, 512x512 game asset
 
-14_peat_heath: Seamless tileable peat heath texture, top-down view, boggy moorland, heather and moss, purple and brown tones, painterly style, 512x512 game asset
+14_peat_heath: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: peat moorland seen from high up, so every plant is tiny. A continuous fine even mix of low dusky purple heather, dark olive moss and dark brown peat earth, filling the whole square. Overall a dark purple-brown, clearly not black. Perfectly uniform from edge to edge: no patches, no clusters, no stones, no water, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted earthy colour, low contrast.
 
 # Arid (15-19)
 15_hot_desert_erg: Seamless tileable desert sand texture, top-down view, soft golden sand with small wind ripples curving in varied directions, gently swirling, no dominant direction, no large dunes, no dune shadows, uniform brightness, no vignette, even flat overhead lighting, painterly hand-painted game-art style, pale warm muted sand beige, 512x512 game asset
@@ -72,7 +79,7 @@
 19_oasis_basin: Seamless tileable desert oasis texture, top-down view, palm trees around water, lush green amid sand, painterly style, 512x512 game asset
 
 # Polar (20-23)
-20_tundra: Seamless tileable arctic tundra texture, top-down view, frozen moss and lichen, permafrost patterns, painterly style, grey-green, 512x512 game asset
+20_tundra: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: arctic tundra ground seen from high up, so every plant is tiny. A continuous fine even mix of low grey-green moss, small flecks of rust-red dwarf shrub, small flecks of pale cream lichen and a few tiny grey pebbles, filling the whole square. Overall a muted grey olive green with rust. Perfectly uniform from edge to edge: no patches, no clusters, no bushes, no big stones, no water, no snow, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted cold earthy colour, low contrast.
 
 21_periglacial_steppe: Seamless tileable periglacial steppe texture, top-down view, frost-heaved ground, polygon patterns, sparse vegetation, painterly style, 512x512 game asset
 
@@ -103,9 +110,9 @@
 # Special (33-36)
 33_impact_crater_field: Seamless tileable meteor impact crater texture, top-down view, shattered rock, radiating fractures, painterly style, dark grey, 512x512 game asset
 
-34_karst_cavern_mouth: Seamless tileable karst cavern entrance texture, top-down view, limestone cave opening, shadows, rocky edges, painterly style, 512x512 game asset
+34_karst_cavern_mouth: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: bare weathered limestone pavement seen from high up, so every detail is small. Pale warm grey and cream rock split into many small irregular flat slabs by thin narrow cracks, with fine tufts of dry straw and olive grass growing in the cracks, evenly everywhere. No holes, no pits, no craters, no caves, no boulders. Perfectly uniform from edge to edge: no patches, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.  (The cave itself is a living land drawing: assets/living_land/living_land_prompts.txt.)
 
-35_sinkhole_field: Seamless tileable sinkhole field texture, top-down view, collapsed terrain, circular depressions, exposed rock, painterly style, 512x512 game asset
+35_sinkhole_field: A flat seamless repeating ground texture for a strategy game map, seen from exactly straight above: dry golden grassland on limestone, seen from high up so every detail is small. A continuous even carpet of fine short golden-olive grass, broken evenly everywhere by small irregular flat plates of pale cream limestone with thin dark cracks between them. Perfectly uniform from edge to edge: no holes, no pits, no craters, no round shapes, no boulders, no patches, no paths, no objects, no big features at all. Flat even light, no shadows, no vignette, corners exactly as bright as the middle. The left edge continues into the right edge and the top edge into the bottom edge. Painterly hand-painted game texture, muted natural colour, low contrast.  (The sinkhole itself is a living land drawing: assets/living_land/living_land_prompts.txt.)
 
 36_aquifer_ceiling: Seamless tileable underground aquifer ceiling texture, top-down view, wet limestone, stalactites, water drips, painterly style, 512x512 game asset
 

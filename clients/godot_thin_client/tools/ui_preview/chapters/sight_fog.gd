@@ -8,14 +8,15 @@ extends RefCounted
 
 ## The checkpoints this chapter owes the walk — assertions made plus frames saved, as a FLOOR.
 ## See `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS` for what it catches and why it lives here.
-const EXPECTED_CHECKPOINTS := 20
+const EXPECTED_CHECKPOINTS := 21
 
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const TileFx := preload("res://tools/ui_preview/fixtures_tile.gd")
-const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
-const Q := preload("res://tools/ui_preview/node_query.gd")
 const Readout := preload("res://tools/ui_preview/readouts.gd")
+const ForecastFx := preload("res://tools/ui_preview/fixtures_forecast.gd")
+const Job := preload("res://tools/ui_preview/job_readouts.gd")
+const JobVocab := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
 
 ## The caravan reply the far patch authors (`ForecastFx.WORK_PARTY_FORECAST_PATCH_KEY`) — the plant
 ## web's twin of `hunt.gd`'s far herd, and every figure one the game can produce. A 21-tile run from an
@@ -70,6 +71,14 @@ func _foreign_band_tile(visibility_state: String) -> Dictionary:
 	tile["unit_count"] = 1
 	return tile
 
+## The ink of the party line reading `text`, transparent where there is none.
+func _party_ink(view: BigView, text: String) -> Color:
+	var section := view.section(JobVocab.S_PARTY)
+	for node in [] if section == null else section.find_children("*", "Label", true, false):
+		if (node as Label).text == text:
+			return (node as Label).get_theme_color("font_color")
+	return Color.TRANSPARENT
+
 func run(harness) -> void:
 	h = harness
 
@@ -111,31 +120,33 @@ func run(harness) -> void:
 	h._show_tile(_own_expedition_unexplored_tile())
 	await h._settle()
 	await h._save("tile_sight_own_expedition")
+	# The big view of the party says nothing else there can be seen.
+	await Readout.open_about(h)
+	var said := String(Readout.about_drawn(h)["text"])
+	h._assert_hud("a party on ground out of sight: the big view says only your own can be seen (%s)"
+		% said.replace("\n", " | "), said.contains(HudConst.OCCUPANTS_UNSEEN_OTHERS_HINT))
+	Readout.assert_well_formed(h, "party out of sight")
+	await h._save("about_party_unseen")
+	await Readout.close_about(h)
 
-	# tile_panel_unexplored_own_band — THE SAME HEX with the LAND row lit instead of the auto-picked
-	# party, which is where the two FoW rules collide. UNEXPLORED ground yields NO terrain rows at all,
-	# so `_render_land_drawer` hides `%TileDetail` and the forage/herd/allocation blocks with it — and
-	# the unknown-contents note suppresses itself whenever the roster is non-empty, which on THIS hex
-	# it is, because the sim excludes expeditions from fog reveal and your own party stands here. Every
-	# child of the drawer hidden at once is a blank capped area under the divider where the land's
-	# whole content belongs, and a PNG cannot tell that apart from a drawer that rendered fine — so the
-	# claim is asserted on the CONTROL, driven through the real land-row handler.
+	# tile_panel_unexplored_own_band — THE SAME HEX with the land picked instead of the party: unexplored
+	# ground gives no rows of its own, and your own party stands on it.
 	h._hud._selectioncard._on_land_row_selected()
 	await h._settle()
-	# THE PRECONDITIONS, without which the two assertions below pass on a hex that never reached the
-	# state: no terrain rows to fall back on, AND a roster that would suppress the note on its own.
-	h._assert_hud("precondition: unexplored ground gives the LAND drawer no terrain rows to show",
-		not h._hud.tile_detail.visible)
-	h._assert_hud("precondition: your own party still lists here, so the note's roster skip is armed",
+	# THE PRECONDITIONS: no terrain rows, and your own party still listed on the hex.
+	h._assert_hud("precondition: unexplored ground gives no terrain rows to show",
+		Readout.picked_lines(h).is_empty())
+	h._assert_hud("precondition: your own party still lists here",
 		not h._hud._selection.roster_units().is_empty())
-	h._assert_hud("the LAND drawer on an UNEXPLORED hex holding your own party is not blank",
-		h._hud.occupant_detail.visible and h._hud.occupant_detail.text.strip_edges() != "")
-	# A needle no other copy on this card can satisfy: the roster's own out-of-sight hint and the
-	# remembered note are DIFFERENT sentences, so matching this one cannot be borrowing either.
+	await Readout.open_about(h)
+	var land_said := String(Readout.about_drawn(h)["text"])
+	h._assert_hud("the land's big view on an UNEXPLORED hex holding your own party is not blank",
+		not Readout.about_section(h, JobVocab.SECTION_ABOUT).get("rows", []).is_empty())
 	h._assert_hud("…stating the UNEXPLORED unknown-contents sentence, and not the remembered one",
-		h._hud.occupant_detail.text.contains(HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED)
-			and not h._hud.occupant_detail.text.contains(HudConst.OCCUPANTS_UNKNOWN_REMEMBERED))
+		land_said.contains(HudConst.OCCUPANTS_UNKNOWN_UNEXPLORED)
+			and not land_said.contains(HudConst.OCCUPANTS_UNKNOWN_REMEMBERED))
 	await h._save("tile_panel_unexplored_own_band")
+	await Readout.close_about(h)
 
 	h._hud.clear_selection()
 	h._show_tile(_foreign_band_tile(TileFx.VIS_DISCOVERED))
@@ -168,34 +179,36 @@ func run(harness) -> void:
 			"amount": FAR_PATCH_FIBRE_RATE_HOME}],
 	}
 	h._show_tile(far_patch)
-	h._compose_forage(far_patch)
+	h._job_patch(far_patch)
 	await h._settle()
 	await h._save("food_forage_far_party")
-	var patch_sheet: Control = h._hud._drawercompose._compose_sheet
-	var patch_commit := Q.compose_commit_button(patch_sheet)
-	h._assert_hud("a patch past the apron is no longer REFUSED — the commit is live",
-		patch_commit != null and not patch_commit.disabled
-			and not Q.has_label_containing(patch_sheet, RETIRED_RANGE_REFUSAL_NEEDLE))
-	var want_patch := [
-		HudComposeVocab.WORK_PARTY_AWAY_FORMAT
-			% (HudComposeVocab.WORK_PARTY_TILES_FORMAT % FAR_PATCH_WALK_TILES)
-			+ HudComposeVocab.WORK_PARTY_FIRST_LOAD_CLAUSE_FORMAT
-			% (HudComposeVocab.WORK_PARTY_TURNS_FORMAT % FAR_PATCH_FIRST_LOAD),
-	]
-	var got_patch := Readout.work_party_lines(patch_sheet)
+	var view: BigView = h._hud._jobs.view
+	var start := Job.button(view, JobVocab.START)
+	h._assert_hud("a patch past the apron is no longer REFUSED — `Start` is live",
+		start != null and not start.disabled
+			and not Job.has_text(view, RETIRED_RANGE_REFUSAL_NEEDLE))
+	# Hexes in a straight line, as the heading counts them, then when the first load gets home.
+	var want_patch := JobModel.far_words(_far_hexes(), {"first_load_turn": FAR_PATCH_FIRST_LOAD})
+	var got_patch := Job.party_lines(view)
+	var heading: Array = (h._hud._jobs.model()["quiet"] as Array).map(
+		func(q: Dictionary) -> String: return String(q["text"]))
+	var from := Job.from_of(h._hud._jobs.model(), "under")
+	h._assert_hud("…From says how far and the heading when the first load is in (%s; %s)" % [from, heading],
+		from.ends_with("%d hexes away" % _far_hexes())
+			and heading.has("first load in %d turns" % FAR_PATCH_FIRST_LOAD))
 	h._assert_hud("…and it states the party's distance and first load in one line — want %s, got %s"
-			% [str(want_patch), str(got_patch)],
-		got_patch == want_patch)
+			% [want_patch, str(got_patch)],
+		not got_patch.is_empty() and got_patch[0] == want_patch)
 	# **WHAT ROTS, UNDER THE NUMBER IT IS ALREADY NET OF** (#706) — the partial register.
-	var patch_rot := Readout.work_party_rot(patch_sheet)
 	var want_patch_rot := "%s food a turn rots before it is carried home" \
 		% SourceForecast.format_magnitude(FAR_PATCH_SPOILED_RATE)
-	h._assert_hud("…and an amber bullet saying what rots before it is carried — want %s, got %s"
-			% [want_patch_rot, str(patch_rot)],
-		patch_rot[0] == want_patch_rot and patch_rot[1] == SourceForecast.VERDICT_SLOW)
+	h._assert_hud("…and a warning line saying what rots before it is carried — want %s, got %s"
+			% [want_patch_rot, str(got_patch)],
+		got_patch.size() == 2 and got_patch[1] == want_patch_rot
+			and _party_ink(view, want_patch_rot) == LookStyle.DANGER)
 	# **ITS HAY AND FIBRE ARE THE HOME-ARRIVING RATES** (#706) — the packs carry them with the food.
-	var patch_fodder := Readout.yields_account_number(patch_sheet, SourceForecast.YIELD_ACCOUNT_FODDER)
-	var patch_fibre := Readout.yields_account_number(patch_sheet, FAR_PATCH_FIBRE_ID)
+	var patch_fodder := Job.take_amount(view, JobModel.account_word(SourceForecast.YIELD_ACCOUNT_FODDER))
+	var patch_fibre := Job.take_amount(view, JobModel.account_word(FAR_PATCH_FIBRE_ID))
 	h._assert_hud("…and its fodder and fibre read the reply's HOME rates (want %s / %s, got %s / %s)"
 			% [SourceForecast.format_magnitude(FAR_PATCH_FODDER_RATE_HOME),
 				SourceForecast.format_magnitude(FAR_PATCH_FIBRE_RATE_HOME), patch_fodder, patch_fibre],
@@ -203,13 +216,13 @@ func run(harness) -> void:
 			and patch_fibre == SourceForecast.format_magnitude(FAR_PATCH_FIBRE_RATE_HOME))
 	# **AND ITS FOOD HEADLINE IS THE FIGURE THE COMMITTED ROW PRINTS**, the plant web's half of the
 	# one-number rule.
-	var patch_food := Readout.yields_account_number(patch_sheet, SourceForecast.YIELD_ACCOUNT_FOOD)
-	h._assert_hud("…with the PER TURN food headline reading the rate home (want %s, got %s)"
+	var patch_food := Job.take_amount(view, JobModel.account_word(SourceForecast.YIELD_ACCOUNT_FOOD))
+	h._assert_hud("…with the take's food reading the rate home (want %s, got %s)"
 			% [SourceForecast.format_magnitude(FAR_PATCH_RATE_HOME), patch_food],
 		patch_food == SourceForecast.format_magnitude(FAR_PATCH_RATE_HOME))
-	h._assert_hud("…under the caravan's neutral `once running · per turn` caption (got \"%s\")"
-			% Readout.yields_header(patch_sheet),
-		Readout.yields_header(patch_sheet) == HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper())
+	h._assert_hud("…under the caravan's neutral `%s` title (got \"%s\")"
+			% [JobVocab.ONCE_RUNNING, Job.take_title(view)],
+		Job.take_title(view) == JobVocab.ONCE_RUNNING)
 	# State 2c — TWO bands at DIFFERENT distances from ONE food tile, NEAR band selected (821, 1 tile
 	# away ≤ range 2): an ordinary gather with no party section. The band-picker selection — not the
 	# tile — drives it.
@@ -218,24 +231,24 @@ func run(harness) -> void:
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(-1)
 	h._show_tile(BaseFx.food_tile_fixture())
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("food_forage_band_near")
-	var near_patch_caption := Readout.yields_header(h._hud._drawercompose._compose_sheet)
-	h._assert_hud("inside the apron the forage caption still reads `next turn` (got \"%s\")"
-			% near_patch_caption,
-		near_patch_caption.begins_with(SourceForecast.YIELD_ROW_HEADER.to_upper())
-			and near_patch_caption != HudComposeVocab.YIELD_HEADER_ONCE_RUNNING.to_upper())
+	var near_patch_caption := Job.take_title(h._hud._jobs.view)
+	h._assert_hud("inside the apron the forage take still reads `%s` (got \"%s\")"
+			% [JobVocab.NEXT_ONE, near_patch_caption],
+		near_patch_caption == JobVocab.NEXT_ONE)
 
 	# State 2d — same two bands, FAR band selected via the picker (822, ~21 tiles away): the SAME tile
 	# is measured past THAT band's apron, so the sheet asks the caravan forecast — the band picker
 	# drives the measure. This tile authors no reply (the sim's `posts_a_party: false`), so the frame is
 	# the ordinary gather with a live commit.
 	h._hud._compose.set_forage_band(int(BandFx.forage_range_bands()[1]["entity"]))
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("food_forage_band_far")
 	# Reset so later states resolve their usual band.
+	h._close_job()
 	h._hud._band_labor._player_bands = []
 	h._hud._compose.reset_forage_source()
 	h._hud._compose.set_forage_band(-1)
@@ -246,3 +259,8 @@ func run(harness) -> void:
 	h._hud._band_labor._player_bands = []
 	h._hud._compose.reset_hunt_source()
 	h._hud._compose.set_hunt_band(-1)
+
+
+func _far_hexes() -> int:
+	var jobs = h._hud._jobs
+	return JobModel.distance_of(jobs._gathered, jobs._gathered["facts"]["band"])

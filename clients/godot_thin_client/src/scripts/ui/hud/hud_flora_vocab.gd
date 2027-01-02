@@ -143,7 +143,7 @@ const SOW_REFUSAL_TOO_POOR := "too_poor"
 # relaxes the requirement, so the answer is a different tile, not a later turn.
 #
 # LATENT BUT NOT DEAD: today the compose sheet never opens on such ground
-# (`DrawerComposeController._forage_compose_available` gates on the same `tile_is_gathering_site`
+# (`JobReadsForage.forage_compose_available` gates on the same `tile_is_gathering_site`
 # test), so this reason is unreachable through the sheet — while being the verdict the sim ships for
 # the large majority of patch tiles. It becomes reachable the moment rung 4 (Farm) drops
 # `requires_gathering_site` and the compose block returns on the ground that rung unlocks. Deleting
@@ -307,11 +307,6 @@ const FLORA_CROP_STRONG_TOOLTIP_FORMAT := "%s: %.1f× wild gathering · strong"
 # use, which is what keeps the two surfaces quoting one plant identically; the clauses below append to
 # it. A row with no account at all IS that bare base.
 #
-# The RATIO clause — `cultivate_yield_ratio` / `sow_yield_ratio`, what committing this tile to this
-# plant yields RELATIVE to gathering it wild. The sim folds the share AND the species' conversion rate
-# into it, so the client only formats. ONE decimal, because the decision is "better or worse than
-# wild", not a second significant figure.
-const FLORA_CROP_RATIO_CLAUSE_FORMAT := " · %.1f×"
 
 # The NON-FOOD clauses — absolute per-turn rates, so TWO decimals: unlike the ratio these span two
 # orders of magnitude across one basket (a staple's incidental 0.03 fibre beside cotton's 0.29 on the
@@ -375,22 +370,6 @@ const FLORA_CROP_FODDER_TOOLTIP_FORMAT := "%s: +%.2f fodder/turn · not food"
 # because that is the concrete difference the arc bought: a material is worked at a bench into
 # something, where a trade good only ever sat in a pile nothing could read.
 const FLORA_CROP_MATERIAL_TOOLTIP_FORMAT := "%s: +%.2f %s/turn · not food"
-
-# The rung's noun for the tooltips above, keyed by the composing policy. A payoff quoted on the
-# Cultivate rung describes A TENDED PATCH; only the Sow rung describes a sown field.
-const FLORA_CROP_RUNG_NOUNS := {
-    HudConst.LABOR_POLICY_CULTIVATE: "a tended patch",
-    HudConst.LABOR_POLICY_SOW: "a sown field",
-}
-
-# The fallback noun for a policy absent from the table above — the rungs that commit nothing quote no
-# payoff at all, so this is defensive rather than reachable.
-#
-# **IT SAYS `this ground` BECAUSE `rung` IS OURS AND NOT THE PLAYER'S.** The word is exact internally
-# and appears on no control, in no tutorial and in no other sentence a player reads; the two entries
-# above it already name what the player sees (*a tended patch*, *a sown field*), and a fallback in a
-# private vocabulary would be the one place the ladder's jargon leaked into a tooltip.
-const FLORA_CROP_RUNG_NOUN_FALLBACK := "this ground"
 
 # The break-even: at or above this, committing beats gathering wild; below it the rung is a LOSS and
 # the row is inked as one — while staying fully pressable, because a marginal crop is a legal bad idea
@@ -540,50 +519,10 @@ const STOCK_UNKNOWN_FORMAT := STOCK_UNKNOWN_GLYPH + " / %.0f"
 # still keys the neutral/amber/red off the phase word, now matched inside the composed value.
 const STOCK_PHASE_CLAUSE_FORMAT := "%s · %s"
 
-# ---- THE SPECIES CHIPS — which plants this crew carries home (the selective gather) --------------
-#
-# One row of chips on the forage compose sheet, one per named plant in the tile's basket, standing
-# where the retired crop picker stood: under the crew's kit row and above the improvement control, so
-# the sheet reads band → floor → crew → kit → WHAT WE CARRY HOME → what we are building → the terms.
-#
-# **A CHIP IS WRITTEN EXACTLY AS THE TILE CARD WRITES THE SPECIES** — `🌾 Wild Emmer 70% (63)` — and
-# it is composed from that card's OWN consts (`FoodIcons.for_crop_role`, `FLORA_SHARE_FORMAT`,
-# `FLORA_SHARE_BIOMASS_CLAUSE_FORMAT`), never from a second spelling. One plant reads one way in this
-# client, or the card and the sheet start disagreeing about the same stand the first time either moves.
-#
-# **THE BRACKETED NUMBER IS OFF THE WIRE** (`ForagePatchState.compositionStandingBiomass`, folded onto
-# the composition entry by the decoder). The client holds no capacity arithmetic and must not multiply
-# a share by a stock to recover it: a selective gather asks *"is there enough emmer here to be worth
-# two hands"*, which is a question about a QUANTITY, and the sim states it exactly as it states the
-# take. A plant the wire quotes no biomass for renders NO clause rather than a `(0)`.
-const TAKE_CHIP_UNKNOWN_BIOMASS := ""
-
-# **TWO STATES, AND THE PILL IS THE WHOLE OF THE AFFORDANCE.** A chip is either selected — the filled,
-# bordered pill — or it is not, in which case it is plain text with no decoration at all. A source with
-# no explicit selection renders as EVERY plant selected, because that is what it means: the crew carries
-# the whole basket home.
-#
-# **THERE WAS A THIRD STATE AND IT ONLY EXISTED TO PAPER OVER THE MODEL.** With the empty selection
-# rendered as *faintly included*, clicking one chip made the set exactly `{that plant}` and every other
-# chip changed with it — correct by the model and indefensible on screen, since the player pressed one
-# thing and a different thing moved. The chips are plain toggles on the thing you clicked now
-# (`ComposeState.toggle_forage_take_species` expands the implicit-all before it removes), so a
-# default-included chip and a picked one are the same state and there is nothing for a third to say.
-#
-# **THE CHECKBOX GLYPHS WENT WITH IT.** A tick mark beside a filled pill is a second signal for one
-# fact, and the pill is the one the eye reads first. What still tells the two MODES apart is the row's
-# own key (`Carry home` against `Crop`), the consequence line beneath it, and the fact that a
-# single-pick row never lights more than one chip.
+# A plant is carried home or it is not. A source with no explicit selection reads as EVERY plant
+# selected, because the crew carries the whole basket home.
 const TAKE_STATE_SELECTED := "selected"
 const TAKE_STATE_UNSELECTED := "unselected"
-
-# The chip's own type size — the work row's, like every other compact list on this sheet.
-const TAKE_CHIP_FONT_SIZE := HudWorkVocab.WORK_ROW_FONT_SIZE
-const TAKE_CHIP_SEPARATION := 4
-
-# The row's own key, in the compose sheet's field-row idiom.
-const TAKE_ROW_LABEL := "Carry home"
-const TAKE_ROW_LABEL_SINGLE := "Crop"
 
 # ---- THE CONSEQUENCE LINE — CULTIVATE ONLY, and it is the naming that earns it ------------------
 #
@@ -600,14 +539,7 @@ const TAKE_ROW_LABEL_SINGLE := "Crop"
 # still declines the edit and the chip still does not move. The click is a silent no-op by intent,
 # and the chips are NOT greyed to signal it.
 const TAKE_NOTE_CULTIVATE_NARROWED_FORMAT := "%s weeds the rest out of the ground."
-const TAKE_NOTE_CULTIVATE_DEFAULT_FORMAT := "Nothing picked — this ground would be committed to %s."
-
-# **THE GROUND IS ALREADY COMMITTED — and the sheet states nothing about it.** A patch that already carries
-# a crop (`patch_committed_species`) sends no crop on the next commit, so the resolver answers `""` for it;
-# the lit, disabled chip (below) says which crop, and no "Committed to …" line is drawn.
-# …and every chip on that ground is DISABLED, with this as its hover: the composition sends no crop
-# there, so a press could only move a pill that changes nothing. `%s` the committed crop's name.
-const TAKE_CHIP_COMMITTED_REASON_FORMAT := "This ground is committed to %s."
+const TAKE_NOTE_CULTIVATE_DEFAULT_FORMAT := "%s, unless you pick another."
 
 # **THE NUMBERS FOR A NARROWED CREW ARE COMPOSED FROM THE WIRE'S PER-SPECIES RATES.**
 # `provisionsPerBiomass` on the patch is the BASKET AVERAGE, which is why this sheet once sat still
@@ -640,12 +572,5 @@ const TAKE_UNQUOTED_NOTE := "This selection is not priced yet — no take is quo
 # through the same weighted mean the two scalars take, so *tick cotton, see how much fibre* — the
 # case the whole feature was argued on — is answered with a real number.
 
-## Hover on the commit button off the gathering sites when no crop can be named: the server takes a
-## crew there only for a crop it can raise a farm of.
-## Off the gathering sites THIS order starts the farm: the sheet's header, its commit and the one line
-## under the crop chips. `%s` is the placing rung's lowercased name (`farm`) / the picked crop's name.
-const OFFSITE_SHEET_EYEBROW_FORMAT := "Raise a %s"
-const OFFSITE_COMMIT_FORMAT := "%s %s"
 const OFFSITE_CREW_LINE_FORMAT := "The crew will raise a %s of %s here."
 const OFFSITE_NEEDS_CROP_HINT := "Pick a crop to sow - a crew works ground like this only to raise a farm."
-

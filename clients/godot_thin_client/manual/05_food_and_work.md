@@ -4,19 +4,29 @@ Food is the first argument of every run. Your people hunt, gather, herd and, in 
 
 ## Putting people to work
 
-Select a herd or a tile, then choose **Assign hunters ▸**, **Assign herders ▸**, or the harvesters button. A sheet opens with:
+Click a hex with plants to gather, then click the plants in its panel. The panel shows the **job**:
 
-- a **kit picker**: the tools the workers take
-- a **forecast** of what the work will yield
-- a **harvest floor** chart: how much of the herd or patch to leave standing
+- **The people**: how many will go, or are at work
+- **What they bring home** each turn
+- **Take**: how hard to work the patch
+- **From**, which band sends the hands, beside the button
+- **Run by**, once the band has a leader: you, or the leader
 
-| Harvest floor preset | Leaves standing | Use it to |
+Press **Start** to begin. That is all a job needs; the game sends a sensible number of hands with the kit for the work.
+
+Click the job's name for everything else. The first page has what you can set: **At most**, the most hands it may take, the **Kit**, the **Priority**, and the chart. The next page has the plants, with **Carry home** to choose which are brought back.
+
+| Take | Leaves | Use it to |
 |---|---|---|
-| Take everything | 0% | Strip it now |
-| Best harvest | 50% | Get the most food over time |
-| Learn from it | 80% | Work it gently while your people learn |
+| Everything | 0% | Strip it now |
+| Best | 50% | Get the most food over time |
+| Gently | 80% | Work it gently while your people learn |
 
-You can also drag the floor line on the chart.
+You can also drag the floor line on the chart to leave any share you like. A running job changes as you set it.
+
+Herds, wood and stone have jobs too, set the same way. Stone never grows back, so it shows what is **Left** instead of **Take**.
+
+Click a herd on the map and its hunt opens at once. Click the herd's name for the whole job: the chart, the coming turns when meat will arrive, a pen's **Feed**, and what distance costs. A herd that moves takes its panel with it.
 
 Every place your people work shows them at it on the map, including fields sown away from a gathering site. The number on each is how many work there (**N** changes what is shown). A small tag appears on a place when its next step is ready or being built.
 
@@ -24,19 +34,23 @@ Once a place is worked, the game manages its crew. You set the **maximum** numbe
 
 ## Distance
 
-Work far from camp becomes a **work party**. Workers walk the food home in packs, food can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket makes each pack much bigger, so fewer trips are needed.
+Work far from camp becomes a **work party**. Workers carry the food home, it can spoil on the way, rough ground makes the walk longer, and roads make it quicker. A sled or a basket lets each worker carry much more, so fewer trips are needed.
 
-On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can tick **Leave the kill**. The hunters keep killing and bring nothing home, and the sheet says how long it takes to finish the herd. Then they come home.
+On a hunt set to **Everything**, for a herd more than 2 hexes from camp, you can choose **Leave it** under **The party**, in place of **Carry it home**. The hunters keep killing and bring nothing home, and the panel says how long it takes to finish the herd. Then they come home.
 
 A big kill needs enough hunters to carry it, and what is left behind rots. The warning triangle on the work row says why food is rotting and what fixes it.
 
 ## Improving land and herds
 
-The work sheet has a tickbox to **improve** what you are working. Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
+Anything that has to be looked after is **built**. Click the hex, then **Build**: the panel shows what could stand here, and **Build up to** sets how far to take it. A farm or a tended patch asks which plant to grow.
+
+Once it stands, it is on the hex's panel under its new name. Click it to work it, and use **Improve** there to take it further.
+
+Improvements cost work, and the build meter falls back if you neglect it. An improvement that has slipped below finished (a farm at 95%) is a **repair**, not a new build: its work row shows a mallet on an amber fill, its tile line reads "needs repair" until builders are on it, then "being repaired". It is crewed like any other build.
 
 | Kind | First step | Next step |
 |---|---|---|
-| Plants | **Cultivate**: wild becomes tended | **Sow**: tended becomes a field, with a crop picker |
+| Plants | **Cultivate**: wild becomes tended | **Sow**: tended becomes a field, with a crop to choose |
 | Animals | **Tame**: wild becomes a tamed herd | **Corral**: a tamed herd goes into a pen, which can later grow into a ranch |
 
 Other improvements follow the same pattern:
@@ -54,7 +68,9 @@ Other improvements follow the same pattern:
 
 ## Chiefs' orders
 
-Once a band has a leader, the Work tab shows the chief's orders for food, fodder and materials, each with a target and a priority. The chief crews the work for you. **Crew it yourself** takes an order back.
+Once a band has a leader, the Work page lists **The leaders' orders** for food, fodder and materials, one row each, with a target and a priority. The leader crews the work for you. **Crew it yourself** takes an order back.
+
+Press an order's row to open it: who is on it, what they bring in, and **Keep in store**, the goal (**−** and **+** change it, the same goal as on the Stores tab). **Places** counts where it is worked; click it for the list, and click one to open the work there. **Run by** says who crews a place, or a whole stone or wood order: step it to **You** to send the hands yourself, or to the leader's name to hand it back. Click the order's name for its **Priority**, every place it is worked, and what eats the food or fodder.
 
 ## Keeping food
 
@@ -62,7 +78,7 @@ Food spoils, faster or slower depending on how it is kept. Storage makes it last
 
 ## Materials and crafting
 
-Production is a map overlay. Turn it on by pressing **⚒** on a band's action bar (press it again to turn it off), by pressing **⚒** on a tribe's page, or by choosing **Production** from the **◐** menu. Every bench is outlined on the map, and one menu opens as a tab in the same place as your other screens (see [the stage and Back](10_controls.md)). It has a bar along its top, with the number of benches beside the bench mark and the number of crafters beside the crafter mark, a **Goods on hand** column on the left, and the bench or good you are looking at beside it. Press the Goods heading to fold the column to a thin strip or open it again; the menu remembers which you chose. When there is little room, the goods and the bench take turns in the same space: press the arrow to see the goods, then pick a good or press it again to go back. The bar stays in view while each column scrolls on its own. A band's name wears the picture of its settlement stage, and a tribe's name wears the chief.
+Production is a map overlay. Turn it on by pressing **Production** at the foot of the band panel (press it again to turn it off). Every bench is outlined on the map, and one menu opens as a tab in the same place as your other screens (see [the stage and Back](10_controls.md)). It has a bar along its top, with the number of benches beside the bench mark and the number of crafters beside the crafter mark, a **Goods on hand** column on the left, and the bench or good you are looking at beside it. Press the Goods heading to fold the column to a thin strip or open it again; the menu remembers which you chose. When there is little room, the goods and the bench take turns in the same space: press the arrow to see the goods, then pick a good or press it again to go back. The bar stays in view while each column scrolls on its own. A band's name wears the picture of its settlement stage, and a tribe's name wears the chief.
 
 - **The bar** names whose production you are looking at: your entire faction, a tribe, or one band. Walk between them with the arrows or pick from the list.
 - **Goods on hand** shows every material and item as a picture, with what you hold under it and what is made each turn in green. Hover a picture for its name. While a stock is falling, a ring round the picture shows how long it has: it empties as the stock runs down, turns amber when it is getting low and red when it is nearly gone, and a small number counts the turns left once they are few. The goods stand in A to Z order, so each keeps its place. Tabs along the top (Gear, Bench tools, Materials) pick which goods show. Pick a good to open its page: what you hold and how long it lasts stand at the top, over its tabs.

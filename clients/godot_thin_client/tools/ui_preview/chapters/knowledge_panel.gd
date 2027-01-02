@@ -1403,29 +1403,11 @@ func _assert_launcher_pip() -> void:
 			% [controller.unspent_count(), str(_unspent_keys(controller))],
 		controller.unspent_count() == 1)
 	h._assert_hud("knowledge pip — …and the launcher wears that number (got %d)"
-			% panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE),
-		panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE) == 1)
-	# **THE PIP SURVIVES A DOCK CHANGE**, which rebuilds the action mount wholesale and throws every
-	# button away. A count that lived only on the node would vanish on a dock flip and come back on
-	# the next turn tick — invisible in any frame.
-	panel.set_dock(SIDE_BOTTOM)
-	await h._settle()
-	h._assert_hud("knowledge pip — it survives the mount rebuild a dock change causes (got %d)"
-			% panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE),
-		panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE) == 1)
-	h._assert_hud("knowledge pip — …and the pill is drawn INSIDE the button, so it cannot widen the bar",
-		_pip_is_inside_its_button(panel))
-	# **THE LAUNCHER'S FACE, IN A FRAME** (issue #581): the cairn is bundled ART on the `Button.icon`
-	# seam, so a picture is the only witness that it is centred in the 24x24 box, still reads as a
-	# stacked tapered tower at that size, and still has the pip sitting over it. Captured on the
-	# SUBJECT-ROW mount a bottom dock takes, then on the collapsed RAIL — the smallest surface the art
-	# has to survive, and the one the other two cannot stand in for.
+			% panel.knowledge_new(),
+		panel.knowledge_new() == 1)
+	h._assert_hud("knowledge pip — …and the foot says it as the word `new`",
+		_new_word_shows(panel))
 	await h._save("knowledge_launcher_mark")
-	panel.set_collapsed(true)
-	await h._settle()
-	await h._save("knowledge_launcher_mark_rail")
-	panel.set_collapsed(false)
-	await h._settle()
 	# **A DELTA THAT CARRIES KNOWLEDGE AND NO POPULATIONS STILL MOVES THE PIP.** `Main` dispatches each
 	# section independently and only when it CHANGED, so a turn that finishes a track and moves nobody
 	# skips `update_band_alerts` entirely — and that was the one seam the pip used to be pushed from.
@@ -1435,8 +1417,8 @@ func _assert_launcher_pip() -> void:
 		"cultivation": PROGRESS_KNOWN, "herding": PROGRESS_KNOWN})])
 	await h._settle()
 	h._assert_hud("knowledge pip — a knowledge-only delta moves it with no populations section (got %d)"
-			% panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE),
-		panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE) == 2)
+			% panel.knowledge_new(),
+		panel.knowledge_new() == 2)
 
 	# **AND IT CLEARS WHEN A SOURCE STARTS USING THE KNOWLEDGE, never when the screen is looked at.**
 	# That is the honest trigger, and it is the one the state's own definition gives. The patch and the
@@ -1447,21 +1429,17 @@ func _assert_launcher_pip() -> void:
 	h._hud.update_band_alerts([_band([])])
 	await h._settle()
 	h._assert_hud("knowledge pip — a tended patch clears it (got %d)"
-			% panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE),
-		panel.action_pip(BandCityPanel.ACTION_KNOWLEDGE) == 0)
+			% panel.knowledge_new(),
+		panel.knowledge_new() == 0)
 
-	# **THE LAUNCH EDGE, driven through the real registry.** The press comes back as
-	# `action_invoked(ACTION_KNOWLEDGE)`, is relayed as `knowledge_requested`, and opens the screen.
-	panel.set_dock(SIDE_LEFT)
+	# **THE LAUNCH EDGE, driven through the foot's own word.**
+	var link := panel.find_child("KnowledgeLink", true, false) as Button
+	link.pressed.emit()
 	await h._settle()
-	# …and the third mount: a vertical dock hangs the actions on their own BAR under the subject block.
-	await h._save("knowledge_launcher_mark_bar")
-	panel.action_invoked.emit(BandCityPanel.ACTION_KNOWLEDGE)
-	await h._settle()
-	h._assert_hud("knowledge launcher — the registry's press OPENS the screen",
+	h._assert_hud("knowledge launcher — `Knowledge` OPENS the screen",
 		h._hud.knowledge_panel().is_open())
 	# …and it is a TOGGLE, like every other panel this HUD hangs off a header glyph.
-	panel.action_invoked.emit(BandCityPanel.ACTION_KNOWLEDGE)
+	link.pressed.emit()
 	await h._settle()
 	h._assert_hud("knowledge launcher — …and pressing it again closes it",
 		not h._hud.knowledge_panel().is_open())
@@ -1620,19 +1598,10 @@ func _assert_loaded_world_is_not_learned() -> void:
 			% str(controller.learned_this_turn().keys()),
 		controller.learned_this_turn().has(LOADED_WORLD_LEARNED_TRACK))
 
-## The pip's rect must sit inside its button's. It is an anchored, mouse-transparent child of a
-## `Button` — which is not a `Container`, so it contributes nothing to the parent's minimum size — and
-## that is exactly the property wanted: a badge that took layout width would make the action bar's
-## minimum a function of a snapshot count.
-func _pip_is_inside_its_button(panel: BandCityPanel) -> bool:
-	var button: Variant = panel._action_buttons.get(BandCityPanel.ACTION_KNOWLEDGE)
-	if not (button is Button):
-		return false
-	var host: Button = button
-	var pill := host.get_node_or_null(NodePath(BandCityPanel.ACTION_PIP_NAME))
-	if not (pill is Control):
-		return false
-	return host.get_global_rect().encloses((pill as Control).get_global_rect())
+## `new` beside `Knowledge` at the foot of the list.
+func _new_word_shows(panel: BandCityPanel) -> bool:
+	var word := panel.find_child("NewWord", true, false) as Label
+	return word != null and word.visible and word.text == ListFoot.NEW_WORD
 
 # ---- the subject areas (`docs/plan_knowledge_rows.md` §5) -------------------
 

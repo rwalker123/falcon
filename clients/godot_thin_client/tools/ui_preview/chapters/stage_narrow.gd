@@ -28,7 +28,8 @@ const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 ## The id and depth of the left strip the band panel docked wide would reserve: the stage that is left is about 590px,
 ## against nominal widths of 560 to 960.
 const NARROW_RESERVER := &"narrow_stage_probe"
-const NARROW_LEFT_RESERVE := 640.0
+## Includes the left column's width, which a stage screen does not have taken from it.
+const NARROW_LEFT_RESERVE := 1000.0
 ## Pixels of rounding slack on the containment claims.
 const EDGE_EPSILON := 0.5
 ## The widest the narrowed stage may be for the precondition to mean anything (the widest nominal surface is 960).
@@ -46,7 +47,13 @@ func run(harness) -> void:
 	h._hud._targeting.cancel_active_targeting()
 	h._hud.update_pending_forks([])
 	h._hud.update_battles([])
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)
+	# An earlier chapter's list would take its own strip of the room.
+	h._hud.set_band_city_panel(null)
+	for child in h.get_children():
+		if child is BandCityPanel:
+			child.queue_free()
+	await h.get_tree().process_frame
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE)
 	await h._settle()
 	var room: Rect2 = stage.region().get_global_rect()
 	h._assert_hud("narrow: the stage is narrower than any nominal surface width (%.0f)" % room.size.x,
@@ -59,7 +66,7 @@ func run(harness) -> void:
 	await _outfitting(stage)
 	stage.reset()
 	h._hud.update_pending_forks([])
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, 0.0)
 	await h._settle()
 	WorldFx.occupy_right_dock(h._hud, false)
 	await h._settle()

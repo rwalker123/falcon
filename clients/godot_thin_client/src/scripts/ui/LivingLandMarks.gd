@@ -34,7 +34,8 @@ func _init(view: MapView) -> void:
 ## `taken` is the nameplates already on screen, which a label here never covers.
 func draw_labels(marks: Array, taken: Array[Rect2], radius: float, origin: Vector2) -> void:
 	labels_drawn.clear()
-	var counting := ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS)
+	# Worker counts step aside while an overlay paints the map.
+	var counting := ClientSettings.is_map_toggle_on(MapToggles.LIVING_COUNTS) and _view.terrain_art_showing()
 	var naming := ClientSettings.is_map_toggle_on(MapToggles.LIVING_NAMES) \
 		and radius >= MapView.BAND_NAME_PILL_MIN_RADIUS
 	if radius < MapView.ICON_MIN_DETAIL_RADIUS or not (counting or naming):

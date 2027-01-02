@@ -140,8 +140,7 @@ func hover_card() -> TradeHoverCard:
 
 # ---- THE ZONE --------------------------------------------------------------------------------------
 
-## **THE NARROW SHELL'S TAB**: the three sections in one column, with no scroll of its own - the page's one vertical scroll
-## carries it, and the controller makes each section's rows blocks of that column (`HudWidgets.add_flow`).
+## **THE TRADE PAGE**: the three sections in one column, with no scroll of its own - the page's one scroll carries it.
 func build_tab(band: Dictionary, actions: Dictionary = {}, policy: Dictionary = {}) -> VBoxContainer:
 	var tab := _build_sections(band, actions, policy)
 	tab.name = TAB_NAME

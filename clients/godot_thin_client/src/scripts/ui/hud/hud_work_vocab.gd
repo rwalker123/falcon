@@ -3,9 +3,6 @@ class_name HudWorkVocab
 ## Band/City WORK-board + zone vocabulary — the work sections, zone chrome, People/Workforce
 ## bars, standing-role cards, the allocation sections and the inspector strip.
 
-# Leading label on the assign controls' band-picker dropdown ("which band supplies the workers").
-const BAND_PICKER_LABEL := "Band:"
-
 # Worker-stepper row chrome: the fixed-width −/+ buttons, the centered count column,
 # and the row separation.
 const WORKER_STEPPER_BUTTON_WIDTH := 28.0
@@ -86,20 +83,6 @@ const POLICY_PICKER_METRIC_FONT_SIZE := 11
 # there is only ever one source colour to move.
 const POLICY_PICKER_METRIC_ALPHA := 0.72
 
-# Passed for `columns` to keep `HudWidgets.build_policy_picker`'s option-count default — a caller that only wants
-# to set a LATER argument must still name this one, and a bare 0 there reads as "no columns".
-const POLICY_PICKER_AUTO_COLUMNS := 0
-
-# Two-line worker-stepper form (opt-in via `status_line`, used by the Forage/Hunt Current-actions
-# rows): the title + stepper ride line 1, the yield/policy/status/notes drop to an indented, smaller
-# secondary line 2 so the row reads narrow. `STATUS_LINE_INDENT` ≈ the leading resource-icon width, so
-# line 2 sits under the title TEXT rather than under the icon; the flow separation is the gap between
-# the status parts (which wrap to the next line rather than widening the panel); the two-line gap is
-# the vertical space between line 1 and line 2.
-const STATUS_LINE_INDENT := 18.0
-
-const STATUS_LINE_SEPARATION := 6
-
 const TWO_LINE_STEPPER_SEPARATION := 2
 
 # Allocation-panel section headers + role hints (make the panel read as a "current actions"
@@ -127,13 +110,13 @@ const SCOUT_STATUS_NONE := "No scouts — the band sees its local range and no f
 const SCOUT_LINE_ONE_FORMAT := "%d scout"
 const SCOUT_LINE_MANY_FORMAT := "%d scouts"
 const SCOUT_LINE_SHORT_ONE_FORMAT := " · %d tile short"
-const SCOUT_LINE_SHORT_MANY_FORMAT := " · %d tiles short"
-const SCOUT_TIP_WATCHES_FORMAT := "Watches %d tiles from camp"
+const SCOUT_LINE_SHORT_MANY_FORMAT := " · %d hexes short"
+const SCOUT_TIP_WATCHES_FORMAT := "Watches %d hexes from camp"
 const SCOUT_TIP_ONE_FORMAT := "%d scout this turn"
 const SCOUT_TIP_MANY_FORMAT := "%d scouts this turn"
 const SCOUT_TIP_GEARED_FORMAT := " · %d with wayfinding gear"
-const SCOUT_STATUS_SHORT_FORMAT := "Reaches +%d of +%d tiles — not enough people to go farther."
-const SCOUT_RANGE_VALUE_FORMAT := "+%d tiles"
+const SCOUT_STATUS_SHORT_FORMAT := "Reaches +%d of +%d hexes — not enough people to go farther."
+const SCOUT_RANGE_VALUE_FORMAT := "+%d hexes"
 ## **A TRIBE MEMBER'S SCOUT RANGE IS THE TRIBE'S** (#862): the stepper shows it and sets it for every
 ## band in the tribe. The card line names that, with the scout count after it when there is one; the
 ## tooltip on the value says who it is set for.
@@ -219,11 +202,6 @@ const WARRIOR_PACKS_ELSEWHERE_FORMAT := "⚠ %d packs in sight, one heading for 
 const WARRIOR_PACKS_IN_SIGHT_ONE_FORMAT := "⚠ 1 pack in sight — %d on guard"
 const WARRIOR_PACKS_IN_SIGHT_MANY_FORMAT := "⚠ %d packs in sight — %d on guard"
 
-# Appended to a clickable Current-actions row's tooltip: the row's LABEL is an inline link that jumps
-# the map to the source being worked (a forage tile, or a hunted herd's CURRENT tile). Scout/Warrior
-# are band-wide roles with no tile, so their rows stay plain labels and never carry this.
-const SOURCE_ROW_FOCUS_HINT := "Click to show this source on the map."
-
 # ---- Band/City panel zones (docs/band_panel_ux_proposal.html) ---------------
 ## The tighter gap between the parts of one zone SECTION (bar → key → cards). The gap between the
 ## sections themselves travelled to `HudWidgets.ZONE_SECTION_SEPARATION` with `make_zone_column`, its
@@ -251,8 +229,6 @@ const CONFIRM_DIALOG_TITLE := "Confirm"
 ## Zone section headers (uppercased by `HudWidgets.alloc_section_label`).
 const ZONE_HEADER_PEOPLE := "People"
 
-const ZONE_HEADER_WORK := "Work"
-
 const ZONE_HEADER_PARTIES := "Parties"
 
 ## THE NARROW SHELL'S TAB LABELS, declared per SUBJECT (`BandCityPanel.set_zone_layout`). A tab picks
@@ -261,15 +237,6 @@ const ZONE_HEADER_PARTIES := "Parties"
 ## section heads above: a head titles a block INSIDE a zone and a tab names the zone, and the two
 ## coinciding on `Work` is a coincidence rather than a shared fact.
 const ZONE_TAB_BAND := "Band"
-## The `HudSprites` mark each tab draws above its word.
-const ZONE_MARK_BAND := "gathering"
-const ZONE_MARK_WORK := "workers"
-const ZONE_MARK_PARTIES := "scout"
-const ZONE_MARK_TRADE := "trade"
-const ZONE_MARK_PEOPLES := "envoy"
-const ZONE_MARK_FACTION := "cairn"
-const ZONE_MARK_ARMY := "warrior"
-const ZONE_MARK_LEADERS := "chief"
 
 const ZONE_TAB_WORK := "Work"
 
@@ -764,29 +731,6 @@ const ROLE_NAME_WARRIOR := "Warrior"
 ## the section names the WORK they and the road rows under them are about.
 const ROLE_NAME_ROADWORK := "Road crew"
 
-## A road tile's keeper is the band that BUILT it, wherever that band now stands
-## (`route_keeping_claims` never reads the band's position), so the hint says *built*.
-const ROADWORK_ROLE_HINT := "The road crew maintains the roads this band built."
-
-
-## **THE FUND-MODE CONTROL** — how this band splits a keeping pool it cannot stretch, `spread` or
-## `priority` (`upkeep_mode <faction> <band> …`). It renders under the three pool cards and ONLY
-## where the band holds something on either web: the choice is meaningless with nothing to fund, and
-## a control offered there would read as a setting the player had failed to make.
-##
-## **IT HAD A `Short of keepers` SECTION TITLE AND IT IS RETIRED** (§4.7). The head said nothing the
-## two buttons under it and the arithmetic line under those did not already say — a label over a
-## control whose whole content is two words — and it cost a line on a zone that clips. The buttons and
-## the line share ONE row now; `UPKEEP_MODE_TITLE` went with the head.
-##
-## **THE FACES ARE `Even` / `Best first`, NOT THE WIRE TOKENS `spread` / `priority`** (#721). A work
-## row's `Priority` pill is a different lever — it ranks who gets tools and who is spared the shed — and
-## a pill that also said `Priority` read as part of it. The faces name the split instead: the wear
-## shared evenly, or the most-invested roads kept first.
-const UPKEEP_MODE_SPREAD_LABEL := "Even"
-
-const UPKEEP_MODE_PRIORITY_LABEL := "Best first"
-
 ## The two modes stated as what they DO to the band's own sources, since that is the choice. Ride
 ## each button's tooltip, so the pair of short faces stays narrow enough for the dock's flanks.
 const UPKEEP_MODE_SPREAD_HINT := "Spread the roadwork across every road — each wears a little."
@@ -804,10 +748,6 @@ const UPKEEP_MODE_PRIORITY_HINT := "Keep the best roads in full and let the less
 ## a noun — *keeper* — that appears on no control in this game. The band staffs `Agriculture` and
 ## `Husbandry`; a sentence naming neither cannot be acted on, and *"everything is fine"* is what an
 ## unmarked card already says.
-
-## **THE POOL CARD'S MARK — a bare `⚠`, no figure** (the tile card's own rule one surface over). A card
-## is a role name and a stepper; a number wedged into it would be the retired line again, in less room.
-const UPKEEP_POOL_SHORT_MARK := HudSelectionVocab.RUNG_HAZARD_GLYPH
 
 ## …and the figure it stands for, on the card's own `tooltip_text` — **ONE SENTENCE: what the pool
 ## SUPPLIES against what it is ASKED FOR**, in WORK and never in hands (how many hands a rate takes
@@ -894,11 +834,6 @@ const UPKEEP_POOL_IDLE_MARK := "ⓘ"
 ## already: *adequate* has to be a threshold the remedy can actually clear.
 const UPKEEP_POOL_IDLE_KEEPERS_MIN := 1.0
 
-## …and the floor the reading sits on, which is a FLOOR and not a fudge: the figure answers *how many
-## keepers are doing nothing*, and no adjustment to it (`BandPanelController._projected_pool_idle`)
-## can take that below none.
-const UPKEEP_POOL_IDLE_KEEPERS_NONE := 0.0
-
 ## …and the reading it stands for, on the same hover as the coverage sentence and BELOW it. The noun
 ## is the client's existing `worker`, never `keeper`, which appears on no control in this game.
 const UPKEEP_POOL_IDLE_FORMAT := "%d idle %s"
@@ -931,15 +866,6 @@ static func upkeep_pool_idle_line(idle_keepers: float) -> String:
 ## the supply side would mark every card in the game and on the demand side would mark none.
 const POOL_COVERAGE_SUPPLY_KEY := "supply"
 const POOL_COVERAGE_ASKED_KEY := "asked"
-
-## …and the OPTIONAL fourth: **was this pool short at the staffing the TURN RESOLVED**, which is a
-## different question from the three above and is asked by exactly one reader — the idle mark's
-## pending gate (`BandPanelController._pool_idle_line`). It is stamped by `_pool_coverage`, which is
-## the only producer holding both head counts; **absent means `false`**, and that is correct rather
-## than a default: the `roadwork` pool, whose cover is the sim's own published triple, carries a
-## shortfall that does not move with the stepper at all, so no edit can flip it and there is nothing
-## for the gate to catch.
-const POOL_COVERAGE_SETTLED_SHORT_KEY := "settled_short"
 
 ## …and the OPTIONAL third, for a pool whose shortfall the sim states outright (the `roadwork` pool's
 ## `roadwork_shortfall`). **Present means "use this instead of subtracting"**, which is why the reader
@@ -985,54 +911,10 @@ const WORK_COLUMN_MIN_WIDTH := 380.0
 
 const WORK_MAX_COLUMNS := 4
 
-## **THE INSPECTOR STRIP'S FIXED SKELETON — a BASE, never the whole height.** It covers the head row,
-## the one-line sentence every model states, the inline-link row, the two gaps between them and the
-## card's own padding. Four more children draw CONDITIONALLY on what the MODEL says, each with its own
-## `ZONE_BLOCK_SEPARATION` gap, and `BandPanelController._work_inspector_height` adds them per model.
-##
-## **IT WAS THE WHOLE ANSWER FOR A WHILE AND THAT WAS THE DEFECT.** The reservation forked on ONE
-## panel-state bool (is the picker open) and never read the model at all, so the overdraw line, the
-## slipping `note`, the `muted_note` and the `ArrivalStrip` each drew with nothing reserved for them —
-## so the difference was drawn past what the strip placed for it.
-##
-## **IT WAS 118, AND THE 40px OF SLACK IN THAT NUMBER IS WHAT MADE THE FORK SURVIVE SO LONG.** A flat
-## constant covering four conditional children has to carry room for them, so the model-blind form was
-## adequate by **2px** at the worst case a model can state (186 reserved against 184 drawn) — and every
-## pixel of that cushion was charged to the ZONE, on every dock, whether or not a row was even
-## selected. With the conditional terms stated on their own the base is measured as a base:
-## `band_panel_inspector` draws **58px** of head + links + gaps + card padding.
-##
-## **IT WAS 78 UNTIL THE BOARD ROW GREW A SECOND LINE.** The base carried a one-sentence readout
-## (*accounts · 50% left standing · ● Working · 3 assigned*) whose every clause the ROW now states —
-## the accounts and the floor on line two, the crew on the stepper, the pending state on the stripe —
-## so the whole `Label` and its `ZONE_BLOCK_SEPARATION` went, which is the 20px that pays for the
-## taller row. **Re-measure this after touching the strip's base children**; the conditional terms
-## below are stated separately for exactly that reason and must not be folded back in.
-const WORK_INSPECTOR_EXTENT := 58.0
 
-## The slack that base carries over its measurement. **A measurement tolerance, not padding** — the
-## same statement `BandCityPanel.BAND_ZONE_TWO_COLUMN_SLACK` makes about the flank's extent, and the
-## same unit: one `ZONE_BLOCK_SEPARATION`, the smallest quantity of vertical air this zone already
-## spends, rather than a fresh number of its own.
-const WORK_INSPECTOR_SLACK := float(ZONE_BLOCK_SEPARATION)
 
-const WORK_INSPECTOR_HEIGHT := WORK_INSPECTOR_EXTENT + WORK_INSPECTOR_SLACK
 
-## What ONE LINE of this zone's small type costs — the overdraw line, the slipping `note`, the
-## `muted_note`, a section header, the board row's second line. **14px is measured at
-## `ALLOC_SECTION_FONT_SIZE`**, not guessed, and it includes the `line_spacing` a drawn `Label` adds
-## per line, which is the whole reason a wrapped line is priced at this number rather than at what
-## `Font.get_multiline_string_size` reports.
-##
-## ⛔ **IT SAID "ONE LINE WHATEVER IT SAYS", AND THAT STOPPED BEING TRUE WHEN THE NOTES STARTED
-## WRAPPING** (`docs/plan_standing_upkeep.md` §4.9 item 12d, third pass). The retired sentence read:
-## *"The label is a bare `Label` at `ALLOC_SECTION_FONT_SIZE` with no autowrap, so it is exactly ONE
-## line whatever it says."* It was true of a strip inside the work zone, where every line elided
-## because the zone's width was reserved. The strip is the `WorkInspectorDialog`'s body now, its four
-## prose lines are `HudWidgets.build_wrapping_status_part` and a note that runs long takes a second
-## line — which `BandPanelController._work_inspector_wrap_overflow` measures and charges at exactly
-## this number, per line beyond the first. **What the constant states is the price of a line; what it
-## no longer states is how many there are.**
+## The price of one line of a strip's note.
 const WORK_INSPECTOR_NOTE_LINE_HEIGHT := 14.0
 
 
@@ -1054,8 +936,7 @@ const WORK_COMPACT_PICKER_LINE_HEIGHT := 22.0
 ## what the pair reserves AND draws at: line one at `WORK_ROW_HEIGHT`, the two-line stepper's own gap,
 ## and the accounts line.
 ##
-## **THE SECOND LINE IS `HudWidgets.build_two_line_stepper`'S, TERM FOR TERM** — its
-## `TWO_LINE_STEPPER_SEPARATION` gap under a part at `ALLOC_SECTION_FONT_SIZE`, whose measured line
+## **THE SECOND LINE** is a `TWO_LINE_STEPPER_SEPARATION` gap under a part at `ALLOC_SECTION_FONT_SIZE`, whose measured line
 ## height is the one `WORK_INSPECTOR_NOTE_LINE_HEIGHT` already states. The board's own 13px type has
 ## no measured line height anywhere in this file, and inventing one is how a row comes to draw taller
 ## than the height it reserved.
@@ -1080,25 +961,8 @@ static func work_row_height(party_lines: int) -> float:
 
 
 
-## **THE RULE ABOVE EVERY SECTION HEADER** (`docs/plan_standing_upkeep.md` §4.9 item 12d, second
-## pass). A `ColorRect` at `HudStyle.LINE_SOFT`, which is the Band panel\'s OWN hairline vocabulary —
-## `BandCityPanel._make_zone_separator` draws the wide shell\'s inter-zone rules with exactly this
-## colour and thickness — rather than a style invented for this card.
-##
-## **A TWIN of `BandCityPanel.ZONE_SEPARATOR_THICKNESS`, deliberately not a read of it.** A `const`
-## initializer evaluates at class load, so a vocab leaf reaching for a `class_name`d panel script is a
-## load cycle waiting to happen (`hud-modules.md` → the `const` direction), which is the same reason
-## `WORK_INSPECTOR_ARRIVALS_STRIP_HEIGHT` twins `ArrivalStrip.STRIP_HEIGHT` in prose. Change one and
-## change the other.
-const WORK_INSPECTOR_SECTION_RULE_THICKNESS := 1.0
 
 
-## …and what the ACTIONS row costs ON TOP of the base extent, which is only its rule and that rule\'s
-## gap. The row itself (`Jump to source` … `Unassign`) has always been inside `WORK_INSPECTOR_EXTENT`;
-## what the sectioning added is the hairline that separates the two pure actions from the last
-## section above them.
-const WORK_INSPECTOR_ACTIONS_RULE_HEIGHT := WORK_INSPECTOR_SECTION_RULE_THICKNESS \
-    + float(ZONE_BLOCK_SEPARATION)
 
 
 
@@ -1107,8 +971,6 @@ const WORK_COLUMN_RULE_WIDTH := 1.0
 
 const WORK_COLUMN_SEPARATION := 10
 
-const WORK_ROW_STRIPE_WIDTH := 2.0
-
 ## The row is a fixed budget: everything but the label is fixed-width, so the label gets whatever a
 ## `WORK_COLUMN_MIN_WIDTH` column has left. These are trimmed to the smallest legible size so the
 ## label's share stays as wide as possible; past it the label ellipsises and the inspector strip
@@ -1116,21 +978,6 @@ const WORK_ROW_STRIPE_WIDTH := 2.0
 const WORK_ROW_SEPARATION := 4
 
 const WORK_ROW_ICON_WIDTH := 16.0
-
-## **THE ACCOUNTS LINE IS INDENTED ONTO THE NAME'S OWN COLUMN**, so the board reads as a column of
-## names with each row's products hanging under its own name rather than under the severity stripe.
-## It is exactly what line one spends before the name begins — the icon slot and its separation — and
-## it is DERIVED from those two rather than measured off a render, since the stripe lives outside both
-## lines' container and costs neither.
-const WORK_ROW_ACCOUNTS_INDENT := int(WORK_ROW_ICON_WIDTH) + WORK_ROW_SEPARATION
-
-## The stable handle on a row's ACCOUNTS line, the `WORK_ROW_RUNG_META` treatment one control down: it
-## is a `Label` in its own margin under line one, and a harness that found it by text would be
-## asserting the string it had already composed. **A RETIRED `WORK_ROW_RATE_WIDTH` (46px) IS WHAT IT
-## REPLACED** — the accounts used to be a fixed slot on line one, where a four-cash-crop patch's
-## `+0.06 fibre · +0.07 grape · +0.06 tea · +0.07 tobacco` measured 583px of a 356px zone and the row's
-## NAME, its only expanding child, was allocated Godot's 1px floor.
-const WORK_ROW_ACCOUNTS_META := &"work_row_accounts"
 
 # ---- THE WORK PARTY'S BLOCK (`docs/plan_civilization_steps.md` §One work party) -------------------
 #
@@ -1211,7 +1058,6 @@ const WORK_ROW_PARTY_RATE_HOME_FORMAT := "Arriving home: %s %s a turn"
 const DIG_LOAD_LINE_FORMAT := "%d of %d %s in the load"
 const DIG_LOAD_HOME_CLAUSE_FORMAT := " · home in %d turns"
 const DIG_LOAD_HOME_CLAUSE_ONE_FORMAT := " · home in 1 turn"
-const DIG_LOAD_LINE_META := &"dig_load_line"
 
 ## `""` where the row has no caravan (`pack_units` 0: a local row, any non-extract row). The load is
 ## floored so a pack reads full only when it is; the pack is rounded to the whole unit.
@@ -1320,25 +1166,8 @@ static func rot_warn(spoiled: float, rate_home: float, kind: String, transit_kee
 ## states the rule for.
 const WORK_ROW_PARTY_TURNS_SINGULAR := 1
 
-## The stable handle on every line of the block, carrying that line's own text — the
-## `WORK_ROW_ACCOUNTS_META` treatment, so a harness reads what was drawn rather than recomposing the
-## string it is about to compare against. One meta for all of them: the lines are one block, they are
-## collected in draw order.
-const WORK_ROW_PARTY_META := &"work_row_party"
-
-## **MIGRATION MODE ON A HUNT ROW** (`docs/plan_roaming_bands.md` §Migration mode is a choice on the
-## hunt). A migratory herd's row carries the same toggle the Assign hunters sheet's box sets, and —
-## while it is on — ONE status line above the row's work-party lines saying where the band stands.
-## Cancelling the hunt is the row's existing unassign; there is no control to end following on its own.
-const WORK_ROW_FOLLOW_TOGGLE := "👣 Move camp with the herd"
-## The toggle's face when the `HudSprites` hoofprint (`FOLLOW_MARK`) loads: the art rides the button's
-## `icon`, so the text drops the glyph — art OR glyph, never both.
-const WORK_ROW_FOLLOW_TOGGLE_ART_TEXT := "Move camp with the herd"
 ## The `HudSprites` mark for following a herd: one cloven hoofprint. The toggle and the map badge draw it.
 const FOLLOW_MARK := "follow"
-## What the hoofprint may occupy on the toggle's face, through the stock `icon_max_width`: the text's
-## own height, so the mark reads as the glyph it replaced.
-const WORK_ROW_FOLLOW_TOGGLE_ICON_MAX_WIDTH := 14
 const WORK_ROW_FOLLOW_MOVING_FORMAT := "Moving with it · next (%d, %d)"
 const WORK_ROW_FOLLOW_CAMPED := "Camped in the herd. Kills land in camp."
 const WORK_ROW_FOLLOW_BEHIND_FORMAT := "Catching up · %d hexes behind"
@@ -1346,11 +1175,6 @@ const WORK_ROW_FOLLOW_BEHIND_ONE := "Catching up · 1 hex behind"
 
 ## One hex behind is the singular form; `FOLLOW_ONE_HEX` names the 1 so the fork is not a bare literal.
 const FOLLOW_ONE_HEX := 1
-
-## The stable handle on the toggle button (valued with its pressed state), so a harness finds it by
-## identity rather than by its face. The status line is read off `WORK_ROW_PARTY_META`, which carries
-## every line of the block's own text.
-const WORK_ROW_FOLLOW_TOGGLE_META := &"work_row_follow_toggle"
 
 ## The status line for a followed hunt row, composed once. `at_herd` is band tile == herd tile;
 ## `next_x/next_y` are the herd's published next waypoint (`< 0` = not migrating this turn);
@@ -1415,14 +1239,8 @@ const WORK_ROW_NEED_ANIMAL_FALLBACK := "animal"
 ## A donor row: the standing count with the lent hands taken off, and the warn line under it.
 const WORK_ROW_LENT_COUNT_FORMAT := "%d → %d"
 const WORK_ROW_LENT_VALUE_WIDTH := 44.0
-const WORK_ROW_LENT_LINE_FORMAT := "%d out hunting · back after the kill"
-const WORK_ROW_LENT_LINE_META := &"work_row_lent_line"
 const WORK_ROW_LENT_COUNT_META := &"work_row_lent_count"
 const WORK_ROW_NEED_COUNT_META := &"work_row_need_count"
-
-## The meter under a crew that is out: thin, and its fill is the banked share of the animal.
-const WORK_ROW_NEED_METER_HEIGHT := 4.0
-const WORK_ROW_NEED_METER_META := &"work_row_need_meter"
 
 ## The WORKING segment tooltip's part for every hand the next hunting-by-need muster takes (idle hands
 ## plus the hands lent off source rows and the bench).
@@ -1543,36 +1361,6 @@ const KIT_SHORT_MARK := "◆"
 ## flown* and a claim about *which Label flew it* are the same read.
 const WORK_ROW_MARKS_META := &"work_row_marks"
 
-## **A POOL CARD'S TOOL-SHORTFALL LINE, ON THE CARD AS META** — `pool_tools_short_line`'s answer
-## (`POOL_TOOLS_SHORT_WARN_LINE` or `POOL_TOOLS_SHORT_INFO_LINE`), or `""` for a pool with nothing to
-## be short of. The card draws no gear glyph of its own and the line is on its hover, so this is what a
-## harness asks *is this card short of TOOLS, and which form does it say it in* without re-composing
-## the wording it is checking.
-##
-## It is a second meta rather than a value on `BandPanelController.POOL_CARD_SHORT_META` because that
-## one is the BOOLEAN *is the `⚠` flying*, which is the WORK shortfall alone; this one is the tool
-## reason alone, whichever mark it rides under.
-##
-## ⛔ **IT WAS `POOL_CARD_KIT_SHORT_META` AND THE KIT IS WHAT WENT.** A pool resolved ONE kit until
-## `docs/plan_pool_toe.md`, and the sentence this meta carried was `KitRoster.shortfall_sentence`'s —
-## read off the pool row's `kitWorkersHolding` of `workers`. That pair publishes the *nothing to be
-## short of* reading on every pool row now (§4), so the retired name points at a mechanism that can no
-## longer answer; what it carries is the pool's own TOE.
-const POOL_CARD_TOOL_SHORT_META := &"pool_card_tool_short"
-
-## **A POOL CARD'S IDLE READING, ON THE CARD AS META** — `upkeep_pool_idle_line`'s answer, or `""`
-## for a pool with no whole worker to spare (issue #715).
-##
-## It is a THIRD meta rather than a value on `BandPanelController.POOL_CARD_SHORT_META`, for
-## `POOL_CARD_TOOL_SHORT_META`'s stated reason: that one is the BOOLEAN *is the card marked SHORT*,
-## several probes read it, and widening it to *is the card marked at all* would silently change what
-## each of them asserts. This one is the idle state alone.
-##
-## **IT CARRIES THE SENTENCE RATHER THAN A FLAG**, the tool meta's rule verbatim: a harness asking
-## *which reason is this mark for, and what does it say* must not re-compose the wording it is
-## checking.
-const POOL_CARD_IDLE_META := &"pool_card_idle"
-
 ## **A POOL SHORT OF WORK AND OF TOOLS** — the tool line under the `⚠`, on its own line after the
 ## coverage sentence. The coverage sentence already carries the numbers; this only adds the second
 ## reason.
@@ -1608,6 +1396,18 @@ static func pool_toe_row_is_short(row: Dictionary) -> bool:
     var required := maxf(float(row.get(HudBandLaborState.POOL_TOE_REQUIRED_KEY, 0.0)), 0.0)
     var filled := clampf(float(row.get(HudBandLaborState.POOL_TOE_FILLED_KEY, 0.0)), 0.0, required)
     return required - filled > POOL_TOE_SHORT_MIN
+
+## `{item_id: units short}` for the short lines of a `kit_toe`.
+static func toe_short_by_item(lines: Variant) -> Dictionary:
+    var out := {}
+    if not (lines is Array):
+        return out
+    for row_variant in lines:
+        if row_variant is Dictionary and pool_toe_row_is_short(row_variant):
+            out[String(row_variant.get(HudBandLaborState.POOL_TOE_ITEM_KEY, ""))] = \
+                float(row_variant.get(HudBandLaborState.POOL_TOE_REQUIRED_KEY, 0.0)) \
+                - float(row_variant.get(HudBandLaborState.POOL_TOE_FILLED_KEY, 0.0))
+    return out
 
 ## **AND IS THIS POOL SHORT OF ANY OF ITS TOOLS** — `lines` is `HudBandLaborState.pool_toe_for`'s
 ## answer for ONE pool. The boolean the work row's remedy forks on, so the pool card's tool line and
@@ -1730,8 +1530,6 @@ static func natural_list(parts: Array[String]) -> String:
 ## would read ragged. Costs the label ~20px (slot + `WORK_ROW_SEPARATION`) out of the
 ## `WORK_COLUMN_MIN_WIDTH` budget.
 const WORK_ROW_RUNG_WIDTH := 16
-## A tile row's standing-rung mark hover: the built rung's catalog name.
-const WORK_ROW_RUNG_TILE_TOOLTIP_FORMAT := "%s — built on this ground."
 
 
 ## The stable handle on a rung mark, mirroring `HudWidgets.POLICY_RUNG_META`'s job for a picker rung.
@@ -1752,8 +1550,6 @@ const WORK_STEPPER_PADDING_V := 2
 
 ## The same squeeze for the zone chrome, each sized to its own reserved height.
 const ZONE_MENU_PADDING_V := 2
-
-const WORK_CHIP_PADDING_V := 3
 
 const WORK_PAGER_PADDING_V := 2
 
@@ -1805,15 +1601,11 @@ const WORK_ROW_RING_BUILDING_TOOLTIP_FORMAT := "Penned — another ring is going
 
 ## The ring card's heading, in `RUNG_TRACK_TITLE`'s register because it is the same kind of card one
 ## mark over.
-const RING_CARD_TITLE := "Extend the pen"
+const RING_CARD_TITLE := "Larger pen"
 
 ## The ring's own line on that card. It names the THING rather than a rung, because a ring is not one:
 ## the track's rows are positions on a branch and this is a repeatable increment with no position.
 const RING_CARD_ROW_NAME := "Another ring"
-
-## The stable handle on the ring card, and on the mark that opens it — read by name, never by glyph,
-## for `WORK_ROW_RUNG_META`'s own reason (a site icon can be the same character as a rung mark).
-const RING_CARD_META := &"ring_card"
 
 const WORK_ROW_RING_META := &"work_row_ring"
 
@@ -1846,21 +1638,11 @@ const WORK_ROW_BUILDING_FORMAT := "%s%d%%"
 ## the offer chevron alone (ready).
 const WORK_ROW_BUILDING_SPRITE_FORMAT := "%d%%"
 const WORK_ROW_READY_SPRITE_TEXT := "⌃"
-## The tile crew sheet's NAMED chip text: the rung's catalog name, then the percent (building) or the chevron.
-const WORK_ROW_NAMED_BUILDING_FORMAT := "%s %d%%"
-const WORK_ROW_NAMED_READY_FORMAT := "%s ⌃"
-## Its hover: the full name (the text clips with an ellipsis) over the chip's own hover.
-const WORK_ROW_NAMED_TIP_FORMAT := "%s\n%s"
 ## Gap between a ladder chip's art and its text.
 const WORK_STRIP_CHIP_ART_SEPARATION := 2
-## Stamped on a tile row's icon slot: the `HudSprites` mark id it was drawn with ('' = empty slot).
-const TILE_ROW_MARK_META := "tile_row_mark"
 ## A build meter that belongs to ANOTHER people: `Lothari cultivating · 20%` -- the people, the rung's
 ## participle (lowercased) and the percent, in WARN ink at the head of line two. Not ours: nothing here moves it.
 const WORK_ROW_FOREIGN_BUILD_FORMAT := "%s %s · %d%%"
-const WORK_ROW_FOREIGN_BUILD_META := &"work_row_foreign_build"
-## On the band-name link of that line: the `BandId` it jumps to.
-const WORK_ROW_FOREIGN_BAND_META := &"work_row_foreign_band"
 
 ## ---- THE BUILD CREW CHIP (docs/plan_labor_at_scale.md, "Builds join the site's crew") ----------------
 ## A declared build is worked by its own site's crew, so the in-flight chip states THAT crew: how many
@@ -1883,36 +1665,15 @@ const RUNG_MAX_BUILDERS_FORMAT := "up to %d builders at once"
 ## meta is what lets an assertion find the Label first and read it second.
 const WORK_ROW_BUILD_STATE_META := "work_row_build_state"
 
-const WORK_SOURCES_FORMAT := "%d sources"
-
-const WORK_TOTAL_TOOLTIP := "Total food per turn from every worked source."
-
 # **`WORK_TRADE_TOTAL_TOOLTIP` IS RETIRED** (arc #527) with the head's trade total.
 
-# The FODDER total's tooltip (issue #449), a SIBLING of the food total rather than part of it: fodder credits the band's fodder store to feed its penned animals and never the
-# larder, so folding it into the food figure would break the identity the Food line is denominated in.
-# Shown only when a worked source actually pays fodder, so a band growing no feed reads exactly as it
-# did before the third account.
-const WORK_FODDER_TOTAL_TOOLTIP_FORMAT := "Fodder %s/turn\nFeeds pens, not people"
-
-# The band's PRODUCTIVITY, as a head item beside the two totals. It is the multiplier every rate on
-# this board is ALREADY scaled by, which is why it reads here rather than as a band-zone vitals row:
-# the head is where its consequence is. Rendered ONLY below full output (`SourceForecast.OUTPUT_FULL`)
-# — a permanent "Output 100%" is noise on a row that is otherwise live summary, the same rule the
-# fodder total follows.
-const WORK_OUTPUT_FORMAT := "Output %d%%"
-
-const WORK_OUTPUT_TOOLTIP_FORMAT := "⚠ Output %d%% (low morale)\nFix: raise morale"
-
-const WORK_MENU_TOOLTIP := "Sort and bulk actions for worked sources."
-
-const WORK_MENU_SORT_YIELD := "Sort by yield"
-
-const WORK_MENU_SORT_NAME := "Sort by name"
-
-const WORK_MENU_UNASSIGN_FORMAT := "Unassign all work (%d)"
-
-const WORK_UNASSIGN_CONFIRM_FORMAT := "Return all %d sources' workers to idle? Standing roles and parties are untouched."
+const WORK_UNASSIGN_CONFIRM_FORMAT := "Take %s of %s off %s of gathering and hunting? Standing roles and parties are untouched."
+## Where the only rows left are hunts following a herd, with no hands on them.
+const WORK_UNASSIGN_CONFIRM_FOLLOWING := "Take %s off %s of gathering and hunting? Standing roles and parties are untouched."
+const WORK_UNASSIGN_HANDS_ONE := "1 hand"
+const WORK_UNASSIGN_HANDS_MANY := "%s hands"
+const WORK_UNASSIGN_PLACES_ONE := "1 place"
+const WORK_UNASSIGN_PLACES_MANY := "%d places"
 
 const WORK_UNASSIGN_CONFIRM_OK := "Unassign all"
 
@@ -2119,11 +1880,6 @@ const WORK_ROW_MATERIAL_SHORT_FORMAT := HudSelectionVocab.BUILD_BLOCKED_MATERIAL
 ## with a `font_color` override; a `[color=…]` run in the text would print its own markup.
 const NOTE_SEVERITY_WARN := "warn"
 const NOTE_SEVERITY_DANGER := "danger"
-
-## The ink each severity draws in — the ONE table, read by both render sites, so the two surfaces
-## cannot colour one note two ways.
-static func note_color(severity: String) -> Color:
-    return HudStyle.DANGER if severity == NOTE_SEVERITY_DANGER else HudStyle.WARN
 
 ## ---- THE KIT ARM: WHEN THE ROW'S GEAR DOES NOT REACH EVERYBODY ON IT ----------------------------
 ##
@@ -2344,41 +2100,11 @@ static func _labor_kind_of(source_kind: String) -> String:
     return SourceForecast.LABOR_KIND_HUNT if source_kind == SourceForecast.SOURCE_KIND_HERD \
         else SourceForecast.LABOR_KIND_FORAGE
 
-const WORK_EMPTY_HINT := ALLOC_NO_SOURCES_HINT
-
-## The inspector strip (the row's second/third lines, relocated to one place).
-##
-## **THE STRIP'S STABLE HANDLE, VALUED THE HEIGHT IT RESERVED.** The block has nothing findable by
-## text — its head is the row's own label and its lines are composed per model — and the claim a
-## harness has to make about it is arithmetic rather than words: does the reservation cover what the
-## strip DREW? Carrying the reserved number on the meta is what lets that be asked without the harness
-## re-deriving it and agreeing with the builder by construction, the `POOLS_BLOCK_META` idiom.
-const WORK_INSPECTOR_META := "work_inspector"
-
-## …and the DIALOG that hosts it (`docs/plan_standing_upkeep.md` §4.9 item 12d). Its own handle rather
-## than the strip's, because the two claims a harness makes about them are opposites: the strip must
-## be found OUTSIDE every zone now, and the card around it must be found centred in the viewport. One
-## meta answering both would make "the zone no longer contains the strip" and "the dialog is up" the
-## same question.
-const WORK_INSPECTOR_DIALOG_META := "work_inspector_dialog"
-
-
 const INSPECTOR_CLOSE_GLYPH := "✕"
 
 const INSPECTOR_CLOSE_TOOLTIP := "Close detail"
 
-## **WHAT JOINS THE HEAD LINE'S TWO FACTS** — `Harvest (28, 16) · ▦ Field 100%`
-## (`docs/plan_standing_upkeep.md` §4.9 item 12c). The row's own second line already separates its
-## accounts with this character (`STANDING_SUMMARY_SEPARATOR`'s register), so the strip joining *what
-## is being done here* to *what this ground IS* reads as one more clause of the same kind rather than
-## as a new punctuation to learn.
-const WORK_INSPECT_RUNG_SEPARATOR := " · "
 
-## **THE TWO PURE ACTIONS, which is why they are the only two buttons left on this card**
-## (`docs/plan_standing_upkeep.md` §4.9 item 12d, second pass). `Jump to source` moves the map and
-## `Unassign` withdraws the crew; neither has CONTENT to show, so neither can be a section. Everything
-## that did have content — the floor, the rank, the kits — is a section with its controls drawn.
-const WORK_INSPECT_JUMP := "Jump to source"
 
 
 
@@ -2433,13 +2159,6 @@ const WORK_ROW_PRIORITY_PREFIXES := {
 ## the consumers it governs would have to grow every time another scarcity handler learns to read it.
 const WORK_PRIORITY_HINT := "When something runs short, the band spends it on high priority first."
 
-## The inspector strip's fourth inline link, between `Change policy` and `Unassign` — and the face the
-## CRAFTING panel's bench link wears too, read back as `HudWorkVocab.WORK_INSPECT_PRIORITY`. One word
-## for one control kind: the two links open the same `build_work_priority_picker`, and a second
-## spelling in `hud_crafting_vocab.gd` would be free to drift from this one.
-const WORK_INSPECT_PRIORITY := "Priority"
-
-
 ## The stable handle on ONE picker button, valued the LEVEL it would send — `POLICY_RUNG_META`'s twin
 ## one control over, and for its reason: the face is presentation (`WORK_PRIORITY_FACES`), so a
 ## harness identifying a button by `text` would be asserting the string it had already composed.
@@ -2489,24 +2208,6 @@ static func work_row_priority_prefix(level: String) -> String:
     var face := String(WORK_ROW_PRIORITY_PREFIXES.get(work_priority_of(level), ""))
     return "" if face == "" else face + WORK_INSPECT_SENTENCE_SEPARATOR
 
-## The ink a marked row's prefix wears. **`SIGNAL` for High and `DANGER` for Low** — this HUD's two
-## ends of "the player has singled this out": SIGNAL is what a surface wears when it is the thing being
-## attended to, DANGER what it wears when it is the thing that gets given up. A Normal row has no
-## prefix to tint and answers the quiet ink its accounts already use, so a caller that asks anyway is
-## never handed a colour that would make the default shout.
-##
-## Resolved in a FUNCTION rather than a `const` table: `HudStyle`'s palette entries are `static var`
-## (the theme is swappable), so a `const` initialised from one is a parse error — `hud_event_vocab.gd`
-## makes the same statement about its own rung table.
-static func work_priority_ink(level: String) -> Color:
-    match work_priority_of(level):
-        WORK_PRIORITY_HIGH:
-            return HudStyle.SIGNAL
-        WORK_PRIORITY_LOW:
-            return HudStyle.DANGER
-        _:
-            return HudStyle.INK_DIM
-
 ## **THE STANDING-INVESTMENT LINE AND ITS DISCARD CONFIRM ARE GONE** (issue #442). Three consts
 ## lived here — the WARN sentence, the confirm prompt and its OK label — and all three existed to
 ## handle a work row standing on a rung the picker did not offer, which is a state a `policy` that
@@ -2515,22 +2216,6 @@ static func work_priority_ink(level: String) -> Color:
 
 # ---- The POOLS block (`docs/plan_standing_upkeep.md` §4.7) ----------------------------------------
 #
-
-## …and the fund-mode row's own drawn height: ONE row, the two buttons and the shortfall/covered line
-## side by side. Reserved only where that row renders — `_build_upkeep_mode_row` returns nothing on a
-## band with nothing to keep.
-##
-## **IT WAS 67, AND THREE LINES** (§4.7) — a `Short of keepers` section head over the buttons over the
-## note. The head said nothing the two words and the number beneath it did not, and this zone clips, so
-## it went and the other two shared a row at 22.
-##
-## **THE NOTE HAS SINCE GONE TOO, AND THE NUMBER DID NOT MOVE — re-measured, not assumed.** The
-## buttons were always the taller element of that row (`HudWidgets.compact` at `WORK_CHIP_FONT_SIZE` /
-## `WORK_CHIP_PADDING_V`), so with the arithmetic line retired the row draws **exactly 22.0px** of the
-## 22.0 reserved — `band_panel_preview._assert_upkeep_mode_row_fits` prints both figures beside the
-## claim, which is what makes a re-derivation a measurement rather than a guess. `pools_block_height`
-## is therefore unchanged: **110px with the fund-mode row, 82 without.**
-const UPKEEP_MODE_ROW_HEIGHT := 22.0
 
 # ---- THE ROADWORK ROSTER — WHICH roads the pool above is paying for (arc #532) --------------------
 #
@@ -2562,45 +2247,6 @@ const ROADWORK_ROSTER_LOCATOR_UNKNOWN := "Somewhere unmapped"
 ## …and the road the band is CAMPED ON, which is a real and common state — a band grades the hex it
 ## stands on first. `0 tiles ` would be a bearing-shaped hole rather than an answer.
 const ROADWORK_ROSTER_HERE := "Here, in camp"
-
-## ⛔ **THE ROSTER CAN BE HONESTLY SHORTER THAN THE POOL, and this line is what stops that reading as
-## a lie.** Road rows are FOG-FILTERED, while the pool card's totals come cohort-level from the sim
-## precisely because summing the visible rows would understate the bill — so a band can legitimately
-## show `Roadwork 2` beside a one-row roster, or beside none at all. An empty roster drawn next to a
-## non-zero `Roadwork` count would say *this band keeps nothing*, which is a readout that lies.
-const ROADWORK_ROSTER_UNSEEN_LINE := "The roads this band keeps are not in sight."
-
-## The block's stable handle, valued the number of road rows it drew — so a harness can say *this
-## band's roster has N rows* rather than *a roster exists somewhere in the zone*.
-const ROADWORK_ROSTER_BLOCK_META := "roadwork_roster_block"
-
-## One row, valued its road's own TILE — the roster's only identity, and what the `✕` beside it names.
-const ROADWORK_ROSTER_ROW_META := "roadwork_roster_row"
-
-## ⛔ **A ROAD ROW CARRIES NO `✕`** — putting a road down is its INSPECTOR's action (a click on the row
-## opens it), where every other site row's put-down lives. This is that action's handle, valued the
-## road's tile.
-const ROADWORK_ROSTER_ABANDON_META := "roadwork_roster_abandon"
-
-## The muted case-2 line, so its presence is assertable rather than inferred from a row count.
-const ROADWORK_ROSTER_UNSEEN_META := "roadwork_roster_unseen"
-
-## **A ROAD ROW IS A SITE ROW** — the icon in the site rows' icon column, its locator as the title
-## (`2 tiles SE`), line two its rung and state (`road_row_value`), and the build crew chip only while a
-## road build is declared on it. The row's click jumps the map to the road.
-const ROADWORK_ROSTER_ICON := "🛤"
-## The `HudSprites` mark a road row, the road inspector and the road crew line all draw; the glyph above
-## is its fallback when the art does not load.
-const ROAD_MARK := "road"
-const ROADWORK_ROSTER_NAME_META := &"roadwork_roster_name"
-const ROADWORK_ROSTER_VALUE_META := &"roadwork_roster_value"
-
-const ROADWORK_ROSTER_ROW_HEIGHT := WORK_ROW_TWO_LINE_HEIGHT
-
-const ROADWORK_CHIP_FACE := "▦"
-const ROADWORK_CHIP_WARN_FACE := "⚠▦"
-## The meta every build crew chip wears, so a harness finds the control before it reads its text.
-const WORK_ROW_STOP_CHIP_META := &"work_row_stop_chip"
 
 # ---- THE WORKINGS ROSTER — the GROUNDWORK rows, WHICH workings this band holds (arc #583) ----------
 #
@@ -2706,17 +2352,6 @@ static func build_site_subject(kind: String, x: int, y: int, herd_label: String)
 ## preference: that sentence is the longest this card renders on one line, and the first draft of this
 ## one ran seven characters past it and was drawn ELLIPSISED in the frame."*
 
-## **WHAT THIS SITE COSTS TO STAND, IN WHOLE WORKERS AND TURNS** — the inspector states the site's
-## tending line (`tending_line`: `Tending: 1 worker now · another needed around turn 58 · 2 workers
-## once it's a Field`), then the goods its keeping swallows, if any: `… · 0.05 hurdles a turn`.
-##
-## > ⛔ RETIRED — **`WORK_INSPECT_KITS_UPKEEP_FORMAT`**, `Kept at 1 work · 0.05 hurdles a turn.` It
-## > priced the keeping in work units, which no player staffs in; the site's crew is counted in whole
-## > workers, so that is what the card says.
-##
-## ⛔ **IT STATES NO RUNG WORD FOR THE STANDING RUNG, because the card's HEAD LINE already does**
-## (`DetailFormat.standing_rung_face`). The one rung it names is the one an in-flight build lands on.
-const WORK_INSPECT_KITS_UPKEEP_GOODS_FORMAT := "%s a turn"
 
 
 ## > ⛔ RETIRED — **`WORK_INSPECT_UPKEEP_KIT_TOOLTIP`**: *"What this SITE is held with, turn after
@@ -2752,10 +2387,6 @@ const BUILD_TOOLTIP_UNINDENTED := ""
 ## to float beside a 354px dock column without covering it.
 const RUNG_TRACK_WIDTH := 292.0
 
-const RUNG_TRACK_PADDING := 10
-
-const RUNG_TRACK_GAP := 4.0
-
 const RUNG_TRACK_TITLE := "TAKE IT TO…"
 
 ## ---- A RUNG IS A BUTTON, AND A LOCKED ONE READS AS BLOCKED ---------------------------------------
@@ -2772,6 +2403,19 @@ const RUNG_LOCKED_LEARN_FORMAT := "Learn %s to raise this to %s."
 
 ## The joiner between a locked rung's hover lines.
 const RUNG_LOCKED_TIP_SEPARATOR := "\n"
+
+## A shut button's reason as a whole fact, said beside it wherever a rung is ordered.
+const WHY_NOBODY_KNOWS := "Nobody knows %s yet"
+const WHY_NOBODY_KNOWS_UNNAMED := "Nobody knows how yet"
+const WHY_NOBODY_WORKS := "Nobody works this yet"
+const WHY_TAME_FIRST := "Tame it first"
+const WHY_BUILD_FIRST := "Build a %s first"
+const WHY_ANIMAL_NEVER_TAMED := "This animal can't be tamed"
+const WHY_ANIMAL_NEVER_PENNED := "This animal can't be penned"
+const WHY_ANIMAL_NEVER := "This animal can't be taken that far"
+const WHY_NOTHING_GROWS_TO_IT := "Nothing growing here can be taken that far"
+const WHY_GROUND_UNSOWABLE := "This ground can't be sown"
+const WHY_GROUND_UNTENDABLE := "This ground can't be tended"
 
 ## The rung button's inner padding — the content sits inside the button's own border.
 const RUNG_TRACK_BUTTON_PADDING_H := 6
@@ -2949,17 +2593,7 @@ const RUNG_TRACK_MATERIAL_DECIMALS := 2
 # relocates the trap if the list is names and shares: the player picks the dominant plant again,
 # because it looks like the obvious answer. Nothing on the path from *this ground is fertile* to
 # *this field feeds nobody* states the zero unless a row does.
-## ⛔ **CULTIVATE GROWS NOTHING, AND THE TITLE MAY NOT SAY IT DOES.** The tended rung **weeds**: the
-## favored species' share rises toward `tended_weeding_gain` and the volunteers standing beside it
-## are still wild, so nothing is planted and the choice is which plant this band gets good at —
-## `tended_conversion_gain` multiplies that one species' whole yield vector and nothing else's. Only
-## the FIELD rung plants, forcing the favored share to 1.0 and every other to 0, which is where
-## *grow* becomes the true word. Reported from play as a nit on exactly that distinction, and it is
-## the model rather than the wording: a player told they are choosing what to GROW on a Cultivate has
-## been told the rung does something it does not do.
-const RUNG_CROP_TITLE_TEND := "WHAT TO TEND"
 
-const RUNG_CROP_TITLE_GROW := "WHAT TO GROW"
 
 ## **`Sim picks` STAYS AN OPTION AND STOPS BEING THE DEFAULT.** `""` is a real instruction on the wire
 ## — *take the tile's dominant legal plant* — and choosing it deliberately is fine. It is rendered
@@ -2971,24 +2605,9 @@ const RUNG_CROP_SIM_PICKS_LABEL := "Sim picks"
 ## …and what that pick would land on, stated in the row's own aside slot.
 const RUNG_CROP_SIM_PICKS_NOTE_FORMAT := "→ %s"
 
-## Back to the rung list. The card is a Window and dismisses on a click outside, but a step the player
-## cannot leave without losing the rung they picked is a step they will avoid using.
-const RUNG_CROP_BACK_LABEL := "‹ Back"
 
-## A patch whose basket carries no plant this rung may legally take. The rung is still offered — the
-## sim accepts a Sow with no species token and settles it itself — so this states the fact rather than
-## refusing the climb.
-const RUNG_CROP_NONE_NOTE := "No plant here can climb this rung — the sim will settle it."
 
-## The card's stable handles. Every claim the track owes is a string composed at render time, so a
-## harness that found a row by its text would only confirm the string it had already assumed.
-const RUNG_TRACK_META := "rung_track"
-## The crop step's own row handle, valued the SPECIES key the press would send (`""` for `Sim picks`,
-## which is a real instruction and not an absent one). Spelled apart from `RUNG_TRACK_ROW_META` so a
-## harness asking *which rung* can never be answered by a crop row that happens to be on screen.
-const RUNG_CROP_ROW_META := "rung_crop_row"
 ## …and the step itself, so *is the card showing rungs or crops* is one read.
-const RUNG_CROP_STEP_META := "rung_crop_step"
 ## Valued the rung's own improvement VERB, which is also what a press emits — so an assertion reads
 ## the destination the row would send rather than the words it happens to print.
 const RUNG_TRACK_ROW_META := "rung_track_row"
@@ -3052,24 +2671,6 @@ const BAND_STORE_PANELS_BUILD_KEY := "material_store_panels_build"
 const BAND_STORE_PANELS_UPKEEP_KEY := "material_store_panels_upkeep"
 const WORK_SECTION_YOURS := &"yours"
 
-## ⛔ **`Groundwork` NAMES THE WORKINGS SECTION, AND `quarrywork` NEVER REACHES A PLAYER.** `Quarry` is
-## the extraction ladder's own rung, so a section named for it would put one word on two things.
-const WORK_SECTION_TITLES := {
-    WORK_SECTION_AGRICULTURE: "Agriculture",
-    WORK_SECTION_HUSBANDRY: "Husbandry",
-    WORK_SECTION_ROADWORK: "Roadwork",
-    WORK_SECTION_GROUNDWORK: "Groundwork",
-    WORK_SECTION_BY_PRODUCTS: "Also coming in",
-    WORK_SECTION_YOURS: "Yours",
-}
-
-
-## The collapse control, the head's FIRST child: a ghost Button carrying a DRAWN filled triangle
-## (`DisclosureTriangle` — `▼` open, `▶` folded), centred in the button by geometry. It replaced the
-## `⌄` / `›` glyphs, which sat off-centre in the button by the font's own metrics.
-const WORK_SECTION_CHEVRON_OPEN_TOOLTIP := "Collapse this section."
-const WORK_SECTION_CHEVRON_CLOSED_TOOLTIP := "Expand this section."
-
 ## The chevron's square — the compact ghost button's own width at this zone's row type, and the
 ## section head's own height, so the button keeps the hit area and the row height the glyph gave it.
 const WORK_SECTION_CHEVRON_WIDTH := 22.0
@@ -3077,15 +2678,6 @@ const WORK_SECTION_CHEVRON_HEIGHT := WORK_SECTION_HEAD_HEIGHT
 
 ## The drawn triangle's side.
 const WORK_SECTION_TRIANGLE_SIDE := 8.0
-
-## The triangle's handle on its button, valued whether it is drawn open.
-const WORK_SECTION_TRIANGLE_META := &"work_section_triangle"
-
-## Handles: the head carries its section key; the chevron carries its section key; the section's
-## outer column carries its key, and whether it is collapsed.
-const WORK_SECTION_HEAD_META := &"work_section_head"
-const WORK_SECTION_CHEVRON_META := &"work_section_chevron"
-const WORK_SECTION_COLLAPSED_META := &"work_section_collapsed"
 
 ## **THE LEADER BLOCK** (#859) is the first block of the Band tab's zone
 ## (`BandPanelController._build_leader_block`): a portrait square and the chief line, or the
@@ -3115,15 +2707,6 @@ const WORK_SECTION_HEAD_HEIGHT := 22.0
 ## **Both keep their TOE behaviour** (the `⚠` / `ⓘ` mark and the hover), read through the same
 ## `_pool_tools_short_line` / `upkeep_pool_is_short` / `upkeep_pool_idle_line` the cards used.
 const WORK_POOL_LINE_META := &"work_pool_line"
-## Line one and the muted second line — a site row's own two-line height.
-const WORK_POOL_LINE_HEIGHT := WORK_ROW_TWO_LINE_HEIGHT
-
-const POOL_ICON_ROAD_CREW := "🛤"
-
-const ROAD_CREW_POOL_SUBLINE := "Keeps the band's roads"
-
-## The second line's handle, valued its text.
-const WORK_POOL_SUBLINE_META := &"work_pool_subline"
 
 ## ---- ONE SPINNER PER SITE: the row's second line (`docs/plan_site_crews.md` §2.1, §3) -----------
 ##
@@ -3138,10 +2721,6 @@ const SITE_CREW_RUNG_WILD := "Wild"
 
 ## The line's handle, valued the text it drew.
 const SITE_CREW_LINE_META := &"work_row_site_crew"
-
-## **THE ROW'S SECOND LINE** — the one composer: the standing rung's word.
-static func site_crew_line(rung_word: String) -> String:
-    return rung_word
 
 ## ---- TENDING, IN WHOLE WORKERS AND TURNS ----------------------------------------------------------
 ##
@@ -3249,16 +2828,6 @@ static func site_keeping_hint(tending: Dictionary, kept: float, demand: float,
     return "\n".join(lines)
 
 
-## ---- THE PRIORITY MARK ON A ROW (`docs/plan_site_crews.md` §2.4) ---------------------------------
-##
-## `Priority` ranks the site crew's claim on scarce tools and materials and is on every forage and hunt
-## row. It CYCLES on a click and writes no optimistic overlay: `LaborAssignment.priority` is captured
-## live, so the new mark arrives on the command's own recapture (the `work_priority` precedent) and
-## there is nothing to roll back.
-const WORK_ROW_PRIORITY_PILL_FORMAT := "Priority: %s"
-const WORK_ROW_PRIORITY_PILL_META := &"work_row_priority_pill"
-const WORK_ROW_PRIORITY_PILL_TOOLTIP := "High gets people and tools first\nClick: Normal → High → Low"
-
 ## The cycle a click walks: Normal → High → Low → Normal. Normal first because it is the default, and
 ## High next because raising a claim is the commoner intent.
 const WORK_PRIORITY_CYCLE := {
@@ -3267,39 +2836,9 @@ const WORK_PRIORITY_CYCLE := {
     WORK_PRIORITY_LOW: WORK_PRIORITY_NORMAL,
 }
 
-static func next_work_priority(level: String) -> String:
-    return String(WORK_PRIORITY_CYCLE.get(work_priority_of(level), WORK_PRIORITY_HIGH))
-
-## A pill's face: `Priority: High`, `Build: Normal`.
-static func work_priority_pill_text(format: String, level: String) -> String:
-    return format % String(WORK_PRIORITY_FACES.get(work_priority_of(level),
-        WORK_PRIORITY_FACES[WORK_PRIORITY_NORMAL]))
-
 ## The PILL line's height — the row's own line under the rest, carrying `Priority` and `Build`: a
 ## compact pill at `ALLOC_SECTION_FONT_SIZE`, taller than a bare note line.
 const WORK_ROW_PILL_LINE_HEIGHT := 18.0
-
-## The pills' side padding — they are text-only ghost buttons in a line that is short of width.
-const WORK_ROW_PILL_PADDING_H := 4
-
-
-## **A SITE ROW'S HEIGHT** — line one, the rung line, the accounts line and its party block, then the
-## PILL line under them all: `Priority` and `Build` have a line of their own, so neither the rung line
-## nor the accounts line is ever cut short to seat a pill.
-static func site_row_height(party_lines: int) -> float:
-    return work_row_height(party_lines) + float(TWO_LINE_STEPPER_SEPARATION) \
-        + WORK_INSPECTOR_NOTE_LINE_HEIGHT + float(TWO_LINE_STEPPER_SEPARATION) \
-        + WORK_ROW_PILL_LINE_HEIGHT
-
-## What the pill line costs a site row: its own height and the gap above it. A chief's row under an order
-## draws no pill line (the order's Priority governs), so it is this much shorter.
-const WORK_ROW_PILL_LINE_COST := float(TWO_LINE_STEPPER_SEPARATION) + WORK_ROW_PILL_LINE_HEIGHT
-
-## A GROUNDWORK row's height — a site row's with no party block: line one, the rung line, the yield
-## line, then the pill line.
-const EXTRACT_ROW_HEIGHT := WORK_ROW_TWO_LINE_HEIGHT + float(TWO_LINE_STEPPER_SEPARATION) \
-    + WORK_INSPECTOR_NOTE_LINE_HEIGHT + float(TWO_LINE_STEPPER_SEPARATION) \
-    + WORK_ROW_PILL_LINE_HEIGHT
 
 ## ---- A BUILT FOOD STORE'S CONTENTS (issue #709) ----------------------------------------------------
 ## Line three of a GROUNDWORK tile row on a built store (the yield line's slot): `14 / 400 stored`, whole
@@ -3311,7 +2850,6 @@ const EXTRACT_ROW_HEIGHT := WORK_ROW_TWO_LINE_HEIGHT + float(TWO_LINE_STEPPER_SE
 const STORED_PAIR_FORMAT := "%d\u00a0/\u00a0%d"
 const WORK_ROW_STORED_FORMAT := STORED_PAIR_FORMAT + " stored"
 const WORK_ROW_STORED_SPOILED_FORMAT := " · %d spoiled"
-const WORK_ROW_STORED_META := &"work_row_stored_line"
 const WORK_ROW_STORED_TOOLTIP := "Dry food kept in this pit.\nThe band that dug it adds its dry harvest.\nThe band eats from it, soonest-to-spoil first."
 
 ## The reach clause (`store_in_reach`, #711): where the store HAS an owner band and that band is not
@@ -3388,7 +2926,11 @@ static func stored_line(improvement: Dictionary, for_card: bool = false) -> Stri
     if for_card:
         # The card's own hazard idiom (`Tended 92% ⚠`): the pair, then the mark; the words ride the hover.
         var pair := STORED_PAIR_FORMAT % [stored_amount(improvement), capacity]
-        return pair + STORE_CARD_HAZARD_SUFFIX if stored_line_is_warn(improvement) else pair
+        if not stored_line_is_warn(improvement):
+            return pair
+        var word := LandPanelModel.lost_words(turns_until_lost(improvement)) if falls_in(improvement) \
+            else store_warn_word(improvement)
+        return pair + STORE_CARD_HAZARD_SUFFIX + ("" if word == "" else " " + word)
     if falls_in(improvement):
         return falls_in_text(improvement)
     var text := WORK_ROW_STORED_FORMAT % [stored_amount(improvement), capacity]
@@ -3404,6 +2946,14 @@ static func store_out_of_reach(improvement: Dictionary) -> bool:
     return int(roundf(float(improvement.get("store_capacity", 0.0)))) > 0 \
         and bool(improvement.get("has_store_owner", false)) \
         and not bool(improvement.get("store_in_reach", false))
+
+## What is amiss with a store short of falling in, `""` where nothing is.
+static func store_warn_word(improvement: Dictionary) -> String:
+    if store_out_of_reach(improvement):
+        return HudSelectionVocab.WARN_WORD_OUT_OF_REACH
+    if not is_goods_store(improvement) and int(roundf(float(improvement.get("store_spoiled", 0.0)))) > 0:
+        return HudSelectionVocab.WARN_WORD_SPOILING
+    return ""
 
 ## Whether the stored line reads WARN: a loss this turn or an owner out of reach. The producer says so;
 ## no surface guesses from the text.
@@ -3450,23 +3000,6 @@ static func holds_text(improvement: Dictionary, names: Dictionary = {}) -> Strin
     var text := STORE_HOLDS_JOIN.join(PackedStringArray(shown))
     return STORE_HOLDS_MORE_FORMAT % [text, lines.size() - STORE_HOLDS_SHOWN] if lines.size() > STORE_HOLDS_SHOWN else text
 
-## The Work tab line's hover: the falls-in sentence and the reach sentence (out of reach only) lead the standing
-## tooltip; a goods store's tooltip lists its goods, most first.
-static func stored_line_tooltip(improvement: Dictionary, owner_name: String, names: Dictionary = {}) -> String:
-    var lines: Array[String] = []
-    if falls_in(improvement):
-        lines.append(STORE_FALLS_IN_HOVER)
-    if store_out_of_reach(improvement):
-        var sentence := store_reach_sentence(improvement, owner_name)
-        if sentence != "":
-            lines.append(sentence)
-    if is_goods_store(improvement):
-        lines.append(WORK_ROW_STORED_GOODS_TOOLTIP)
-        lines.append_array(stored_goods_lines(improvement, names))
-    else:
-        lines.append(WORK_ROW_STORED_TOOLTIP)
-    return STORE_HOVER_SEPARATOR.join(lines)
-
 ## The tile card store row's hover lines, in order: owner, reach, shelf life (only a published figure).
 ## `shelf_life_turns` < 0 means none published.
 static func store_card_hover(improvement: Dictionary, owner_name: String, shelf_life_turns: float) -> String:
@@ -3484,9 +3017,6 @@ static func store_card_hover(improvement: Dictionary, owner_name: String, shelf_
     if shelf_life_turns >= 0.0:
         lines.append(STORE_SHELF_LIFE_HOVER_FORMAT % int(roundf(shelf_life_turns)))
     return STORE_HOVER_SEPARATOR.join(lines)
-
-## The pill line's handle.
-const WORK_ROW_PILL_LINE_META := &"work_row_pill_line"
 
 ## ---- THE CREW BAR: one mark per worker the SIM staffed (#871) ----------------------------------
 ##
@@ -3534,12 +3064,6 @@ const CREW_BAR_DRAW_FORMAT := ", %d more draw it down to it"
 ## The kit's name when the row's table of equipment names no item.
 const CREW_BAR_GEAR_FALLBACK := "gear"
 
-## ---- ONE CREW FIGURE FOR A SITE, AND THE WORDS THAT SPLIT IT ----------------------------------------
-## Everyone the band has on a site is the row's `workers` PLUS the site's `builders_staffed` (the build
-## crew joins the site's crew). The work row's number, the compose sheet's number, the tile card's count
-## and the map hex's badge all print `site_crew`, and every sentence that splits it goes through
-## `site_crew_words`, so no surface can state the workers alone beside a number that includes the builders.
-const SITE_CREW_LABEL := "Crew"
 const SITE_CREW_WORKING_FORMAT := "%d %s"
 ## The verb a crew noun's people are doing, keyed by the lower-cased noun the row resolves; a noun with
 ## no verb here (`workers`) is said as itself.
@@ -3548,13 +3072,15 @@ const SITE_CREW_VERBS := {
     "foresters": "cutting", "diggers": "digging",
 }
 const SITE_CREW_VERB_FALLBACK := "working"
-const SITE_CREW_WORDS_META := &"site_crew_words"
 
 static func site_crew(workers: int, builders: int) -> int:
     return maxi(workers, 0) + maxi(builders, 0)
 
 ## `1 harvesting · 4 building`; a part that is 0 is omitted and a site with nobody on it says `""`.
 static func site_crew_words(workers: int, builders: int, crew_noun: String) -> String:
+    return CREW_BAR_CLAUSE_SEPARATOR.join(PackedStringArray(site_crew_clauses(workers, builders, crew_noun)))
+
+static func site_crew_clauses(workers: int, builders: int, crew_noun: String) -> Array[String]:
     var parts: Array[String] = []
     if workers > 0:
         var noun := crew_noun.strip_edges().to_lower()
@@ -3562,7 +3088,7 @@ static func site_crew_words(workers: int, builders: int, crew_noun: String) -> S
             SITE_CREW_VERBS.get(noun, noun if noun != "" else SITE_CREW_VERB_FALLBACK)])
     if builders > 0:
         parts.append(CREW_BAR_BUILDERS_FORMAT % builders)
-    return CREW_BAR_CLAUSE_SEPARATOR.join(PackedStringArray(parts))
+    return parts
 
 ## **THE BAR'S SENTENCE** — `3 keep it up · 2 with baskets · 1 bare-handed — 2 hold it at the floor,
 ## 1 more draw it down to it`. A zero clause is dropped; an empty crew is `CREW_BAR_NOBODY`. The hold
@@ -3618,16 +3144,6 @@ const CREW_NUMBER_WIDTH := WORKER_STEPPER_VALUE_WIDTH
 const CREW_NUMBER_META := &"crew_number"
 const MAX_CHIP_TOOLTIP := "The most hands the game will put on this source.\nChange it from the source's sheet."
 
-## **THE MAX STEPPER** (compose sheets and the inspector): `No max` at 0, else the number.
-const MAX_STEPPER_NO_MAX := "No max"
-const MAX_STEPPER_LABEL := "Max"
-## A never-renewing seam is worked by exactly its Max in heads, so its stepper is the dig crew.
-const DIG_CREW_STEPPER_LABEL := "Diggers"
-const MAX_STEPPER_LOWER_ARIA := "Lower the max"
-const MAX_STEPPER_RAISE_ARIA := "Raise the max"
-## Wide enough for `No max` at the row font.
-const MAX_STEPPER_VALUE_WIDTH := 64.0
-const MAX_STEPPER_META := &"max_stepper"
 const MAX_STEPPER_VALUE_META := &"max_stepper_value"
 
 ## ---- THE WORK STRIP (`docs/plan_labor_at_scale.md`, issue #877) ---------------------------------
@@ -3657,7 +3173,6 @@ const WORK_STRIP_CREW_WIDTH := 48.0
 ## sentence (`1 to the Spears order, 1 to the Baskets order`), "" = none. `WorkStrip.build_hands_line` draws it verbatim,
 ## amber, on its own line under the strip, right-aligned; the full sentence rides the hover.
 const ROW_HANDS_TO_BENCH_KEY := "hands_to_bench"
-const WORK_STRIP_HANDS_META := &"work_strip_hands_to_bench"
 ## How opaque the progress fill lies over the chip's chrome.
 const WORK_STRIP_FILL_ALPHA := 0.6
 

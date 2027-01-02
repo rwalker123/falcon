@@ -2,11 +2,12 @@
 paths:
   - "clients/godot_thin_client/src/scripts/MapView.gd"
   - "clients/godot_thin_client/src/scripts/CachedMapRenderer.gd"
-  - "clients/godot_thin_client/src/scripts/ui/{MinimapController,MinimapPanel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/MinimapController.gd"
+  - "clients/godot_thin_client/src/scripts/ui/map_view/*.gd"
   - "clients/godot_thin_client/src/scripts/ui/{BandMarkerRenderer,SecondaryMarkerRenderer,AnnotationRenderer,ExchangeNetworkRenderer}.gd"
   - "clients/godot_thin_client/src/scripts/ui/HexCard.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/{HexCardRows,hud_hex_card_vocab}.gd"
-  - "clients/godot_thin_client/src/scripts/ui/{WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
 ---
 
 <!-- Extracted verbatim from lines 145-151;337-395 of clients/godot_thin_client/CLAUDE.md at blob 20553fb8f9b193b80338a8c06765d511b81b601e
@@ -14,31 +15,35 @@ paths:
      clients/godot_thin_client/CLAUDE.md itself is now the hub, where the routing table lives).
      Regenerate with scripts/split_claude_md.sh -->
 
-# MapView renderers and the 2D minimap
+# MapView renderers, the small map and the map view
 
 ## Key scripts
 
 | Script | Purpose |
 |--------|---------|
-| `MapView.gd` | Terrain rendering, overlays, hex selection (select-then-cycle through a tile's whole SUBJECT ring — bands, armies, herds, then the land — see Select-then-cycle below), navigation (WASD/QE/mouse), tile picking, and the coordinator for the **layered hex-marker system** (see Map markers below). Three cohesive subsystems are composed out into owned renderer helpers, each holding a `_view: MapView` back-ref and driven from MapView's `_ready`/`_draw` (all shared geometry/glyph/pill/fog primitives + the marker source arrays + selection state stay on MapView): the **2D minimap** (`ui/MinimapController.gd`, `_minimap`), the **primary band markers** (`ui/BandMarkerRenderer.gd`, `_band_markers`), and the **secondary markers** (`ui/SecondaryMarkerRenderer.gd`, `_secondary_markers`). A FOURTH helper owns the terrain rasters: the **terrain textures + Approach-B blend shader** (`ui/TerrainRenderer.gd`, `_terrain`), a FIFTH the **selected-band / selected-herd overlays** (`ui/BandOverlayRenderer.gd`, `_band_overlays`), a SIXTH the **map annotations** (`ui/AnnotationRenderer.gd`, `_annotations`) — crisis annotations, the Terrain-tab highlight, order routes and command targeting — and a SEVENTH the **exchange network** (`ui/ExchangeNetworkRenderer.gd`, `_exchange_network`), the `trade_network` map layer. Still on MapView on the terrain side: the CPU base pass `_draw_terrain_direct` (the frame's base loop, which branches between the helper's textured hex and MapView's solid `_tile_color` fill) and the whole `_cache_*` SubViewport (it caches the non-shader base render and 9 of its 11 invalidation sites are non-terrain). Still on MapView: the one `_draw_*` overlay family NOT yet extracted — the tile selection/hover outline (see the Step-4 report for why it was left). MapView keeps thin same-named pass-throughs for the annotation family's two reflectively-reached seams (`set_targeting`, `set_terrain_highlight`) |
-| `ui/MinimapController.gd` | Owns MapView's 2D minimap: the `MinimapPanel` instance, its terrain/FoW image (rebuilt only on grid/data/FoW change), the viewport-indicator overlay and click-to-pan. Holds a `_view: MapView` back-ref; behaviour is identical to the old inlined minimap code |
+| `MapView.gd` | Terrain rendering, overlays, hex selection (select-then-cycle through a tile's whole SUBJECT ring — bands, armies, herds, then the land — see Select-then-cycle below), navigation (WASD/QE/mouse), tile picking, and the coordinator for the **layered hex-marker system** (see Map markers below). Three cohesive subsystems are composed out into owned renderer helpers, each holding a `_view: MapView` back-ref and driven from MapView's `_ready`/`_draw` (all shared geometry/glyph/pill/fog primitives + the marker source arrays + selection state stay on MapView): the **small map and map view** (`ui/MinimapController.gd`, `_minimap`), the **primary band markers** (`ui/BandMarkerRenderer.gd`, `_band_markers`), and the **secondary markers** (`ui/SecondaryMarkerRenderer.gd`, `_secondary_markers`). A FOURTH helper owns the terrain rasters: the **terrain textures + Approach-B blend shader** (`ui/TerrainRenderer.gd`, `_terrain`), a FIFTH the **selected-band / selected-herd overlays** (`ui/BandOverlayRenderer.gd`, `_band_overlays`), a SIXTH the **map annotations** (`ui/AnnotationRenderer.gd`, `_annotations`) — crisis annotations, the Terrain-tab highlight, order routes and command targeting — and a SEVENTH the **exchange network** (`ui/ExchangeNetworkRenderer.gd`, `_exchange_network`), the `trade_network` map layer. Still on MapView on the terrain side: the CPU base pass `_draw_terrain_direct` (the frame's base loop, which branches between the helper's textured hex and MapView's solid `_tile_color` fill) and the whole `_cache_*` SubViewport (it caches the non-shader base render and 9 of its 11 invalidation sites are non-terrain). Still on MapView: the one `_draw_*` overlay family NOT yet extracted — the tile selection/hover outline (see the Step-4 report for why it was left). MapView keeps thin same-named pass-throughs for the annotation family's two reflectively-reached seams (`set_targeting`, `set_terrain_highlight`) |
+| `ui/MinimapController.gd` | Owns MapView's `MapModel`, `SmallMapView`, `MapViewPanel` and `OverlayChoice`: reads the land again when it changes, places the panel, and turns presses into pans |
+| `ui/map_view/KnownLand.gd` | The land the player knows, cut at its widest empty run of columns on a wrapping world |
+| `ui/map_view/MapModel.gd` · `MapMarkShapes.gd` | One mesh of the known land and the marks on it; the mark shapes |
+| `ui/map_view/SmallMapView.gd` | The small map in the corner |
+| `ui/map_view/MapViewCamera.gd` · `MapViewMarks.gd` · `MapViewPanel.gd` | The map view: its camera, what it writes over the land, its panel |
+| `ui/map_view/hud_map_view_vocab.gd` | Their words, and the view's unknown-land colour |
 | `ui/BandMarkerRenderer.gd` | Owns MapView's PRIMARY player-band markers: the offset card-stack of settlement-stage tokens / expedition flag-discs, the faction nameplate banner (+ its reused StyleBoxFlat), the name PILL and its overlap cull, the food-days dot, the travel/task arrow, and the ×N over-cap count pill. `_view: MapView` back-ref; `draw_primary_bands()` called during MapView's `_draw`. `_name_pill_rects` measures a nameplate ONCE and three readers spend that measurement: the cull (`_label_rects`), the draw pass (`_label_grants`), and `name_pill_offset(tile)` — the same FOOTPRINT rect expressed relative to the token centre, which the name-pill probes read (`map-markers.md`). Pixel-identical to the old inlined code (verified via `map_preview` byte-diff) |
 | `ui/SecondaryMarkerRenderer.gd` | Owns MapView's SECONDARY markers (herds / food sites / discovered sites / harvest+scout overlays) + the per-frame edge-slot assignment (`compute_slots`) and `+N` overflow chip. Owns only the per-frame slot maps; all draw commands + shared primitives + marker source arrays stay on MapView via the `_view` back-ref. Pixel-identical to the old inlined code (verified via `map_preview` byte-diff) |
 | `ui/TerrainRenderer.gd` | Owns MapView's TERRAIN raster/shader subsystem: the Approach-B per-pixel biome-blend shader (the whole-map `TerrainBlendQuad` child + its `ShaderMaterial` + the seven per-hex splatmap textures it is fed — id / vis / elev / river-edge / river-channel / navigable-underlying / road), the blend-OFF per-hex texture cache, the blend-class + canopy/peak code maps, and the `T`-key texture toggle (MapView keeps thin `get_terrain_textures_enabled` / `enable_terrain_textures` pass-throughs for the Inspector/HUD; `CachedMapRenderer` reads the cache via `hex_texture_for`). **All nine tuning-const families live here** (`EDGE_BLEND_*` / `WATER_BLEND_*` / `SHORE_*` / `CANOPY_*` / `PEAK_*` / `RIVER_*` / `ROAD_*` / `BASE_DEFAULT_TEXTURE_SCALE`); `EDGE_BLEND_MIN_RADIUS` + `FOW_EXPLORED/VISIBLE_THRESHOLD` are `const X = MapView.Y` aliases, so each has exactly one definition. `_view: MapView` back-ref — every draw command plus the shared geometry/colour/visibility/river primitives stay on MapView. Pixel-identical to the old inlined code, **verified by byte-diff**: an extracted run matched a pre-extraction run on all 286 `map_preview` + `blend_probe` frames (the 4 `map_band_*` frames that vary run-to-run do so identically before and after — the `map_preview` window-maximize race, not this change) |
-| `ui/BandOverlayRenderer.gd` | Owns MapView's SELECTED-BAND / SELECTED-HERD overlay family: the two range borders (`FORAGE`/`SCOUT_RANGE_OUTLINE*` — a caravan's only threshold is `band_work_range`, so there is no hunt ring) + worked-forage fills + hunted-herd rings/links, the dashed-amber optimistic PENDING overlay (`LABOR_PENDING_*`), the travel-destination line + reticle (`TRAVEL_DEST_*`), the selected herd's graze-range ring (`HERD_RANGE_*`), the corralled herd's pen footprint (`PEN_FOOTPRINT_*`), the deferred per-source BADGE batch (the `⚒N` plate, its rung glyph and the build ARC on the ring), and **THE SELECTED BAND'S SOURCE ROWS** — `compute_source_rows`, the one model behind the work overlay (outline arcs, attention marks, token ring, the work bar's chips; see the `WorkBar` / `WorkTrailsLayer` rows below), plus `draw_work_outlines` and the token ring. **Every one of those const families moved here** — each was measured to have no executable reference outside the family, so none needed a `const X = MapView.Y` alias (unlike `TerrainRenderer`); `ICON_MIN_DETAIL_RADIUS` is read as `_view.ICON_MIN_DETAIL_RADIUS`, the `SecondaryMarkerRenderer` idiom. `_view: MapView` back-ref — every draw command plus the shared geometry/hex/glyph/pill primitives (`_hex_center` / `_hex_points` / `_fill_hex` / `_outline_hex` / `_hex_distance` / `_band_effective_col` / `_wrapped_col_delta` / `_is_tile_visible` / `_herd_by_id` / `_draw_marker_glyph` / `_draw_reticle`) and the unit/herd/selection state stay on MapView. It owns only this family's own state: the pushed `_labor_pending` map, the per-frame `_deferred_source_badges` batch, and the per-frame row model (`_source_rows` / `_selected_band_center` / `_selected_band_tile` / `_source_total_text`). **FOUR entry points, and their ORDER in `_draw` is the contract**: `draw_band_work_highlights` / `draw_herd_range_highlights` / `draw_pen_footprint_highlight` first (over the tile tints, under the markers), then **`flush_yield_labels` LAST** — after markers, rings, links, pending overlays and targeting, because those layers used to paint over the plates. **THE BADGE LIFECYCLE IS WHOLLY INSIDE THIS FILE**: `draw_worked_source_marks` CLEARS the batch and queues one entry per worked source — the one place a source's BUILD state is resolved (`SourceForecast.build_is_stalled`) — and `flush_yield_labels` renders it WITHOUT draining, so this frame's entries stay readable after the frame (`badge_rung` is how `map_preview` asks a plate what it says). **THE NAME OUTLIVED THE LABELS ON PURPOSE**: the per-source RATE PILLS this batch was built for went to the work overlay in issue #650 and took `_deferred_yield_labels`, `_draw_yield_label`, `_queue_yield_label` and the `show_yields` far-zoom LOD gate with them — the work bar is screen-space and needs no zoom gate, so ROWS are built at every zoom — but `MapView` reaches this seam by name, so the name stays. ⛔ **Do not re-add a pill collision / lift / stagger pass**; nothing here places anything relative to anything else (`overlay-channels.md` has both cures and why the second one failed). **MapView's own selection/hover outline is drawn AFTER all three of those passes** (and still before the markers, so a token reads on top): each stamps a per-tile `_outline_hex` across its ENTIRE disk — the worked-forage one at the selection line's own 3.0 width — so an outline drawn ahead of them is erased on every tile inside a graze / prey-sense / pen disk (issue #405). The selection border is the topmost tile border; punching a hole in a disk instead would misstate the sim's range. `map_preview`'s `map_pasture_herd_range` / `map_predator_prey_sense` / `map_pasture_pen_footprint` states each select an OFF-ANCHOR tile inside the disk, which is what puts that collision in a frame. **`set_labor_pending` stays PUBLIC ON MAPVIEW as a thin same-named pass-through** (it stores here, MapView owns the `queue_redraw`) — `Main.gd` wires the HUD's `labor_pending_changed` signal to it BY NAME via `has_method`/`Callable`, and `tools/map_preview.gd` calls it on the MapView at 13 fixture sites, so that seam cannot move. The EXTRACTION out of MapView was verified by byte-diff: an extracted run matched a pre-extraction run on all 56 `map_preview` frames — 0 differing (the harness is a strict bit-identity reference since PR #310 pinned its canvas and froze `Engine.time_scale`), plus 205 of 230 `blend_probe` frames; the 25 that moved are the `BANK_*` state, which **varies run-to-run on a clean tree too** — `blend_probe` does NOT freeze time and BANK is its only state carrying a `TIME`-scrolled navigable-river channel |
+| `ui/BandOverlayRenderer.gd` | Owns MapView's SELECTED-BAND / SELECTED-HERD overlay family: the two range borders (`FORAGE`/`SCOUT_RANGE_OUTLINE*` — a caravan's only threshold is `band_work_range`, so there is no hunt ring) + worked-forage fills + hunted-herd rings/links, the dashed-amber optimistic PENDING overlay (`LABOR_PENDING_*`), the travel-destination line + reticle (`TRAVEL_DEST_*`), the selected herd's graze-range ring (`HERD_RANGE_*`), the corralled herd's pen footprint (`PEN_FOOTPRINT_*`), the deferred per-source BADGE batch (the `⚒N` plate, its rung glyph and the build ARC on the ring), and **THE SELECTED BAND'S SOURCE ROWS** — `compute_source_rows`, the one model behind the work overlay (outline arcs, attention marks, token ring, the band panel's work groups; see the `WorkTrailsLayer` row below and `land-panel.md` → "Our own band"), plus `draw_work_outlines` and the token ring. **Every one of those const families moved here** — each was measured to have no executable reference outside the family, so none needed a `const X = MapView.Y` alias (unlike `TerrainRenderer`); `ICON_MIN_DETAIL_RADIUS` is read as `_view.ICON_MIN_DETAIL_RADIUS`, the `SecondaryMarkerRenderer` idiom. `_view: MapView` back-ref — every draw command plus the shared geometry/hex/glyph/pill primitives (`_hex_center` / `_hex_points` / `_fill_hex` / `_outline_hex` / `_hex_distance` / `_band_effective_col` / `_wrapped_col_delta` / `_is_tile_visible` / `_herd_by_id` / `_draw_marker_glyph` / `_draw_reticle`) and the unit/herd/selection state stay on MapView. It owns only this family's own state: the pushed `_labor_pending` map, the per-frame `_deferred_source_badges` batch, and the per-frame row model (`_source_rows` / `_selected_band_center` / `_selected_band_tile` / `_source_total_text`). **FOUR entry points, and their ORDER in `_draw` is the contract**: `draw_band_work_highlights` / `draw_herd_range_highlights` / `draw_pen_footprint_highlight` first (over the tile tints, under the markers), then **`flush_yield_labels` LAST** — after markers, rings, links, pending overlays and targeting, because those layers used to paint over the plates. **THE BADGE LIFECYCLE IS WHOLLY INSIDE THIS FILE**: `draw_worked_source_marks` CLEARS the batch and queues one entry per worked source — the one place a source's BUILD state is resolved (`SourceForecast.build_is_stalled`) — and `flush_yield_labels` renders it WITHOUT draining, so this frame's entries stay readable after the frame (`badge_rung` is how `map_preview` asks a plate what it says). **THE NAME OUTLIVED THE LABELS ON PURPOSE**: the per-source RATE PILLS this batch was built for went to the work overlay in issue #650 and took `_deferred_yield_labels`, `_draw_yield_label`, `_queue_yield_label` and the `show_yields` far-zoom LOD gate with them — the band panel's groups are screen-space and need no zoom gate, so ROWS are built at every zoom — but `MapView` reaches this seam by name, so the name stays. ⛔ **Do not re-add a pill collision / lift / stagger pass**; nothing here places anything relative to anything else (`overlay-channels.md` has both cures and why the second one failed). **MapView's own selection/hover outline is drawn AFTER all three of those passes** (and still before the markers, so a token reads on top): each stamps a per-tile `_outline_hex` across its ENTIRE disk — the worked-forage one at the selection line's own 3.0 width — so an outline drawn ahead of them is erased on every tile inside a graze / prey-sense / pen disk (issue #405). The selection border is the topmost tile border; punching a hole in a disk instead would misstate the sim's range. `map_preview`'s `map_pasture_herd_range` / `map_predator_prey_sense` / `map_pasture_pen_footprint` states each select an OFF-ANCHOR tile inside the disk, which is what puts that collision in a frame. **`set_labor_pending` stays PUBLIC ON MAPVIEW as a thin same-named pass-through** (it stores here, MapView owns the `queue_redraw`) — `Main.gd` wires the HUD's `labor_pending_changed` signal to it BY NAME via `has_method`/`Callable`, and `tools/map_preview.gd` calls it on the MapView at 13 fixture sites, so that seam cannot move. The EXTRACTION out of MapView was verified by byte-diff: an extracted run matched a pre-extraction run on all 56 `map_preview` frames — 0 differing (the harness is a strict bit-identity reference since PR #310 pinned its canvas and froze `Engine.time_scale`), plus 205 of 230 `blend_probe` frames; the 25 that moved are the `BANK_*` state, which **varies run-to-run on a clean tree too** — `blend_probe` does NOT freeze time and BANK is its only state carrying a `TIME`-scrolled navigable-river channel |
 | `ui/AnnotationRenderer.gd` | Owns MapView's ANNOTATION family — the overlays that say something *about* the map rather than drawing the world: the Crisis overlay's annotations, the Terrain tab's "highlight all tiles of this type" tool, the per-faction order ROUTES, and the command-TARGETING overlay (valid-target glow / reticle / hover-ETA plate). **All four const families live here** (`TERRAIN_HIGHLIGHT_*` / `CRISIS_*` / `ROUTE_*` / `TARGETING_*`), each measured to have no executable reference outside the family; the one exception is `CRISIS_COLOR`, which MapView's `OVERLAY_COLORS` table also reads, so it is a `const CRISIS_COLOR := MapView.CRISIS_COLOR` alias — one definition, two readers. **The fifth family, `TRADE_*`, went with the trade-link overlay** — `draw_trade_overlay`, the three trade-overlay fields, the three reflective seams and the `trade_links` ingest, all removed because the sim publishes no link network (`overlay-channels.md` → "RETIRED", `docs/plan_contact_and_logistics.md`); issue #232's route-network overlay is what replaces it. It owns this family's own state (`_terrain_highlight_id`, `_crisis_annotations`, `_routes`, `_targeting` + its pulse clock); every draw command plus the shared primitives (`_hex_center` / `_hex_points` / `_hex_center_wrapped` / `_unwrapped_path_points` / `_draw_label` / `_draw_reticle` / `_hex_distance` / `_wrapped_col_delta` / `_get_adjusted_viewport_size`) and the world state it reads (`units` / `herds` / `terrain_overlay` / `tile_lookup` / `faction_color` / `active_overlay_key` / `_hovered_tile`) stay on MapView via the `_view` back-ref. **The is-this-mine test is NOT one of them and no longer lives on MapView at all**: `HudConst.is_player_unit(unit)` is a `class_name` static this file calls directly, and it fails closed — a unit dict with no `faction` key is not the player's, because faction 0 is. **THE `ROAD_*` FAMILY THAT USED TO SIT BESIDE `ROUTE_*` IS GONE FROM THIS FILE, AND THE TWO WERE NEVER THE SAME THING** — `ROUTE_*` draws ORDER PATHS, coloured by faction, which vanish with the order; the ROADS IN THE GROUND (arc #532) are world objects coloured by rung, and they are now painted by `terrain_blend.gdshader`'s road pass off a per-hex `road_map` splatmap, because a road is infrastructure IN the ground rather than ink laid over it. `draw_road_network` / `_draw_road` / `_road_rung_opacity` / `_road_rung_width` / `_road_tile_known` and the `ROAD_OPACITY_*` / `ROAD_WIDTH_*` / `ROAD_AT_RISK_*` / `ROAD_TILE_RADIUS_FACTOR` consts went with it. **Do not re-add a road draw here, and do not rename `ROUTE_*` into road vocabulary**; the whole arc is `.claude/rules/client/roads.md`'s. **TWO PUBLIC SEAMS KEEP SAME-NAMED PASS-THROUGHS ON MAPVIEW** because both are reached REFLECTIVELY — a rename would not error, it would silently do nothing: `set_targeting` (Main.gd connects the HUD signal by name via `has_method`/`Callable`) and `set_terrain_highlight` (TerrainPanel.gd via `has_method`/`call`). The pass-throughs store here and MapView owns the `queue_redraw` (the `set_labor_pending` idiom); `set_terrain_highlight` returns a bool so its CONDITIONAL redraw survives the move. `_targeting_time` is advanced from MapView's `_process` via `advance_targeting_time`, still gated on `is_targeting_active()`. Pixel-identical to the old inlined code, **verified by byte-diff**: an extracted run matched a pre-extraction run on **all 60 `map_preview` frames and all 230 `blend_probe` frames — 0 differing** — and, crucially, four of those `map_preview` frames were **added first** (`map_trade_overlay` / `map_crisis_annotations` / `map_terrain_highlight` / `map_routes`), because before them this family had NO pixel coverage at all and the byte-diff would have proved nothing about it. `map_trade_overlay` has since gone with the overlay it covered; the other three stand |
 | `ui/ExchangeNetworkRenderer.gd` | Owns the player's **exchange network** — the `trade_network` map layer (`MapToggles`, drawn only while `ClientSettings.is_map_toggle_on` says so), called from MapView's `_draw` just under the band markers. Replaced MapView's `_draw_supply_links` chain. Stateless: `collect_marks()` answers the frame's links / arrows / rings by BAND ID (what `map_preview` asserts on) and `draw_network` draws them. See "The exchange network" below |
-| `ui/WorkBar.gd` | **The selected band's work bar** — a `Control` on its own `CanvasLayer` (`LAYER_INDEX` 100: above the map's `Node2D` at 0, below every docked HUD surface, 101 … 105), made and owned by `MapView` in `_ready`. Bottom-centre inside `MapView.unreserved_screen_rect()`, raised `BOTTOM_CLEARANCE` off the bottom edge for the build stamp; `place()` spends fixed chip widths so the rect is known the frame it is asked for. Left: the band's stage icon, name and total hands. One chip per kind of work (icon, hands, a staffed bar of hands against wanted, the main income per turn; build says `N builds`; craft, roads and scouting state no rate), then the eye. Chip hover / click and the eye are signals (`kind_hovered`, `kind_unhovered`, `kind_pressed`, `eye_held`) that `MapView` turns into the highlight, the pin and the hidden overlay. **It derives nothing**: every figure is `WorkOverlayModel.build_kinds`' and its width grows with the number of kinds, never of sites. See `overlay-channels.md` → "THE SELECTED BAND'S WORK OVERLAY" |
 | `ui/WorkTradeModel.gd` | **The selected band's trade model** (all-static): local-exchange links to visible supply-link partners (`pooling_links`), per-good net and direction, trade parties' trails and cargo, the Trade chip's kind row and hover sentence, and the hex card's Trade rows. Derives no per-link amount. `WorkTrailsLayer` draws it; `HexCardRows._trade_rows` reads `card_rows` through the hover payload's `trade_rows` |
 | `ui/WorkTrailsLayer.gd` | **The animated half of the work overlay** — a child `Node2D` of `MapView` with its own `_draw` and `_process`: the trails from each worked hex to the camp, the goods dots on them, the pulsing attention marks. `MapView._draw` pushes rows / camp / radius into `set_state` on each of its redraws; the layer requests redraws of itself only while a band is selected, the overlay is not hidden and there is a trail, and turns its own `_process` off otherwise, so `MapView._draw` never runs per frame for it. Draws above the markers (drawn after its parent) |
 | `ui/WorkOverlayModel.gd` | All-`static` aggregation behind the ring and the bar: `build_kinds(band, rows)` (food, one kind per extract material, craft, build, roads, scouting, idle — a kind only where it has hands, warriors excluded), the row-key names, and the kind / account colour and icon lookups |
 | `ui/hud/hud_work_trails_vocab.gd` | The overlay's copy: kind labels, the chip and tooltip formats, the attention mark's sentences, the eye's tooltip |
-| `ui/HexCard.gd` | **The hex card** — the hover card that replaced the plain tooltip in every mode (`docs/plan_work_trails.md` §3). A `PanelContainer` made by `Hud` (`hex_card`), `MOUSE_FILTER_IGNORE`, filled by `show_model(model)` and placed by `place(hex_rect, viewport_size, avoid)`: right of the hovered hex, flipped left past the screen edge, clamped on screen and moved clear of the work bar's rect. **It measures again after its containers sort** (`place` queues one deferred re-measure, plus any later `minimum_size_changed`): the tag row is an `HFlowContainer`, which reports its height only after its first sort, and Godot grows a too-small Control only when its minimum CHANGES, so two same-height cards in a row left the second one a tag row short. The fill is `PANEL_SOLID` at `FILL_ALPHA` (0.82): the map shows through a little, and it stays more solid than the map's own labels (0.65) because it carries text. Header (terrain, dim coords), tag pills, then one row per thing: icon, name, right figure, thin bar, a second line (the state word in its colour, then the dim sub text). Text never wraps; the sub line ellipses and the model keeps it whole as `sub_full`. `text_dump()` is what harnesses read in place of the old tooltip's Label. Same trigger as before (`tile_hovered` → `Hud.show_tooltip`) and still hidden by `_suppress_tooltip_over_ui` |
+| `ui/HexCard.gd` | **The hex card** — the hover card that replaced the plain tooltip in every mode (`docs/plan_work_trails.md` §3). A `PanelContainer` made by `Hud` (`hex_card`), `MOUSE_FILTER_IGNORE`, filled by `show_model(model)` and placed by `place(hex_rect, viewport_size, avoid)`: right of the hovered hex, flipped left past the screen edge, clamped on screen. **It measures again after its containers sort** (`place` queues one deferred re-measure, plus any later `minimum_size_changed`): the tag row is an `HFlowContainer`, which reports its height only after its first sort, and Godot grows a too-small Control only when its minimum CHANGES, so two same-height cards in a row left the second one a tag row short. The fill is `PANEL_SOLID` at `FILL_ALPHA` (0.82): the map shows through a little, and it stays more solid than the map's own labels (0.65) because it carries text. Header (terrain, dim coords), tag pills, then one row per thing: icon, name, right figure, thin bar, a second line (the state word in its colour, then the dim sub text). Text never wraps; the sub line ellipses and the model keeps it whole as `sub_full`. `text_dump()` is what harnesses read in place of the old tooltip's Label. Same trigger as before (`tile_hovered` → `Hud.show_tooltip`) and still hidden by `_suppress_tooltip_over_ui` |
 | `ui/hud/HexCardRows.gd` | Stateless row producer, `build(info, band_labor) -> model`. Reads the fog-filtered hover info, so it shows only what the fog already leaves. **ONE ROW PER SOURCE**: a herd, the patch and each working that a band works take that source's work rows into their own row (`_claim` / `_apply_work`) — the name and icon stay the source's, the crew (`N of M <crew noun>`, summed over the bands on it) becomes the figure — and stays the figure while a build is in flight: staffed builders add `N builders` to the second line, counted once for the source (`builders_staffed` is the source's, repeated on every band's row), and only a row with no work crew at all (a pure build site) shows `N of M builders` as its figure and the staffing bar, the attention state the state, and the source's own figure (its stock) moves to the front of the second line, before its regrowth, a build's `<build> N% built` and the selected band's rates. A hunt row is matched to its herd by `WorkOverlayModel.ROW_KEY` (`SecondaryMarkerRenderer.herd_key`), so two herds of one species never swap crews; a forage row to the patch; an extract row by material. Only a work row whose source has no row of its own on the hex is drawn as a work row. **Every figure states its unit**: a herd is `128 head` (its display name via `SourceForecast.herd_display_name`, never the raw id), a working `40 stone left`, a work row `3 of 3 hunters` (the HUD's own crew nouns: hunters, harvesters, the branch's foresters or diggers, builders for a build), a forage patch NO figure (its bar and hover only), and **a patch row only on ground `DetailFormat.tile_is_workable` admits** — the TILE panel's own `No forage` test, so the card never calls a plant patch on a non-site hex `Forage`. **No state words**: an enclosed herd, a cultivated patch or a field wears its rung's icon (`HudSprites.for_policy`) right after the name; a wild one wears none. A renewing deposit below capacity shows its regrowth in the dim second line (`+5.2 a turn`, the sim's sampled curve at the current stock, else the logistic of the published rate); none at capacity or where it does not renew. Hover text rides each row as `tip` (the card takes no pointer, so #1031 draws it). **A work row's rates line shows only when that job's band IS the selected band**; a build row is named `Building <rung>` and says `N% built` either way. Band tags are the stage icon and the name alone. A remembered hex gets a `last seen` tag and land rows only. Every row carries an empty `action` dict for #1031  **STORES, A SACRED SITE AND A WONDER ARE ROWS TOO** (`_place_rows`, right after the band rows, before any source claims a work row): each store the map draws (`LivingLandLayer.store_places()`, in `info[INFO_STORES]`) with the store's own mark and name (`HudStorageVocab`), `N / M stored` and a fill bar read off its `tile_improvements` row (no figure and no bar where the sim publishes no contents, or on remembered ground), or `N% built` with progress as the bar when going up, taking that build's work row (crew included) into its own; the sacred site (`MapView.sacred_places()`, `Monument` where a `belief:monument` rung stands) and a wonder by `site_name`. Remembered ground names them without a figure, and an unexplored hex lists none. |
 | `ui/hud/hud_hex_card_vocab.gd` | The card's copy and model keys: the row / tag / model key names, the three payload keys `MapView` adds to the hover info (`work_rows`, `hex_screen_rect`, `card_avoid_rect`), and the words |
 ## A marker's NAME comes from the sim, and `_rebuild_unit_markers` counts nothing
 
-`marker["id"]` — what the Occupants drawer titles itself with and what the selection card's roster row
+`marker["id"]` — what the bottom panel titles itself with and what its name
 reads — is `HudFormat.band_name(entry)`, the client's one band-naming rule. It used to be a counter
 this loop kept over the RAW `populations` array (parties included), plus a dedup loop that bumped the
 counter on a collision, while `HudFormat` numbered the expedition-FILTERED roster; one live party was
@@ -72,8 +77,7 @@ panel, so membership is one rule with no fog gate of its own. An army's identity
 `Hud.show_army_selection` → `SelectionCardController.apply_army_row`, which does what a panel row click does: mine
 lights `SUBJECT_ARMY` with a short own card (`HudArmyVocab.own_card_lines`: Army, Soldiers, Units when more than one, Status when shared; no Attack) and opens the order of battle on the row's unit; another people's lights the read-only card for its first
 sighted unit. It does not echo `roster_occupant_selected` back; a panel row click emits it with the `army` kind so the
-ring re-anchors. `ui_preview`'s `tile_panel` chapter walks every selectable `_subject_row_descriptors` kind through an
-explicit table and fails on an unmapped kind.
+ring re-anchors.
 
 **A march party is not a band.** A population row with `is_expedition` and `expedition_mission == "attack"` (the party
 a Squad march or a militia war party becomes) is dropped at `_units_on_tile`, so the Bands roster, the ring and the
@@ -124,12 +128,12 @@ same gesture committed a labor order — no confirmation, no undo, no dialog. Re
 Ray, who kept triggering it, assumed he had misclicked something, and only found it after the fact.
 
 **And what it committed was unbounded.** It sent `idle_workers` and read no crew ceiling at all, so
-it would put fifteen hunters on a herd whose `max_useful_workers` the compose sheet states as three
+it would put fifteen hunters on a herd whose `max_useful_workers` the job states as three
 one line below — the very number the board's `+` gate and every stepper in the client are struck at.
 
 **The click on the line above stays, and that is the whole fix**: `handle_hex_click` runs as it
 always did, so a double-click is now two selecting clicks (the select-then-cycle ring above). Nothing
-reads `InputEventMouseButton.double_click` in this file any more. **The compose sheet is the assign
+reads `InputEventMouseButton.double_click` in this file any more. **The job is the assign
 path**, and was throughout — it has the stepper, the cap, the kit picker and a commit button.
 
 **What survived, and why each is a separate call from removing the gesture:**
@@ -138,14 +142,14 @@ path**, and was throughout — it has the stepper, the cap, the kit picker and a
   `_unit_at_point` and its fog gate is one of the three `herd-readouts.md` records as load-bearing,
   so it is left standing with its doc corrected rather than deleted along with its one user.
 - **`HudBandLaborState.improvement_for_hunt`** — written for this shortcut (issue #442: a quick-hunt
-  had to keep the pen the band was already building), and NOT caller-less: the herd compose sheet
+  had to keep the pen the band was already building), and NOT caller-less: the herd's job
   seeds and re-seeds through it (`DrawerComposeController`'s `composed_improvement`).
 - **`Hud._resolve_assign_band`** — unaffected; targeting, move-band and both compose paths resolve
   the acting band through it.
 - **The untailed `assign_labor` wire line.** The quick-hunt was `command_guard`'s driver for the form
   that names no kit, and deleting it naively would have taken that parser coverage with it, silently.
   `_drive_assign_labor` emits the same line through `Hud._emit_assign_labor` at
-  `KitRoster.NO_KIT_ID` instead — **not** through a compose sheet at the job default, which is the
+  `KitRoster.NO_KIT_ID` instead — **not** through a job at the job default, which is the
   other route to an untailed line and which `_record` refuses outright as a fixture error (*"the
   token is legitimately omitted and the assertion could never fail"*). `cargo xtask command-guard`
   still parses both forms: `assign_labor 0 71204 hunt game_deer_07 0.5 2` and its
@@ -325,7 +329,7 @@ panned the map underneath it. **On macOS a trackpad or Magic Mouse scroll arrive
 not a wheel button**, which is why the reported symptom was a pan rather than a zoom.
 
 **`MapView` therefore declines them itself, once, for every surface in the client.** This is not a
-per-panel fix: the Telling panel, the compose sheet, the band dock and the Inspector all sit on the
+per-panel fix: the Telling panel, the big view, the list and the Inspector all sit on the
 same routing, so a guard written in a panel would be the same guard written five times and missed on
 the sixth. `_is_pointer_navigation_input` names the three kinds; `_pointer_claimed_by_ui` decides.
 
@@ -358,11 +362,11 @@ answering gestures altogether.
 ## `_tile_info_at`'s forage-patch cross-ref is a WIRING, and it is guarded
 
 The patch block in `_tile_info_at` copies the `forage_patches` row across key by key from an explicit
-list, `patch_`-prefixing each one, and every forage compose sheet reads its source out of that
+list, `patch_`-prefixing each one, and every patch's job reads its source out of that
 `tile_info` and nowhere else. **A key the decoder emits but this block omits is silently absent on the
 plant web** — no error, no zero to notice — and it has shipped that way five times
 (`perWorkerBiomass`/`regrowthSamples`, then `materialPerBiomass`/`perWorkerMaterial`, then a
-per-site builders kit that crossed onto no `tile_info` for a release while the compose sheet read it
+per-site builders kit that crossed onto no `tile_info` for a release while the forecast read it
 there and there only, so every forage build quoted no kit at all, and then the
 material-half-of-upkeep arc's SEVEN at once — see `harness-headless-guards.md`). Adding a
 `ForagePatchState` field is therefore **two edits here**: the copy line, and an entry in
@@ -408,12 +412,9 @@ Both marks are geometry rules worth keeping:
   answer. An edge at the top or bottom of the world has no neighbour and IS drawn — the region ends
   there.
 
-**The zoom gate is the hatch's alone.** Below `TEMPERATURE_HATCH_MIN_RADIUS` three chords inside a
-hex collapse into a smear that reads as a solid tint — colour carrying lethality again — so the hatch
-drops out and the CONTOUR carries the reading at map scale. Sibling of `ICON_MIN_DETAIL_RADIUS` and
-set a little lower, a chord being cheaper to read than a glyph. `map_preview`'s far-zoom state asserts
-its own premise (that the grid really does fit below the gate) before asserting the suppression, so a
-fixture that stopped being big enough fails loudly instead of quietly proving nothing.
+**The hatch is drawn at every zoom**, its width scaled down below `TEMPERATURE_HATCH_MIN_RADIUS`, which is
+otherwise only a detail gate. The small map is too small for a hatch and paints deadly ground
+`DEADLY_TONE`, keyed `Deadly`.
 
 The pass walks the caller's visible col/row span — the one `_draw` already computed for the terrain —
 so it costs the hexes on screen and not the grid, and wrapped columns arrive as logical columns
@@ -425,7 +426,7 @@ resolves them.
 `DEFERRED_OVERLAY_BUILDERS` is a `{key: builder method}` table and `_realize_deferred_overlay` is the
 one thing that reads it. A channel in it is **not** synthesized during the snapshot ingest the way
 `province` is; it is built the first time each frame that anything asks for it, and the per-turn
-refresh falls out of the overlay picker re-asserting the painted channel on `overlay_channels_ingested`.
+refresh falls out of `OverlayChoice` re-asserting the painted channel on `overlay_channels_ingested`.
 
 Two things to hold to if you touch that function. **The realize call has to stay ahead of the
 `overlay_channels.has(key)` test**, which would otherwise refuse a channel this renderer has simply
@@ -446,101 +447,78 @@ which loads on all four. **Do not restate its invariants here**; one home per fa
 
 ---
 
-## Minimap System
+## The map is centred and limited by the clear rect
 
-The 2D minimap lives in the HUD **bottom-left** `NavCluster` (an HBox in `BottomBar`,
-`HudLayer.tscn`) — a `MinimapContainer` (the map thumbnail with its viewport indicator
-rectangle) with a docked **zoom rail** to its right. `MapView._setup_2d_minimap` finds the
-container via `Hud.get_minimap_container()`, so the container abstracts the move.
+`MapView.set_clear_rect(clear, covers)` takes, in canvas units, the part of the screen nothing stands
+over (`ScreenLayout.CLEAR`) and what covers the rest (the events rows, the bottom panel from its
+painting's top, `PANEL_HIDES`; the mouse is still taken from the heading line down, and centring uses
+`CLEAR`, whose foot is the heading line: the painting is only as wide as the panel). `Main.forward_screen_layout` is the one caller. It converts with the factor the map already
+counter-scales by.
 
-**It is `BottomBar`-resident only while the Band/City panel is docked to a VERTICAL edge.** On a
-HORIZONTAL dock (`SIDE_TOP`/`SIDE_BOTTOM`) the whole nav cluster — minimap, zoom rail and its
-`NavBacking` — **relocates into a single chrome column at the TRAILING (right) end of that panel's
-reserved row, sitting directly ABOVE the turn cluster**, so the chrome shares the row instead of
-stacking against it (issue #324; see `ui/hud/DockRowController.gd`). The row's leading end gets no rail
-at all — the band zone stays flush to the left edge, as on a vertical dock. Minimap-on-top for BOTH
-horizontal edges, so the stack reads the same either way (and on a bottom dock the orb stays where it
-already lives, bottom-right). The reparenting is `NavBacking`'s, never `MinimapContainer`'s: the
-container keeps its name and identity, so `Hud.get_minimap_container()` and the `MinimapController`
-cache `MapView._setup_2d_minimap` takes stay valid across the move. On a top dock the cluster reads
-top-right rather than bottom-left, which is intended — the chrome follows the dock.
+- **Centring uses it**: `focus_on_tile`, `H`/`C`, the cover fit and the zoom pivot. A map that can
+  cover the screen still does, and a wrapping map still wraps in X. The reserved insets and the zoom
+  floor are untouched.
+- **The pan limits let any edge hex be brought into it**, and the small map's frame shows it.
+- **`C` on a wrapped world under fog stands the known land in the middle**, not the world's own middle.
+- **While the map view is open the clear rect is held**; the HUD says it again once the view shuts.
+- **A change of rect never moves the map.** The on-screen origin is held, with slack in the pan
+  limits where it now lies outside them; a pan, zoom or new world drops the slack.
+- **The layout moves the map only by the glide, and once the player has moved the map only their own next
+  pick or their own opening of the card may move it.** `glide_selection_into_view()`, on a player's own
+  selection of a hex, acts only if a cover overlaps that hex once the layout has settled and moves the least
+  distance that shows all of it. `centre_covered_selection()`, on the card opening, centres the hex; on a map
+  moved since the pick, only if it is covered. `recentre_after_card()`, on the card closing, centres it only
+  on a map not moved. `card_opened` / `card_closed` follow the player's own open state
+  (`set_card_shown`'s `asked`), so a stage screen hiding the card emits neither. `focus_and_select_tile`
+  arms the centring after its jump, since the press may open the card too (Split does) before the narrower
+  layout has arrived. A glide runs over `GLIDE_SECONDS`, is cancelled by any pan or zoom, and lands at once
+  while the clock is frozen. A pan, a zoom, a fit, the small map and a jump to a belief place all count as
+  the player moving the map.
+- **A window resize keeps the same world point in the middle of the clear rect** (`_on_window_resized`, put
+  back once the new layout has arrived). It compares the viewport's pixels, so an Interface-scale change,
+  which resizes the canvas alone, holds the map still. The middle is read from the last one seen at the old
+  size (`_seen_centre`): the old clear rect, cut by the new viewport, is elsewhere. A picked hex the resize
+  left covered or off the screen then glides in, but only if it was in view and uncovered before
+  (`_seen_pick`), or was picked while the resize settled.
+- **The corner counts as its solid part** (`_corner_solid_rect`). A cover standing in the clear rect, the
+  corner or the painting, is passed by whichever side needs the shorter move.
 
-### Zoom rail — the on-screen map-zoom control
-The rail (`ZoomRail` VBox) is `＋` (`MagnifierButton`, zoom in) / a live `1.0×` readout /
-`－` (`MagnifierButton`, zoom out) / `▣` fit ("Fit map to view (C)"). It rides the **one**
-map-zoom path: the buttons emit `Hud.map_zoom_step(±1)` / `map_zoom_fit` → `Main` →
-`MapView.zoom_step()` / `fit_to_view()` (thin wrappers over `_apply_zoom`, pivoting on the
-map center), and `MapView.zoom_changed(zoom_factor)` → `Hud.set_zoom_readout` renders the
-readout (so it also reflects the wheel and `Q`/`E`). The old top-right **interface-scale**
-widget (which drove `content_scale_factor` — it scaled the whole canvas uniformly, so map
-icons never crossed the icon-LOD threshold) was **removed**; map zoom is now solely
-`MapView._apply_zoom`. Interface scale returns later via an Options menu. See
-`docs/plan_hud_nav_turn_orb.md`.
+## The small map
 
-**The rail is a SNAPPED LADDER, and it is the one zoom path the speed slider does not touch.**
-Rungs sit every `ZOOM_BUTTON_STEP` from `MIN_ZOOM_FACTOR`; a click moves to the ADJACENT rung and
-clamps to `[MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR]`. It still expresses that move as a delta through
-`_apply_zoom`, so "one map-zoom code path" is unchanged — this is the `set_zoom_factor` idiom, not a
-second path. Two decisions:
+A fixed box in the corner above the turn orb (`SmallMapView`, mounted in the HUD's `get_minimap_container()`;
+on its own layer in the map harnesses). It draws **only known land**, with no frame: `KnownLand` cuts a
+wrapping world at its widest empty run of columns, and everything that shows the world flat (this box, the view
+frame, presses, drags, the map view, the pan limits) reads that one cut. `MapModel` builds one mesh in hex
+radii, and the marks: round for a ward, a diamond for one in danger, a square for another people, a ring on
+what is selected. The shape says which; the colour only helps. A press or drag pans there and counts as the
+player moving the map.
 
-- **Unscaled by `ClientSettings.zoom_speed_multiplier`.** That slider means *speed*, and speed
-  belongs to the CONTINUOUS inputs — wheel, pinch, `Q`/`E` — which still read it. The rail is a
-  DISCRETE, deliberate step, which is what `ZOOM_BUTTON_STEP`'s own comment says it is for. Scaling
-  it made the ladder unpredictable and its offset depend on where you last were: at the slider's max
-  (3.0) each click became 1.5, so the rail ran 1.0 → 2.5 → 4.0 → 5.5 → 7.0 with **no 6.0 or 6.5**,
-  and from `Main.STARTUP_ZOOM_FACTOR` (2.0) it ran a different ladder again (2.0 → 3.5 → 5.0 → 6.5)
-  — which is why it appeared to behave differently on the huge map. Same precedent as mouse-drag
-  pan, which is deliberately 1:1.
-- **Snapped, not accumulated.** The wheel and pinch use their own step and leave `zoom_factor`
-  off-grid; without snapping the readout could never get back onto the ladder. From 3.27 a `+1` goes
-  to 3.5 and a `-1` to 3.0 — the adjacent rung in the direction of travel — so one click always
-  restores a round readout. `ZOOM_RUNG_EPSILON` (in RUNGS) absorbs the float drift `_apply_zoom`'s
-  pivot math leaves, so a value a hair below a rung still counts as ON it and advances a whole rung
-  instead of degenerating into a near-zero step.
+The strip over it holds `Map` (opens the view), `−` and `+`. With an overlay on, its name and ✕ stand above
+and its key takes `Map`'s place. `MinimapController.read` rebuilds the land and the painted colours only when
+a hash of their contents changes.
 
-`MAX_ZOOM_FACTOR` need not lie on the ladder; the clamp merely makes the topmost click a short one
-(at today's 7.0 it does lie on it, exactly 12 rungs up). At either limit the delta is 0 and
-`_apply_zoom`'s `is_zero_approx` early-out makes the click a clean no-op with no spurious
-`zoom_changed`. **The ladder is guarded behaviourally, not by a picture** — `map_preview`'s
-`_assert_zoom_ladder` (see `harness-map-probes.md`), because every rung renders as a plausible map and
-the harness pins the speed slider anyway, so only an assertion can see a regression here.
+**`−` and `+` are a snapped ladder** (`MapView.zoom_step`): rungs every `ZOOM_BUTTON_STEP` from
+`MIN_ZOOM_FACTOR`, clamped to `MAX_ZOOM_FACTOR`, through the one `_apply_zoom` path. They ignore
+`ClientSettings.zoom_speed_multiplier` (that slider means speed, and belongs to the wheel, pinch and `Q`/`E`),
+and they snap rather than accumulate, so a wheel-left zoom returns to a round figure on one press.
+`map_preview`'s `_assert_zoom_ladder` guards it.
 
-The map view displays this minimap showing the full map with a viewport indicator rectangle.
+## The map view
 
-### Component (`ui/MinimapPanel.gd`)
-Reusable minimap UI component handling:
-- CanvasLayer hierarchy setup (layer 102)
-- Aspect ratio sizing from grid dimensions
-- Click-to-pan with drag support
-- Viewport indicator overlay with draw callbacks
-- The **map-overlay picker docked on its TOP BORDER** (`ui/overlay/OverlayPicker.gd`, built by both
-  setup paths; `MinimapController` hands it the MapView). Docked ON the border rather than floated
-  beside the panel, so it costs the nav cluster no width and cannot be mistaken for a zoom control —
-  see `overlay-channels.md` → "The picker is three modules on the MINIMAP's border"
+`M`, or the small map's `Map`, draws the map itself zoomed out to all the known land
+(`MapView.open_map_view`), fitted right of `MapViewPanel`, which stands where the list stands.
 
-**THE PICKER HANGS OFF `texture_rect`, and neither node above it would have worked.** `panel` is a
-`PanelContainer` and, embedded, its own parent is the HUD's `MinimapContainer` `MarginContainer` —
-both lay a second child out on top of the first, so the button would have covered the map. A
-`TextureRect` is neither a container nor a clipper: its children sit where they are put, and the part
-of the button reaching above its top edge is not cut off, which is what puts the button ON the border
-instead of inside the map. It is added AFTER `viewport_indicator` so it draws over it.
-
-### 2D Minimap (MapView.gd)
-- Renders terrain at 1 pixel per hex as an `ImageTexture`
-- Viewport indicator uses pointy-top hex coordinate math:
-  - Screen corners → axial coords (q,r) → offset coords (col,row) → normalized [0,1]
-- Click-to-pan converts normalized position → hex grid coords → pan_offset
-
-### Configuration
-Minimap sizing parameters live in `heightfield_config.json` (the file also holds fog-of-war appearance tunables; its 3D-relief sections were removed):
-```json
-"minimap": {
-  "base_height": 220,
-  "min_width": 140.0,
-  "max_width": 520.0,
-  "margin": 16.0
-}
-```
+- **It has its own camera** (`MapViewCamera`): one copy of the known land with no seam copies and no pan
+  clamps. The player's zoom and pan are never written, so closing gives back the view they had.
+- **`MapViewMarks`** writes ward names (danger first; a name with no room shows while its hex is pointed at),
+  the other peoples' squares and the selection ring.
+- **Ways out**: `M`, `Esc`, ✕, `+` / `=`, zooming in, or picking a hex, which selects it and centres on it.
+- **It is not offered while a command is aimed, or while the supply or leader sheet is open**
+  (`Hud.blocks_map_view`: each holds a half-made order over the screen).
+- **Nothing stays drawn over it.** A stage screen and the big views are parked and given back (opening a big view closes the map view);
+  the event rows, the Telling, a unit's card and a band verb's form step aside.
+- The panel lists the overlays as rows with a picture (`scripts/overlay_thumbs.sh` makes them), the chosen
+  one's key under it, then the layer switches (`MapToggles`). It pages and never scrolls.
 
 ---
 
@@ -610,5 +588,5 @@ all three halves: ids 0–2 keep their colours, `"1"` resolves to faction 1's, `
 `MapView._add_hex_card_payload` runs beside `_tile_info_at` / `_apply_visibility_to_info` in the
 `tile_hovered` emit. It adds the work rows of every player band on the hex
 (`BandOverlayRenderer.work_rows_on_tile`, the same `compute_source_rows` the overlay draws, each row tagged
-with its band's name, whether it is selected, how many hexes it works and its settlement stage), the hex's rect in viewport
-coordinates, and the work bar's rect while it is shown. A remembered hex gets no work rows.
+with its band's name, whether it is selected, how many hexes it works and its settlement stage) and the hex's rect in viewport
+coordinates. A remembered hex gets no work rows.

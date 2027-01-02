@@ -240,18 +240,6 @@ static func telling_fixture_events() -> Array:
 ## by `HudWidgets.IMPROVEMENT_DEAL_META`. Assert the pair, never the half.
 const IMPROVEMENT_PAYOFF_NEEDLE := "· then "
 
-## **THE SHEET NAMES THE BASKET'S PLANTS AGAIN, so a PLANT NAME cannot be the needle any more.** This
-## was `"Wild Grain"` — a crop `BaseFx.food_tile_fixture`'s basket really carries — asserted absent
-## from the whole compose sheet to prove the retired crop LIST was gone (`docs/plan_standing_upkeep.md`
-## §4.7a ③). The selective gather puts a chip per named plant back on that sheet, so every one of those
-## states now names Wild Grain legitimately and the old needle fails on all three.
-##
-## **WHAT THE THREE STATES STILL CLAIM IS TRUE AND WORTH ASSERTING**: a sheet composing a plain gather
-## offers no CROP CHOICE. The chip row is a TAKE selection there — its key reads `Carry home` — and it
-## only becomes a crop picker where a rung is actually in flight, which none of those states stages.
-## So the needle is the row's SINGLE-PICK key, which is exactly the thing that must not appear.
-const GATHER_SHEET_CROP_KEY_NEEDLE := HudFloraVocab.TAKE_ROW_LABEL_SINGLE
-
 ## The crew the two zero-crew submits are composed at. Named because 0 is the WHOLE subject of those
 ## frames — it is the sim's unassign on a worked source and a no-op on an unworked one — and a bare 0
 ## beside `COMPOSE_COUNT_UNSET` reads like an omission.
@@ -312,19 +300,6 @@ static func find_crop_row_by_species(root: Node, species: String) -> Button:
 	return null
 
 
-## **THE WORK STRIP, AS THE SHEETS' RUNG CONTROL** (issue #877). The improvement control this file used
-## to find is gone: a source's rung state is the work strip's now (the same control the Work tab's row
-## wears), so the probes below read the strip and answer in the OLD STATE WORDS, which is what lets a
-## claim about "this rung is on offer / running / done" keep its shape.
-##
-## The words are the harness's own and ride the strip as meta the harness stamps (`IMPROVEMENT_STATE_META`,
-## `IMPROVEMENT_CONTROL_META`); nothing in the client reads them.
-const IMPROVEMENT_CONTROL_META := "improvement"
-const IMPROVEMENT_STATE_META := "improvement_state"
-const IMPROVEMENT_STATE_OFFERED := "offered"
-const IMPROVEMENT_STATE_RUNNING := "running"
-const IMPROVEMENT_STATE_DECLARED := "declared"
-const IMPROVEMENT_STATE_DONE := "done"
 ## States the retired control also had; the strip draws neither (a knowledge-gated rung offers no `⌃`, a
 ## foreign build blanks the slot), so a probe never answers them and a claim asking for one fails.
 const IMPROVEMENT_STATE_GATED := "gated"
@@ -384,53 +359,9 @@ static func strip_model(root: Node) -> Dictionary:
 	var strip := find_strip(root)
 	return {} if strip == null else (strip.get_meta(HudWorkVocab.WORK_STRIP_META) as Dictionary)
 
-## **THE STATE OF THE RUNG `improvement`, read off the strip** and `""` where the strip says nothing of it.
-## OFFERED: the `⌃` is on offer for that verb. RUNNING / DECLARED: the chip is up for it (DECLARED at
-## 0%, i.e. nothing banked yet). DONE: the strip's standing-rung mark is up and the verb is the rung the
-## source stands on.
-static func improvement_state(root: Node, improvement: String) -> String:
-	var model := strip_model(root)
-	if model.is_empty():
-		return ""
-	var row: Dictionary = model.get(WorkStrip.M_ROW, {})
-	var kind := String(model.get(WorkStrip.M_LADDER_KIND, WorkStrip.LADDER_NONE))
-	if kind == WorkStrip.LADDER_OFFER and String(row.get("ready_policy", "")) == improvement:
-		return IMPROVEMENT_STATE_OFFERED
-	if (kind == WorkStrip.LADDER_BUILDING or kind == WorkStrip.LADDER_STALLED) \
-			and String(row.get("building_policy", "")) == improvement:
-		return IMPROVEMENT_STATE_DECLARED if float(model.get(WorkStrip.M_LADDER_PROGRESS, 0.0)) <= 0.0 \
-			else IMPROVEMENT_STATE_RUNNING
-	if String(row.get("standing_improvement", "")) == improvement and String(model.get(WorkStrip.M_RUNG_MARK, "")) != "":
-		return IMPROVEMENT_STATE_DONE
-	return ""
-
-## The ladder chip's FACE text for the rung `improvement` (`▦45%` building, `⌃▦` on offer), `""` when the
-## strip says nothing of that rung. The percent is the chip's own, drawn from the build's progress.
-static func improvement_face(root: Node, improvement: String) -> String:
-	var strip := find_strip(root)
-	if strip == null or improvement_state(root, improvement) == "":
-		return ""
-	for node in strip.find_children("*", "Control", true, false):
-		if node.has_meta(HudWorkVocab.WORK_ROW_BUILD_STATE_META):
-			return String(node.get_meta(HudWorkVocab.WORK_ROW_BUILD_STATE_META))
-	return ""
-
-## The strip, stamped with the state it is in for `improvement`, or `null` when it says nothing of that
-## rung. Callers read `IMPROVEMENT_STATE_META` off it the way they read the retired control's.
-static func find_improvement_control(root: Node, improvement: String) -> Control:
-	var strip := find_strip(root)
-	if strip == null:
-		return null
-	var state := improvement_state(root, improvement)
-	if state == "":
-		return null
-	strip.set_meta(IMPROVEMENT_CONTROL_META, improvement)
-	strip.set_meta(IMPROVEMENT_STATE_META, state)
-	return strip
-
 ## **RETIRED — `build_crew_row`, the BUILDERS stepper's own finder** (`docs/plan_standing_upkeep.md`
 ## §2.5). The row is gone with the per-source build crew a verb used to carry, and so is the meta it
-## was found by. What replaced every claim made through it is `Readout.stepper_count`: a compose sheet
+## was found by. What replaced every claim made through it is `Readout.COMPOSE_STEPPERS_PER_SHEET`: a compose sheet
 ## mounts exactly ONE stepper — the take's — and asserting the COUNT is what catches a hypothetical
 ## build slider being added back under any name (§3.1).
 

@@ -31,7 +31,7 @@ For detailed implementation documentation, see the subsystem-specific CLAUDE.md 
 - Snapshot History & Rollback
 
 ### Godot Client (`clients/godot_thin_client/CLAUDE.md`)
-- 2D Hex Map Rendering (terrain, overlays, minimap) — the client is 2D-only; see "Removed: 3D Relief Rendering" below
+- 2D Hex Map Rendering (terrain, overlays, small map and map view) — the client is 2D-only; see "Removed: 3D Relief Rendering" below
 - Inspector Panels (Map, Terrain, Fauna, Culture, Military, Power, Crisis, Knowledge, Logs, Commands)
 - Overlay Channels (logistics, sentiment, corruption, fog, culture, military, visibility/FoW)
 - Typography & Theming

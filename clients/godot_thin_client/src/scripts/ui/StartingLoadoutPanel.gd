@@ -93,14 +93,14 @@ const PAYLOAD_IS_TAKE := "is_take"
 const PAYLOAD_PARENT_NAME := "parent_name"
 ## This card's own band's name, for the take legend's `<band> takes`.
 const PAYLOAD_SUBJECT_NAME := "subject_name"
-## `[{id, display_name, jobs, uses, count, can_add}]` — the kit roster in the config's own order,
+## `[{id, display_name, jobs, uses, count, ceiling}]` — the kit roster in the config's own order,
 ## `none` already excluded, each row carrying the count it currently stands at.
 ##
-## ⛔ **`can_add` IS PER ROW BECAUSE A TAKE'S CAP IS PER ITEM.** `sled` is used by both `big_game` and
+## ⛔ **`ceiling` IS PER ROW BECAUSE A TAKE'S CAP IS PER ITEM.** `sled` is used by both `big_game` and
 ## `trapping`, so one row can be exhausted while the next is still free — the panel never re-derives
 ## it from the meter, which on a take is a sum over items no single row is bounded by.
 const PAYLOAD_KITS := "kits"
-## `[{id, label, color, units, load, can_add}]` — one row per material this window may
+## `[{id, label, color, units, load, ceiling}]` — one row per material this window may
 ## pick, in the published order, each already carrying its swatch so the legend and the recipe rows
 ## cannot resolve a different one. `load` is the row's share of the carry bar.
 const PAYLOAD_MATERIALS := "materials"
@@ -144,6 +144,8 @@ const BAND_TABS_MIN_ROWS := 2
 
 var _card: PanelContainer = null
 var _pill: Button = null
+## The big view covers the map, so the pill is put away under it.
+var _covered := false
 var _scroll: ScrollContainer = null
 var _body: VBoxContainer = null
 var _header: VBoxContainer = null
@@ -255,6 +257,7 @@ func render(payload: Dictionary) -> void:
 	_payload = payload
 	_card.visible = true
 	_pill.visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	_rebuild()
 	# **VISIBLE BEFORE THE FIT, and that is load-bearing**: `Container._sort_children` early-returns
 	# on a hidden subtree, so a card kept hidden until it had been measured would never lay its
@@ -340,11 +343,19 @@ func _arrangement_is_stale() -> bool:
 ## is; `close()` is the one that takes the whole surface off screen.
 func collapse() -> void:
 	_card.visible = false
-	_pill.visible = true
 	visible = true
+	set_covered(_covered)
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
 	refit()
+
+## Hides the collapsed pill while the big view is open. The expanded card is a stage surface and is left alone.
+func set_covered(covered: bool) -> void:
+	_covered = covered
+	if _card.visible:
+		return
+	_pill.visible = not covered
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if covered else Control.MOUSE_FILTER_STOP
 
 ## The window has shut (the sim says `open == false`, or the world was rebuilt). Everything goes.
 func close() -> void:
@@ -691,13 +702,12 @@ func _legend_entry(color: Color, size: Vector2, text: String) -> Control:
 	entry.add_child(_caption(text, HudStyle.INK_FAINT, HudLoadoutVocab.TAKE_LEGEND_FONT_SIZE))
 	return entry
 
-## **THE ROW CARRIES ITS OWN `can_add`** — see `PAYLOAD_KITS`. Reading it off the meter was right
+## **THE ROW CARRIES ITS OWN `ceiling`** — see `PAYLOAD_KITS`. Reading it off the meter was right
 ## while every row shared one count budget; kits weigh what they expand to now, and a take caps them
 ## per item. A take adds the home band's holding of the kit under the row (`_hold_bar`).
 func _kit_row(row: Dictionary, is_take: bool) -> Control:
 	var kit_id := String(row.get("id", ""))
 	var count := int(row.get("count", 0))
-	var can_add := bool(row.get("can_add", false))
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", HudLoadoutVocab.ROW_BAR_SEPARATION)
 	block.set_meta(HudLoadoutVocab.KIT_ROW_META, kit_id)
@@ -754,7 +764,7 @@ func _kit_row(row: Dictionary, is_take: bool) -> Control:
 		want_line.set_meta(HudLoadoutVocab.WORK_WANT_META, true)
 		pill.add_child(want_line)
 		line.add_child(pill)
-	var count_label := _add_stepper(line, count, can_add,
+	var count_label := _add_stepper(line, kit_id, count, int(row.get("ceiling", count)),
 		func(next: int) -> void: kit_count_changed.emit(kit_id, next),
 		String(row.get("add_tip", "")))
 	block.add_child(line)
@@ -842,7 +852,6 @@ func _build_materials_column(payload: Dictionary) -> Control:
 func _material_row(row: Dictionary, is_take: bool) -> Control:
 	var material_id := String(row.get("id", ""))
 	var units := int(row.get("units", 0))
-	var can_add := bool(row.get("can_add", false))
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", HudLoadoutVocab.ROW_BAR_SEPARATION)
 	block.set_meta(HudLoadoutVocab.MATERIAL_ROW_META, material_id)
@@ -863,7 +872,7 @@ func _material_row(row: Dictionary, is_take: bool) -> Control:
 		HudStyle.INK if units > 0 else HudStyle.INK_DIM)
 	face.add_child(name_label)
 	line.add_child(face)
-	var units_label := _add_stepper(line, units, can_add,
+	var units_label := _add_stepper(line, material_id, units, int(row.get("ceiling", units)),
 		func(next: int) -> void: material_units_changed.emit(material_id, next),
 		String(row.get("add_tip", "")))
 	block.add_child(line)
@@ -1204,9 +1213,9 @@ func _swatch(color: Variant) -> ColorRect:
 
 ## The `− n +` control, in this panel's own compact metric. `HudWidgets.add_stepper_controls` is the
 ## one stepper primitive in the HUD; a hand-rolled pair of buttons here would be a second one.
-func _add_stepper(row: HBoxContainer, count: int, plus_enabled: bool, on_change: Callable,
+func _add_stepper(row: HBoxContainer, key: String, count: int, most: int, on_change: Callable,
 		plus_blocked_reason: String = "") -> Label:
-	return HudWidgets.add_stepper_controls(row, count, plus_enabled, on_change, true, {
+	return HudWidgets.add_stepper_controls(row, "loadout:" + key, count, most, on_change, true, {
 		HudWidgets.STEPPER_METRIC_BUTTON_WIDTH: HudLoadoutVocab.STEPPER_BUTTON_WIDTH,
 		HudWidgets.STEPPER_METRIC_VALUE_WIDTH: HudLoadoutVocab.STEPPER_VALUE_WIDTH,
 		HudWidgets.STEPPER_METRIC_PADDING_H: HudLoadoutVocab.STEPPER_PADDING_H,

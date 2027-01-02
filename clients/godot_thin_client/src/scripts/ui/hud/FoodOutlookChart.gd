@@ -3,7 +3,7 @@ class_name FoodOutlookChart
 
 ## The band's FOOD OUTLOOK — one merged projection of the larder over the arrivals horizon.
 ##
-## The per-source tick strips (`ArrivalStrip`) say WHEN each source delivers; this says whether the
+## Each source's arrival schedule says WHEN it delivers; this says whether the
 ## band survives the gaps between those deliveries — "do I make it to the next haul?". The sim
 ## deliberately emits per-source schedules and no merged projection, so the merge is composed here:
 ## it is presentation arithmetic over sim-supplied numbers (arrivals, consumption, pen feed) and
@@ -52,7 +52,7 @@ const EMPTY_LABEL_FONT_SIZE := 9
 const EMPTY_LABEL_OFFSET := Vector2(3.0, -1.0)
 const EMPTY_LABEL_FORMAT := "hungry ~turn %d"
 const EMPTY_LABEL_RELATIVE_FORMAT := "hungry in %d turns"
-## `current_turn` sentinel — see `ArrivalStrip.UNKNOWN_TURN`.
+## `current_turn` sentinel — an unknown turn states no date.
 const UNKNOWN_TURN := -1
 ## No turn in the horizon empties the larder.
 const NO_EMPTY_TURN := -1

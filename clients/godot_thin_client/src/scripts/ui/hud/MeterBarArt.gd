@@ -2,14 +2,14 @@ extends RefCounted
 class_name MeterBarArt
 
 ## ⛔ **THE ONE METER BAR** -- Height on the land card, Sacred site on the land card, and the Beliefs popover's sacred-ground
-## bar are all drawn by this: a rounded track of a fixed length with a continuous fill from the left, as ONE runtime image shown
+## bar are all drawn by this: a square-ended track of a fixed length with a continuous fill from the left, as ONE runtime image shown
 ## inline through `[img=WxH]`. It replaced rows of `▰▱` pips, whose segment count nobody reads and whose glyph size could not be
 ## made both tall and one length. The fill is a list of consecutive solid STRETCHES (a colour and a whole number of pixels), so
 ## a single-ink bar (Height) and a per-source split (Sacred site) are the same call.
 ##
 ## Textures are cached by (height, length, stretches) -- the fill is quantized to whole pixels, so the key is small -- and
-## registered under a `res://` path with `take_over_path`, which is how a runtime texture is named from BBCode (see
-## `DoorChipArt`). Static-only: a pure builder with no node state.
+## registered under a `res://` path with `take_over_path`, which is how a runtime texture is named from BBCode.
+## Static-only: a pure builder with no node state.
 
 const PATH_PREFIX := "res://.meter_bar/"
 const PATH_SUFFIX := ".png"
@@ -53,6 +53,23 @@ static func bbcode(stretches: Array, font: Font = null, size: int = 0) -> String
 	var height := height_for(font, size)
 	return HudDisclosureVocab.METER_BAR_IMG_FORMAT % [HudDisclosureVocab.METER_BAR_LENGTH_PX, height, path_for(stretches, height)]
 
+## The pips of the new look (`LookStyle.LookPips`) as an inline image, for a row of a RichTextLabel.
+static func pips_bbcode(filled: int, count: int) -> String:
+	var width := count * int(LookStyle.PIP_SIZE.x) + maxi(count - 1, 0) * int(LookStyle.PIP_GAP)
+	var height := int(LookStyle.PIP_SIZE.y)
+	var key := "pips%s%d%s%d" % [KEY_SEPARATOR, filled, KEY_SEPARATOR, count]
+	if not _cache.has(key):
+		var img := Image.create_empty(width, height, false, Image.FORMAT_RGBA8)
+		for i in range(count):
+			img.fill_rect(Rect2i(i * int(LookStyle.PIP_SIZE.x + LookStyle.PIP_GAP), 0,
+				int(LookStyle.PIP_SIZE.x), height), LookStyle.PIP_ON if i < filled else LookStyle.TRACK)
+		var texture := ImageTexture.create_from_image(img)
+		var path := PATH_PREFIX + key + PATH_SUFFIX
+		texture.take_over_path(path)
+		_textures.append(texture)
+		_cache[key] = path
+	return HudDisclosureVocab.METER_BAR_IMG_FORMAT % [width, height, String(_cache[key])]
+
 ## The registered path of the bar for `stretches` at `height`.
 static func path_for(stretches: Array, height: int) -> String:
 	var parts: Array[String] = []
@@ -82,8 +99,6 @@ static func _build(stretches: Array, height: int) -> ImageTexture:
 	var width_px := length * SUPERSAMPLE
 	var height_px := height * SUPERSAMPLE
 	var img := Image.create_empty(width_px, height_px, false, Image.FORMAT_RGBA8)
-	var radius := float(height_px) * HALF
-	var centre_y := float(height_px) * HALF
 	var track := Color(HudStyle.INK_FAINT, HudDisclosureVocab.METER_BAR_TRACK_ALPHA)
 	# Where each stretch ends, in supersampled pixels.
 	var edges: Array[int] = []
@@ -95,23 +110,10 @@ static func _build(stretches: Array, height: int) -> ImageTexture:
 		colours.append(stretch[0])
 	for y in range(height_px):
 		for x in range(width_px):
-			var centre := Vector2(float(x) + HALF, float(y) + HALF)
-			var edge := _segment_distance(centre, Vector2(radius, centre_y), Vector2(float(width_px) - radius, centre_y)) - radius
-			var coverage := clampf(HALF - edge, 0.0, 1.0)
-			if coverage <= 0.0:
-				continue
 			var colour := track
 			for i in range(edges.size()):
 				if x < edges[i]:
 					colour = colours[i]
 					break
-			img.set_pixel(x, y, Color(colour.r, colour.g, colour.b, colour.a * coverage))
+			img.set_pixel(x, y, colour)
 	return ImageTexture.create_from_image(img)
-
-static func _segment_distance(point: Vector2, a: Vector2, b: Vector2) -> float:
-	var ab := b - a
-	var length_sq := ab.length_squared()
-	if length_sq <= 0.0:
-		return point.distance_to(a)
-	var t := clampf((point - a).dot(ab) / length_sq, 0.0, 1.0)
-	return point.distance_to(a + ab * t)

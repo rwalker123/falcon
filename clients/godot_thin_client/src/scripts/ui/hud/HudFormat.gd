@@ -17,8 +17,7 @@ class_name HudFormat
 ## `HudWidgets`. The word TABLES (`STATUS_LABELS`, `STATUS_HINTS`, `EXPEDITION_PHASE_LABELS`) live in
 ## `HudExpeditionVocab` and are read as `HudExpeditionVocab.X`, so there is still exactly one place a
 ## phrase is typed.
-## Where a formatter needs HUD state it takes it as a PARAMETER rather than reaching for it — see
-## the `HudWidgets.build_worker_stepper` `current_turn` precedent.
+## Where a formatter needs HUD state it takes it as a PARAMETER rather than reaching for it.
 
 ## A food module the table cannot name and whose key is empty — the tile carries no module at all.
 const FOOD_MODULE_UNKNOWN_LABEL := "Unknown"
@@ -123,17 +122,6 @@ const CHIEF_SOURCE_KEYS := ["leadership_from_builds", "leadership_from_splits",
     "leadership_from_herd", "leadership_from_stages", "leadership_from_tribe"]
 const CHIEF_SOURCE_LABELS := ["Cultivate, Farm, Tame or Corral", "Splits", "Following a herd", "Settlement stages",
     "Joined a tribe"]
-
-## THE FACTION PAGE's header identity (issue #450), beside the band header vocabulary above because
-## the two fill the SAME three header slots and must be read together. The panel's header takes a
-## stage id, a glyph, a name and a stage word; a faction has no settlement stage and no tile, so it
-## supplies an empty stage id (no bundled art resolves, `StageSprites.for_stage("")` answers null),
-## its own glyph, and its BAND COUNT where a band puts its stage word — the identity fact at that
-## scale. It supplies no position label, so the header's coordinate slot hides itself.
-## **The glyph is deliberately NOT `⚑`**, which is the scouting mission's on the parties rows, nor any
-## of the settlement stages' `⛺ 🛖 🏘️` — a faction page marked with a settlement stage would read as
-## one more band in the cycle, which is precisely the thing it is not.
-const FACTION_PAGE_GLYPH := "❖"
 
 ## "Your people", the voice the knowledge strip already speaks in (`⚒ Your people know:`) rather than
 ## a bare "Faction" — the panel names a thing the player commands, not a database row.
@@ -436,15 +424,6 @@ static func status_tooltip_line(status: String, mission: String = "") -> String:
         else String(HudExpeditionVocab.STATUS_HINTS.get(status.strip_edges().to_lower(), ""))
     return label if hint == "" else HudExpeditionVocab.STATUS_HINT_FORMAT % [label, hint]
 
-## Append the status words to a row tooltip. The glyph on the row is terse by design, so the hover
-## must carry what it encodes — composed WITH the tooltip the row already had (yield readout,
-## overstaffing explanation, policy hint), never replacing it.
-static func append_status_tooltip(tooltip: String, status: String) -> String:
-    var status_line := status_tooltip_line(status)
-    if status_line == "":
-        return tooltip
-    return status_line if tooltip == "" else tooltip + SourceForecast.TOOLTIP_LINE_SEPARATOR + status_line
-
 ## Join the non-empty parts of a row tooltip (yield readout · policy behaviour · …) into one block.
 static func join_tooltip_lines(lines: Array) -> String:
     var parts: Array[String] = []
@@ -476,8 +455,7 @@ static func join_tooltip_lines(lines: Array) -> String:
 ## AGRICULTURE pool's, and a hoe does nothing for a harvest. Reported from play by Ray, who knows how
 ## it works and was still caught by it in the moment.
 ##
-## **THE VERB IS A SEPARATE SLOT** — `HudComposeVocab.HARVEST_ASSIGN_BUTTON` (`Harvest`) — and the
-## noun→verb tables (`PLANT_ASSIGN_BUTTONS` / `PLANT_NOOP_HINTS`) still key off what this returns.
+## `PLANT_NOOP_HINTS` keys off what this returns.
 ##
 ## **DISPLAY ONLY.** The command is still `assign_labor` with kind `forage`
 ## (`SourceForecast.LABOR_KIND_FORAGE`); nothing on the wire moves with this word.
@@ -502,10 +480,11 @@ static func floor_preset_face(preset: String) -> String:
 ## because one fact varies independently of the zone: WHAT STRIPPING COSTS differs by web (a patch
 ## reseeds, a herd is gone for good). Everything else is one table of five.
 ##
-## `kind` is a `SourceForecast.LABOR_KIND_*`.
-static func floor_hint(floor: float, kind: String) -> String:
+## `kind` is a `SourceForecast.LABOR_KIND_*`; `brings` is what the job brings home, in one word.
+static func floor_hint(floor: float, kind: String, brings: String = HudComposeVocab.FLOOR_BRINGS_FOOD) -> String:
     var zone := SourceForecast.floor_zone(floor)
-    var text := String(HudComposeVocab.FLOOR_ZONE_HINTS.get(zone, ""))
+    var text := String(HudComposeVocab.FLOOR_ZONE_HINTS.get(zone, "")).format(
+        {HudComposeVocab.FLOOR_BRINGS_KEY: brings})
     if zone == SourceForecast.FLOOR_ZONE_STRIP:
         return text % String(HudComposeVocab.FLOOR_STRIP_CONSEQUENCE.get(kind, ""))
     return text

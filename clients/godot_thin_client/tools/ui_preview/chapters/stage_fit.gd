@@ -10,7 +10,7 @@ extends RefCounted
 ## every later frame would carry.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 310
+const EXPECTED_CHECKPOINTS := 299
 ## A scroll offset past the end of any card; the scroll clamps it.
 const SCROLL_END := 100000
 
@@ -25,11 +25,15 @@ const VictoryChapter := preload("res://tools/ui_preview/chapters/victory_choice.
 const StoryFx := preload("res://tools/ui_preview/chapters/camp_story_fixtures.gd")
 const BattleFx := preload("res://tools/ui_preview/fixtures_battle.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
+const BaseFx := preload("res://tools/ui_preview/fixtures_base.gd")
 const ProductionChapter := preload("res://tools/ui_preview/chapters/production_overlay.gd")
 
 ## The real room: a 1920x1080 window with the band panel docked left at its own width, and the region that leaves.
 const REAL_WINDOW := Vector2i(1920, 1080)
-const REAL_ROOM_WIDTH := 768.0
+## (The left column is the detail card's, its faded edge included.)
+const REAL_ROOM_WIDTH := 512.0
+## …and what a stage screen itself gets there, the card being away while it is open.
+const REAL_OPEN_WIDTH := 1072.0
 ## Where the knowledge checks park the list, and how many knowledges they leave finished so the rest are learning.
 ## The strip check's room: wide enough for every tab, then the share of its own width it is narrowed to.
 const STRIP_ROOM_WIDE := 1200.0
@@ -71,9 +75,7 @@ func run(harness) -> void:
 	h._hud._targeting.cancel_active_targeting()
 	h._hud.update_pending_forks([])
 	h._hud.update_battles([])
-	# The logistics chapters leave a Band/City panel standing, which re-docks on the next roster and takes a strip
-	# of the room. Both rooms here are measured from a HUD without one; the chrome comes out of its rail first.
-	h._hud.reflow_dock_row(SIDE_LEFT, 0.0)
+	# The logistics chapters leave the list standing. Both rooms here are measured from a HUD without one.
 	h._hud.set_band_city_panel(null)
 	for child in h.get_children():
 		if child is BandCityPanel:
@@ -280,7 +282,7 @@ func _knowledge_interaction(stage: StageController) -> void:
 
 ## Re-reserve the left strip and let the showing surface re-fit.
 func _reserve(width: float) -> void:
-	MAIN_SCRIPT.push_hud_strip(h._hud, StageNarrow.NARROW_RESERVER, SIDE_LEFT, width, false)
+	h._hud.set_reserved_inset(StageNarrow.NARROW_RESERVER, SIDE_LEFT, width)
 	await h._settle()
 	await h._settle()
 	await h._settle()
@@ -348,17 +350,8 @@ func _strip_refit() -> void:
 ## What `Main` would do with Escape now, fed from the HUD's own probes.
 func _escape_claim() -> String:
 	var hud: HudLayer = h._hud
-	return MAIN_SCRIPT.escape_claimant(false, hud.is_compose_sheet_open(), hud.is_targeting_active(),
-		hud.is_work_inspector_open(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
+	return MAIN_SCRIPT.escape_claimant(false, hud.is_targeting_active(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
 		hud.is_supply_sheet_open())
-
-func _channel_row(picker: OverlayPicker) -> Button:
-	picker.open_channels()
-	await h._settle()
-	for node in picker._list.get_children():
-		if (node as Button).text.ends_with(HudProductionVocab.PANELS_MARK):
-			return node as Button
-	return null
 
 func _knowledge_under_production(stage: StageController) -> void:
 	_stage_knowledge()
@@ -371,47 +364,40 @@ func _knowledge_under_production(stage: StageController) -> void:
 	stage.set_suspended(false)
 	await h._settle()
 
-	# A real map view and a real picker, joined as `Main` joins them.
+	# A real map view, joined to the HUD as `Main` joins them.
 	var map: MapView = h.MAP_VIEW_SCRIPT.new()
 	h.add_child(map)
 	map.visible = false
-	# The row is offered only while a band of the player's has a bench.
 	var benches := CraftingFixtures.new()
 	benches.h = h
-	map.units = [benches._crafting_band()]
-	var picker := OverlayPicker.new()
-	h.add_child(picker)
-	picker.set_map_view(map)
+	var band: Dictionary = benches._crafting_band()
+	map.units = [band]
 	var told := func(_legend: Dictionary) -> void: h._hud.note_overlay_channel(map.active_overlay_key)
 	map.overlay_legend_changed.connect(told)
-	MAIN_SCRIPT.wire_overlay_pick(map, h._hud)
-	h._assert_hud("pick — the names the relay is probed by exist", picker.has_signal("channel_picked")
-		and map.has_method("note_channel_picked") and map.has_signal("overlay_channel_picked")
-		and h._hud.has_method("note_overlay_channel_picked")
-		and map.is_connected("overlay_channel_picked", Callable(h._hud, "note_overlay_channel_picked")))
+	var opened := func() -> void: map.set_overlay_channel(OverlayChannels.PRODUCTION_KEY)
+	h._hud.production_open_requested.connect(opened)
+	var choice := OverlayChoice.new(map)
 
 	var production := HudStageVocab.ID_PRODUCTION
 	var knowledge := HudStageVocab.ID_KNOWLEDGE
-	var row: Button = await _channel_row(picker)
-	h._assert_hud("pick — the channel menu lists Production", row != null)
-	await _knowledge_kit._click(row)
-	h._assert_hud("pick — a row press that turns the channel on opens the tab once, in front",
+	h._hud._production.launch(band)
+	await h._settle()
+	h._assert_hud("launch — the Production link turns the channel on and opens the tab once, in front",
 		stage.history_ids() == [knowledge, production] and stage.is_showing(production))
 
-	# The open menu's catcher would eat the next click.
-	picker.close_popover()
 	await _knowledge_kit._click(stage.strip().find_child("StageBack", true, false) as Button)
 	await h._settle()
-	h._assert_hud("pick — Back puts Knowledge in front of the open Production tab",
+	h._assert_hud("launch — Back puts Knowledge in front of the open Production tab",
 		stage.is_showing(knowledge) and stage.is_open(production))
 	map.active_overlay_key = ""
 	map.overlay_channels_ingested.emit()
 	await h._settle()
-	h._assert_hud("pick — a snapshot's re-assert leaves Knowledge in front",
+	h._assert_hud("launch — a snapshot's re-assert leaves Knowledge in front",
 		stage.is_showing(knowledge) and stage.is_open(production) and map.active_overlay_key == OverlayChannels.PRODUCTION_KEY)
 
-	await _knowledge_kit._click(await _channel_row(picker))
-	h._assert_hud("pick — pressing the Production row again brings its tab forward, closing nothing",
+	h._hud._production.launch(band)
+	await h._settle()
+	h._assert_hud("launch — the Production link again brings its tab forward, closing nothing",
 		stage.is_showing(production) and stage.history_ids() == [knowledge, production])
 
 	h._assert_hud("narrow/knowledge — Production over a reading: Esc is the stage's Back (%s)" % _escape_claim(),
@@ -425,9 +411,8 @@ func _knowledge_under_production(stage: StageController) -> void:
 	await h._settle()
 	_assert_on_list("and closes it")
 
-	picker.close_popover()
-	picker.queue_free()
 	map.overlay_legend_changed.disconnect(told)
+	h._hud.production_open_requested.disconnect(opened)
 	map.queue_free()
 	h._hud.note_overlay_channel("")
 	h._hud.close_knowledge_panel()
@@ -583,15 +568,23 @@ func _real_room(stage: StageController) -> void:
 	stage.reset()
 	var canvas: Vector2i = h._canvas_size
 	h._canvas_size = REAL_WINDOW
-	await _reserve(BandCityPanel.PANEL_WIDTH)
+	await _reserve(ScreenLayout.LIST_SOLID_WIDTH)
+	h._show_tile(BaseFx.food_tile_fixture())
+	h._hud.set_detail_card_open(true)
+	await h._settle()
 	var room: Rect2 = stage.region().get_global_rect()
-	h._assert_hud("room: 1920x1080 with the band panel docked left leaves %.0f (%.0f)"
+	h._assert_hud("room: 1920x1080, the band panel docked left and the card open leave %.0f (%.0f)"
 			% [REAL_ROOM_WIDTH, room.size.x], is_equal_approx(room.size.x, REAL_ROOM_WIDTH))
 	_stage_knowledge()
 	h._hud.open_knowledge_panel()
 	await h._settle()
 	await h._settle()
 	_assert_inside("room knowledge", _knowledge_panel())
+	# A stage screen puts the panel and the card away, so the column the card held is its room too.
+	var open_room: Rect2 = stage.region().get_global_rect()
+	h._assert_hud("room: with the knowledge screen open the card is away and the screen has %.0f (%.0f)"
+			% [REAL_OPEN_WIDTH, open_room.size.x],
+		not h._hud.tile_panel.is_visible_in_tree() and is_equal_approx(open_room.size.x, REAL_OPEN_WIDTH))
 	await h._save("stage_room_knowledge_list")
 	await _knowledge_kit._press_tab(AREA_FOOD)
 	_assert_inside("room knowledge area", _knowledge_panel())

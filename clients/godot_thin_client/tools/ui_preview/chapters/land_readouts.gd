@@ -27,7 +27,12 @@ const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 ## …and real pointer input, for the ladder's rung press. **A rung is pressed through the viewport and
 ## never by `pressed.emit()`**: a faked signal passes on a button the engine would refuse to route to,
 ## and what fix 3 changed is what the engine DOES with that press.
-const InputProbe := preload("res://tools/ui_preview/input_probe.gd")
+const JobReadout := preload("res://tools/ui_preview/job_readouts.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+## The parts of one drawn `Improve` row, and the panel column that names the keeper.
+const ROAD_ROW_NAME_CELL := 1
+const ROAD_ROW_COST_CELL := 3
+const ROAD_KEEPER_COLUMN := "keeper"
 
 ## The `ui_preview` harness node: the HUD under test, plus `_settle` / `_save` / `_assert_hud`.
 var h
@@ -97,7 +102,7 @@ func _assert_food_layer_rows() -> void:
 	for row in unstated:
 		if _flora_row_has_species_icon(row):
 			species_rows += 1
-		if row.contains("Hay Grass"):
+		if row.contains("Hay grass"):
 			hay_has_icon = _flora_row_has_role_icon(row, role_px) or _flora_row_has_species_icon(row)
 			hay_holds_slot = row.begins_with(
 				DetailFormat.MORALE_BREAKDOWN_INDENT + _expected_blank_slot(role_px) + " ")
@@ -1598,10 +1603,9 @@ func run(harness) -> void:
 	# controls (a "Band:" dropdown naming the actor band + a Foragers −/+ count + an enabled **Forage**
 	# button). With one player band the dropdown is a single item ("Band 1").
 	h._show_tile(BaseFx.food_tile_fixture())
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("food_tile")
-	h._assert_compose_sheet_fits("food_tile")
 
 	# State 2-crop — the SAME tile once a band has committed it under Cultivate/Sow, WITH THE BUILD
 	# STILL RUNNING (flora roster S1 + issue #433). A `Crop: Wild Grain` row appears ABOVE the basket
@@ -1611,7 +1615,7 @@ func run(harness) -> void:
 	# `food_tile` (wild) -> here (committed, nothing grown yet) -> `food_tile_crop_tended` (weeded).
 	# A "committed" frame alone would pass while the client still collapsed the basket on commit.
 	h._show_tile(_committed_crop_tile_fixture())
-	h._compose_forage(_committed_crop_tile_fixture())
+	h._job_patch(_committed_crop_tile_fixture())
 	await h._settle()
 	await h._save("food_tile_crop")
 
@@ -1620,7 +1624,7 @@ func run(harness) -> void:
 	# increase coming off the least abundant member first). The Cultivation row reads "🌾 Tended Patch"
 	# beside it, so the frame states the cause and the effect together.
 	h._show_tile(_weeded_crop_tile_fixture())
-	h._compose_forage(_weeded_crop_tile_fixture())
+	h._job_patch(_weeded_crop_tile_fixture())
 	await h._settle()
 	await h._save("food_tile_crop_tended")
 
@@ -1630,6 +1634,7 @@ func run(harness) -> void:
 	# Flax 45%), so read side by side they are the visible proof that same-biome tiles no longer carry a
 	# uniform per-biome roster — the per-tile realization the compose picker already shows, now on the
 	# card a player gets by just inspecting a tile. Compose source reset so only the card renders.
+	h._close_job()
 	h._hud._compose.reset_forage_source()
 	h._show_tile(ForageFx.cash_basket_tile_fixture())
 	await h._settle()
@@ -1639,7 +1644,7 @@ func run(harness) -> void:
 	await h._save("tile_growing_here_variant")
 
 	h._show_tile(BaseFx.food_tile_fixture())
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 
 	# State 2-forecast — the same food tile with the Foragers stepper parked AT the forecast cap
@@ -1647,7 +1652,7 @@ func run(harness) -> void:
 	# DISABLED, the "max 3 workers useful here — more would be idle" note explains why, and the
 	# "Expected yield" row reads the ceiling itself (+0.96 /turn = min(3 × 0.32, 0.96)).
 	h._hud._compose.set_forage_max(3)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("forage_forecast_cap")
 
@@ -1661,7 +1666,7 @@ func run(harness) -> void:
 	h._hud._band_labor._player_band = forage_labor_band
 	h._hud._compose.set_forage_band(-1)
 	h._hud._compose.set_forage_max(2)
-	h._compose_forage(BaseFx.food_tile_fixture())
+	h._job_patch(BaseFx.food_tile_fixture())
 	await h._settle()
 	await h._save("forage_labor_bound")
 	# Restore the 10-idle range band + count for the states that follow.
@@ -1673,13 +1678,14 @@ func run(harness) -> void:
 	# "🌾 Tended Patch" (SIGNAL tint) with an "Ecology: Thriving" row above it. A tended
 	# patch's ceilings all equal its per-worker yield, so the forecast caps the stepper at 1 worker.
 	h._show_tile(TileFx.tended_tile_fixture())
-	h._compose_forage(TileFx.tended_tile_fixture())
+	h._job_patch(TileFx.tended_tile_fixture())
 	await h._settle()
 	await h._save("tended_tile")
 
 	# State 2-stressed — an over-drawn (uncultivated) forage patch: the Ecology row reads a WARN-amber
 	# "⚠ Stressed" right under "Forage biomass", exactly like a stressed herd's Ecology row. Proves the
 	# row is NOT gated on cultivation.
+	h._close_job()
 	h._hud._compose.set_forage_max(1)
 	h._show_tile(TileFx.stressed_tile_fixture())
 	await h._settle()
@@ -1942,19 +1948,19 @@ func run(harness) -> void:
 		var gated_states := _road_ladder_states()
 		var gated_faces := _road_ladder_faces()
 		var gated_tips := _road_ladder_tooltips()
-		h._assert_hud("the ladder states the WHOLE branch — one row per catalog rung, in climb order",
-			gated_states.size() == _route_rung_catalog().size())
-		h._assert_hud("the road HOLDS the floor, so the path row is where you are",
-			String(gated_states.get(HudRouteVocab.RUNG_KEY_PATH, "")) == RungLadder.STATE_STANDING)
+		h._assert_hud("the ladder steps every rung there is to order, in climb order (%s)" % [gated_states.keys()],
+			gated_states.keys() == [HudRouteVocab.RUNG_KEY_DIRT_ROAD, HudRouteVocab.RUNG_KEY_PAVED_ROAD])
+		h._assert_hud("the road HOLDS the floor, so the path is no stop",
+			not gated_states.has(HudRouteVocab.RUNG_KEY_PATH))
 		# ⛔ **THE TRAIL IS NOT LOCKED, AND THAT DISTINCTION IS THE POINT.** Nothing refuses it; there
 		# is simply no order to give. It leads with its METER, the only figure it has.
-		h._assert_hud("a rung nobody orders reads `%s`, its meter and its cause" % ROW_TRAIL_FACE,
-			String(gated_states.get(HudRouteVocab.RUNG_KEY_TRAIL, "")) == RungLadder.STATE_UNORDERED
-				and String(gated_faces.get(HudRouteVocab.RUNG_KEY_TRAIL, "")) == ROW_TRAIL_FACE)
+		h._assert_hud("a rung nobody orders is no stop, and still reads `%s`, its meter and its cause"
+				% ROW_TRAIL_FACE,
+			not gated_states.has(HudRouteVocab.RUNG_KEY_TRAIL) and _road_ladder_text().contains(ROW_TRAIL_FACE))
 		# ⛔ **ONE REFUSAL ON THE ROW.** Both built rungs are gated on the craft AND on the ground, and
 		# each states the craft: the ground gate names a rung the ladder is already displaying two
 		# lines up, so it is the refusal worth least on a line that holds one clause.
-		h._assert_hud("a refused rung is a `🔒` naming ONE blocker, the nearest — `%s` / `%s` (got `%s` / `%s`)"
+		h._assert_hud("a refused rung names ONE blocker, the nearest — `%s` / `%s` (got `%s` / `%s`)"
 				% [ROW_DIRT_GATED_FACE, ROW_PAVED_GATED_FACE,
 					gated_faces.get(HudRouteVocab.RUNG_KEY_DIRT_ROAD, ""),
 					gated_faces.get(HudRouteVocab.RUNG_KEY_PAVED_ROAD, "")],
@@ -1962,8 +1968,8 @@ func run(harness) -> void:
 				and String(gated_faces.get(HudRouteVocab.RUNG_KEY_PAVED_ROAD, ""))
 					== ROW_PAVED_GATED_FACE)
 		# ⛔ **AND IT IS A DISABLED BUTTON, not a line of text** — blocked, and not a press.
-		h._assert_hud("…drawn as a DISABLED button, never an enabled one",
-			_road_ladder_locked_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD) != null
+		h._assert_hud("…with its price beside the reason, and no `Build`",
+			String(_road_ladder_prices().get(HudRouteVocab.RUNG_KEY_DIRT_ROAD, "")) == DIRT_PRICE_FACE
 				and _road_ladder_row_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD) == null)
 		var gated_tip := String(_road_ladder_tooltips().get(HudRouteVocab.RUNG_KEY_DIRT_ROAD, ""))
 		h._assert_hud("…whose hover says how to unlock it, `%s`, and quotes the price, `%s` (\"%s\")"
@@ -1984,7 +1990,7 @@ func run(harness) -> void:
 		h._assert_hud("…and lists BOTH refusals, including the one the row had no room for",
 			dirt_tip.contains(TIP_ROADBUILDING) and dirt_tip.contains(TIP_NEEDS_TRAIL))
 		h._assert_hud("…and the rung nobody orders explains itself there too",
-			String(gated_tips.get(HudRouteVocab.RUNG_KEY_TRAIL, "")).contains(TIP_WORN_IN))
+			dirt_tip.contains(TIP_WORN_IN))
 		var paved_tip := String(gated_tips.get(HudRouteVocab.RUNG_KEY_PAVED_ROAD, ""))
 		h._assert_hud("the top rung's hover carries its own price, payoff and both refusals",
 			paved_tip.contains(TIP_PAVED_PRICE) and paved_tip.contains(TIP_PAVED_PAYOFF)
@@ -1995,7 +2001,7 @@ func run(harness) -> void:
 		for entry_variant in _route_rung_catalog():
 			if _road_ladder_row_button(String((entry_variant as Dictionary)["rung_key"])) != null:
 				pressable += 1
-		h._assert_hud("nothing on a path's ladder may be ordered — every row is a Label",
+		h._assert_hud("nothing on a path's ladder may be ordered — every stop's press is shut",
 			pressable == 0)
 		await h._save("road_ladder_gated")
 	_dismiss_road_ladder()
@@ -2027,8 +2033,8 @@ func run(harness) -> void:
 		var live_states := _road_ladder_states()
 		var live_faces := _road_ladder_faces()
 		var live_tips := _road_ladder_tooltips()
-		h._assert_hud("a rung already paid for is BANKED — it is a receipt, never a discount",
-			String(live_states.get(HudRouteVocab.RUNG_KEY_PATH, "")) == RungLadder.STATE_BANKED)
+		h._assert_hud("a rung already paid for is no stop — it is a receipt, never a discount",
+			not live_states.has(HudRouteVocab.RUNG_KEY_PATH))
 		# ⛔ **THE PRICE IS THE BUTTON, and there is no refusal beside it.**
 		h._assert_hud("with the craft learned and a trail beneath it, `grade` is a pressable `%s`"
 			% DIRT_PRICE_FACE,
@@ -2036,21 +2042,14 @@ func run(harness) -> void:
 				and _road_ladder_row_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD) != null
 				and String(live_faces.get(HudRouteVocab.RUNG_KEY_DIRT_ROAD, ""))
 					== DIRT_PRICE_FACE)
-		# ⛔ **AND THE OTHER HALF OF THAT PAIR: NO DURATION, ANYWHERE ON THE CARD.** The estimate was
-		# divided by the acting band's CURRENT builders — in the reported game all of them on a Tame —
-		# and it ignored the queue the press would join, so it moved with a crew that was not going to
-		# work this road. Ray: *"the turns make no sense and change when the number of builders
-		# change."* The positive above passes on a producer that merely REORDERED the clauses; this is
-		# what says the estimate is gone from the rows.
-		h._assert_hud("…and no row on a card of priced rungs quotes a turns estimate at all",
-			not _road_ladder_text().contains(LADDER_TURNS_MARK))
+		h._assert_hud("…and the rung states how long it would take this band's builders",
+			_road_ladder_text().contains(LADDER_DIRT_TURNS_LINE))
 		# ⛔ **THE PLAYER PICKS WHO KEEPS IT, AND THE CARD SAYS SO BEFORE THE RUNG DOES.** It was
 		# `_resolve_assign_band()` alone — whichever band the left panel happened to be showing — so a
 		# tile graded while reading another band's page became that band's job for good. The row is the
 		# compose sheet's own `Band:` field, so the two cannot line up differently or be named
 		# differently, and the acting band opens SELECTED rather than blank.
-		h._assert_hud("the card carries a `%s` picker, and it opens on the acting band"
-				% HudWorkVocab.BAND_PICKER_LABEL,
+		h._assert_hud("the job says who would keep it, and it opens on the acting band",
 			_road_ladder_band_face() == HudFormat.band_name(
 				h._hud._band_labor.player_bands()[0]))
 		# ⛔ **ABSENCE — nothing to put down on a road nobody keeps.** The abandon control is offered
@@ -2075,7 +2074,7 @@ func run(harness) -> void:
 		# hover. It is the one gate a player closes without leaving the card, and stating it here
 		# would be an alarm about nothing.
 		h._assert_hud("…and nothing complains about a keeper, a band being selected",
-			not _road_ladder_text().contains(HudRouteVocab.GATE_SHORT_ROAD_NO_KEEPER)
+			not _road_ladder_text().contains(ROW_PAVED_NO_BAND_FACE)
 				and not String(live_tips.get(HudRouteVocab.RUNG_KEY_PAVED_ROAD, ""))
 					.contains(TIP_NO_KEEPER))
 		await h._save("road_ladder_grade")
@@ -2109,11 +2108,11 @@ func run(harness) -> void:
 				== DIRT_BUILDING_FACE)
 		h._assert_hud("…and the card says WHY, and what to do about it",
 			_road_ladder_text().contains(HudRouteVocab.ROAD_LADDER_NO_BUILDERS_ASIDE))
-		# ⛔ **AND IT IS STILL PRESSABLE.** Declaring a road with an empty pool is a legal, ordinary
-		# act — the entry waits at the head of the queue for hands — so the remedy is a note and never
-		# a gate. A row greyed for this would refuse something the sim accepts.
-		h._assert_hud("…and the rung is still orderable, an empty pool being a note and not a refusal",
-			_road_ladder_row_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD) != null)
+		# An empty pool is a note and never a gate: the rung stays the one being raised, with no press
+		# to repeat it.
+		h._assert_hud("…and the rung is not refused for it, and offers no second press",
+			String(_road_ladder_states().get(HudRouteVocab.RUNG_KEY_DIRT_ROAD, "")) == RungLadder.STATE_OPEN
+				and _road_ladder_row_button(HudRouteVocab.RUNG_KEY_DIRT_ROAD) == null)
 		await h._save("road_ladder_no_builders")
 	_dismiss_road_ladder()
 	BandFx.staff_builders(h._hud._band_labor, LADDER_BUILDERS)
@@ -2270,7 +2269,7 @@ func run(harness) -> void:
 		# claim: after it the top rung must be refused and must name the keeper.
 		await _pick_road_ladder_band(0)
 		h._assert_hud("picking another band RE-RENDERS the card in place rather than closing it",
-			_road_ladder_card(h._hud) != null and not _road_ladder_states().is_empty()
+			h._hud._jobs.is_big_open() and not _road_ladder_states().is_empty()
 				and _road_ladder_band_face() == HudFormat.band_name(
 					h._hud._band_labor.player_bands()[0]))
 		var taken_states := _road_ladder_states()
@@ -2292,7 +2291,7 @@ func run(harness) -> void:
 		# first* would be an alarm about nothing and would hide the refusal that actually applies.
 		# The two gates are one word apart in the player's head and must never both fire.
 		h._assert_hud("…and does not also ask for a band, one being selected",
-			not _road_ladder_text().contains(HudRouteVocab.GATE_SHORT_ROAD_NO_KEEPER)
+			not _road_ladder_text().contains(ROW_PAVED_NO_BAND_FACE)
 				and not taken_tip.contains(TIP_NO_KEEPER))
 		await h._save("road_ladder_other_keeper")
 	_dismiss_road_ladder()
@@ -2525,7 +2524,7 @@ func run(harness) -> void:
 		# LABEL'S OWN COLOUR, because a PNG cannot testify about a colour and the text claim above
 		# passes just as well on a line rendered in the faint register.
 		h._assert_hud("…in the WARN register, which is what makes it findable",
-			_road_ladder_aside_colour(STONE_STALL_CLAUSE) == HudStyle.WARN)
+			_road_ladder_aside_colour(STONE_STALL_CLAUSE) == LookStyle.DANGER)
 		# ⛔ **AND IT SAYS *STALL*, NEVER *BLOCKED*.** The build is still banking work — less of it —
 		# so a card that read as a refusal would be describing a state the sim cannot produce.
 		h._assert_hud("…and never claims the build is refused, a short store only slowing it",
@@ -2717,7 +2716,7 @@ const LADDER_ROADBUILDING_PERCENT := 40
 # ---- WHAT A ROW SAYS: `<figure> · <nearest refusal>`, and nothing else --------------------------
 
 ## The rung nobody orders leads with its METER, that being the only figure it has.
-const ROW_TRAIL_FACE := "30% · wearing in"
+const ROW_TRAIL_FACE := "30%, wearing in"
 ## …and a rung nobody has started leads with its PRICE — **the pile AND the standing bill**, which is
 ## the whole commitment: one-off against per-turn. Both of these rungs have TWO unmet gates and state
 ## one, the craft, because the ground gate names a rung the ladder is already showing two lines up.
@@ -2728,12 +2727,12 @@ const ROW_TRAIL_FACE := "30% · wearing in"
 ## written to the one-decimal spelling would pass a client that had gone back to it.
 ## ⛔ **A LOCKED ROW'S FACE IS ITS `🔒` AND ITS BLOCKER** — the craft's NAME off the ladder's roster,
 ## or the nearest refusal's own short clause — and the price moved to its HOVER (`ROW_*_GATED_TIP`).
-const ROW_DIRT_GATED_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "Roadbuilding"
-const ROW_PAVED_GATED_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "Paving"
+const ROW_DIRT_GATED_FACE := "Nobody knows Roadbuilding yet"
+const ROW_PAVED_GATED_FACE := "Nobody knows Paving yet"
 ## …the keeper pair, which outrank the craft — no amount of learning helps a tile that is taken, and
 ## picking a band is the one gate on the card closed with a click.
-const ROW_PAVED_TAKEN_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "Brackwater keeps it"
-const ROW_PAVED_NO_BAND_FACE := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % "pick a band"
+const ROW_PAVED_TAKEN_FACE := "Brackwater keeps it"
+const ROW_PAVED_NO_BAND_FACE := "Pick a band first"
 ## …and the locked rows' hovers: how to unlock, then the price the face stopped printing.
 const ROW_DIRT_GATED_UNLOCK := "Learn Roadbuilding to raise this to a Dirt Road."
 const ROW_DIRT_GATED_PRICE_TIP := "300 work to build, 0.45 work a turn to keep."
@@ -2741,17 +2740,15 @@ const ROW_DIRT_GATED_PRICE_TIP := "300 work to build, 0.45 work a turn to keep."
 ## state beside it. **It states no DURATION at all**, and that is deliberate rather than an omission:
 ## the estimate was divided by the acting band's CURRENT builders and ignored the queue the press
 ## would join, so it moved with a crew that was not going to work this road.
-const DIRT_PRICE_FACE := "300 work · 0.45/turn upkeep"
-const PAVED_PRICE_FACE := "800 work · 0.95/turn upkeep"
+const DIRT_PRICE_FACE := "300 work, then 0.45 a turn"
+const PAVED_PRICE_FACE := "800 work, then 0.95 a turn"
 
-## ⛔ **THE NEEDLE FOR "THIS ROW QUOTES A DURATION"**, for the ABSENCE half of the pair above. The
-## glyph is `DetailFormat`'s own approximation mark, which no other clause on this card uses, so it
-## finds a turns estimate and nothing else.
-const LADDER_TURNS_MARK := "≈"
+## What the dirt road's row says of its length for the staged builders.
+const LADDER_DIRT_TURNS_LINE := "about 150 turns"
 
 ## ⛔ **AND THE WORD A ROW THAT OWES NOTHING TO HOLD MUST NOT CARRY.** The free floor declares
 ## `upkeep_work_per_turn` of `0`, and `0/turn upkeep` there would be a bill where there is no bill.
-const LADDER_UPKEEP_WORD := "upkeep"
+const LADDER_UPKEEP_WORD := "a turn"
 
 ## ⛔ **AND THE FACE OF THE RUNG THAT IS BEING BUILT — its PROGRESS, and how long is left.** A rung
 ## already ordered is not a purchase being weighed, so a price on it answers a question nobody is
@@ -2769,10 +2766,10 @@ const DIRT_BUILDING_FACE := "30%"
 ## ⛔ **…AND THE READING THIS WHOLE CUT EXISTS FOR: a road QUEUED and banking nothing yet.** `0%` is
 ## the receipt for the press — a road queued behind another job banks nothing for dozens of turns, and
 ## the `300 work` that used to stand here was indistinguishable from a `grade` that never landed.
-const DIRT_QUEUED_ZERO_FACE := "0% · ≈150 turns"
+const DIRT_QUEUED_ZERO_FACE := "0%, about 150 turns"
 ## …and the same figure as the hover states it, on a REFUSED row, where the face has spent its one
 ## clause on the refusal.
-const TIP_PAVED_TURNS := "≈400 turns with this band's builders."
+const TIP_PAVED_TURNS := "about 400 turns with this band's builders."
 
 ## ⛔ **THE ROAD TOOLS, AND EACH IS BOUND TO ONE RUNG OF THE BRANCH THEY SHARE** (`equipment.json`
 ## → `_comment_road_tools`). The paving kit is the one staged here: `2.0` a worker, arming a gang of
@@ -2786,8 +2783,8 @@ const LADDER_PAVING_ARMS_CREW := 6
 ## builders the rung the tool is NOT bound to banks `2 x 1.0 = 2` a turn and owes `ceil(300 / 2)`,
 ## while the rung it IS bound to banks `2 x 1.0 + 2 x 2.0 = 6` and owes `ceil(800 / 6)`. A card
 ## spending ONE gear term on every row quotes `ceil(300 / 6) = 50` on the first of them.
-const TIP_DIRT_TURNS_UNGEARED := "≈150 turns with this band's builders."
-const TIP_PAVED_TURNS_GEARED := "≈134 turns with this band's builders."
+const TIP_DIRT_TURNS_UNGEARED := "about 150 turns with this band's builders."
+const TIP_PAVED_TURNS_GEARED := "about 134 turns with this band's builders."
 
 ## ⛔ **THE PILE CLAUSE, WRITTEN OUT — AND IT NAMES NO GOOD, WHICH IS THE WIRE'S OWN SHAPE.**
 ## `LadderRungState.buildMaterialCost` is a bare float: the branch eats exactly one material and the
@@ -2860,7 +2857,7 @@ const ROSTER_STONE_DRESSING_ITEM := "stone_dressing"
 ## ⛔ **THE MARKER FOR "THIS ROW SHOWS A METER"**, for the ABSENCE claim. A face leads with a
 ## PERCENTAGE only where the rung is worn in by traffic or is being BUILT; a rung nobody has ordered
 ## leads with its price, so this needle finds a meter clause and nothing else.
-const LADDER_METER_MARK := "% · "
+const LADDER_METER_MARK := "%, "
 
 ## ⛔ **THE WORD THAT MUST NOT APPEAR ON ANY ROW.** A row reading `locked` above a reason said it
 ## twice; the reason alone is the state, and the row stays disabled by its ink and by being a Label.
@@ -2876,8 +2873,8 @@ const TIP_PAVED_PRICE := "800 work to build, 0.95 work a turn to keep."
 
 ## What each rung does, in plain English — the jargon (`buys`, `lost hauling`, `lights its tiles`,
 ## `links N tiles out`) is retired from every road surface.
-const TIP_DIRT_PAYOFF := "you can see along it · links camps up to 10 tiles apart"
-const TIP_PAVED_PAYOFF := "you can see along it · links camps up to 16 tiles apart"
+const TIP_DIRT_PAYOFF := "you can see along it · links camps up to 10 hexes apart"
+const TIP_PAVED_PAYOFF := "you can see along it · links camps up to 16 hexes apart"
 
 ## Every refusal, as a sentence — including the ones the row had no room for.
 const TIP_WORN_IN := "Traffic wears this in. There is nothing to order."
@@ -3038,150 +3035,93 @@ func _collect_meta(root: Node, meta: String, out: Array[Control] = []) -> Array[
 	return out
 
 ## Press the card's `Road` door -- the label's own `meta_clicked` with the meta the row's markup carries --
-## and let the card land. `false` when there was nothing to press, which every caller reports as its own
-## failure rather than going on to assert about an empty card.
+## and put the job's big view up. `false` when there was nothing to press, which every caller reports as
+## its own failure rather than going on to assert about an empty view.
 func _open_road_ladder() -> bool:
 	if not DoorQ.press(h._hud, HudRouteVocab.ROAD_ROW):
 		return false
 	await h._settle()
+	if not h._hud._jobs.subject_key().begins_with(Job.ROAD_SUBJECT):
+		return false
+	h._hud._jobs.open_big()
+	await h._settle()
+	await h._settle()
+	# A trail is wild: its ladder is on the buildings panel, behind the job's `Build`.
+	if h._hud._jobs.view.section(Job.S_IMPROVE) == null:
+		JobReadout.open_build(h._hud._jobs.view)
+		await h._settle()
+		await h._settle()
 	return not _road_ladder_states().is_empty()
 
-## Take the card down between states. A `PopupPanel` is a Window and outlives the render that opened
-## it, so a frame saved with the previous state's ladder still up is the wrong picture with no tell.
 func _dismiss_road_ladder() -> void:
-	h._hud._drawercompose._dismiss_road_ladder()
+	h._hud._jobs.close()
 
-## The open card's rows as `rung_key -> state`. **Keyed by RUNG and never by the improvement verb**:
-## two route rungs declare NO verb, so `RUNG_TRACK_ROW_META` carries `""` for both and an assertion
-## on it would testify about whichever of them it found first.
+## Every stop of the road's ladder, `rung_key -> the drawn stop`: on the big view for a road built, on
+## the buildings panel for a trail. A rung that stands, or that nobody orders, is no stop.
+func _road_ladder_stops() -> Dictionary:
+	var out: Dictionary = {}
+	for stop: Dictionary in JobReadout.ladder_stops(h._hud._jobs.view):
+		out[String(stop["rung"])] = stop
+	return out
+
+func _road_ladder_column(field: String) -> Dictionary:
+	var out: Dictionary = {}
+	var stops := _road_ladder_stops()
+	for key in stops:
+		out[key] = stops[key][field]
+	return out
+
 func _road_ladder_states() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META, []):
-		out[String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META))] = \
-			String(control.get_meta(HudWorkVocab.RUNG_TRACK_STATE_META))
-	return out
+	return _road_ladder_column("state")
 
-## …and each row's right-hand FACE — the state word where it states one, the price where it does not.
+## Each stop's price, whatever else it says.
+func _road_ladder_prices() -> Dictionary:
+	return _road_ladder_column("price")
+
+## …and each stop's FACE — the refusal where it is refused, else the price or progress.
 func _road_ladder_faces() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META, []):
-		var key := String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META))
-		var faces := _collect_meta(control, HudWorkVocab.RUNG_TRACK_FACE_META, [])
-		if not faces.is_empty():
-			out[key] = (faces[0] as Label).text
-	return out
+	return _road_ladder_column("face")
 
-## ⛔ **EACH ROW'S HOVER, keyed by rung** — where every clause the row stopped printing now lives. A
-## cut that DROPPED the detail rather than relocating it is the failure mode of this whole task, and a
-## rendered frame cannot see a tooltip, so these are asserted beside the visible faces.
-##
-## Read off the LINE (the `HBoxContainer` carrying the row metas). The face control carries the same
-## string — a `Button` answers a hover with its own tooltip, so both are set — and reading the line is
-## the one place that is true for a Label row and a Button row alike.
+## Each stop's hover, keyed by rung.
 func _road_ladder_tooltips() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META, []):
-		out[String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META))] = control.tooltip_text
-	return out
+	return _road_ladder_column("tip")
 
-## ⛔ **THE `Band:` PICKER'S CURRENT FACE** — who the card is acting FOR, which every gate and the
-## turns estimate are resolved against. Found by walking the card for an `OptionButton`: the ladder's
-## rung rows build plain `Button`s and `Label`s, so the selector is unambiguous, and matching on its
-## label text would testify about the row rather than about the control.
+## Who the job is acting for: the `Kept by` column's figure.
 func _road_ladder_band_face() -> String:
-	var card := _road_ladder_card(h._hud)
-	if card == null:
-		return ""
-	for node in _all_nodes(card, []):
-		if node is OptionButton:
-			return (node as OptionButton).text
+	for column: Dictionary in h._hud._jobs.model().get("columns", []):
+		if String(column["id"]) == ROAD_KEEPER_COLUMN:
+			return String(column.get("figure", ""))
 	return ""
 
-## **DRIVE THE PICKER, the way a player does.** `OptionButton` fires `item_selected` with the row
-## index, which `HudWidgets.build_option_picker` routes to that entry's `on_pick` — so emitting it is
-## the press, and the re-render that follows is the thing under test. The card must survive it.
+## Press the `index`th name on the big view's `Who`.
 func _pick_road_ladder_band(index: int) -> void:
-	var card := _road_ladder_card(h._hud)
-	if card == null:
+	var section: Control = h._hud._jobs.view.section(Job.S_WHO)
+	if section == null:
 		return
-	for node in _all_nodes(card, []):
-		if node is OptionButton:
-			(node as OptionButton).item_selected.emit(index)
-			break
+	var rows: Control = section.get_node("Rows")
+	var choices := rows.get_child(index).get_child(0) as LookStyle.LookChoices
+	for section_data: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section_data[Job.KIND]) == Job.S_WHO:
+			choices.picked.emit((section_data["rows"] as Array)[index]["action"])
 	await h._settle()
 
-## …and the control that puts the road down, by META rather than by its face: the button's label is a
-## sentence, and a harness matching on the words would break the day it is reworded. `null` where the
-## card offers nothing to put down, which is the ABSENCE half of the claim.
+## `Stop keeping it`, as drawn in the heading; `null` where the job offers nothing to put down.
 func _road_ladder_abandon_button() -> Button:
-	for control in _collect_meta(h._hud, HudRouteVocab.ROAD_LADDER_ABANDON_META, []):
-		if control is Button:
-			return control as Button
-	return null
+	return JobReadout.button(h._hud._jobs.view, Job.STOP_KEEPING)
 
-## The PRESSABLE row for one rung, or `null` where the ladder refuses it. **The shape IS the
-## statement** — a rung the branch offers is a `Button`, a rung it does not is a `Label` — so this is
-## how *may I order this* is asked without reading a word.
+## The press of one rung, or `null` where the ladder offers none. Leaves the spinner on that rung.
 func _road_ladder_row_button(rung_key: String) -> Button:
-	for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META, []):
-		if String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META)) != rung_key:
-			continue
-		for child in control.get_children():
-			if child is Button and not (child as Button).disabled:
-				return child as Button
-	return null
+	return JobReadout.ladder_stop(h._hud._jobs.view, rung_key).get("button", null) as Button
 
-## …and a LOCKED rung's DISABLED button, `null` where the rung is not a locked button.
-func _road_ladder_locked_button(rung_key: String) -> Button:
-	for control in _collect_meta(h._hud, HudWorkVocab.RUNG_TRACK_RUNG_META, []):
-		if String(control.get_meta(HudWorkVocab.RUNG_TRACK_RUNG_META)) != rung_key:
-			continue
-		for child in control.get_children():
-			if child is Button and (child as Button).disabled:
-				return child as Button
-	return null
-
-## ⛔ **PRESS A RUNG THE WAY A PLAYER DOES — through the CARD'S OWN viewport.** The ladder is a
-## `PopupPanel`, which is a `Window` and therefore a `Viewport` of its own, so an event pushed into
-## the HUD's viewport lands on whatever the card is floating over instead of on the row. A probe is
-## the only shape that tests fix 3 at all: `pressed.emit()` calls the handler directly and would pass
-## on a control the engine never routes to.
-##
-## **THE PRESS FREES THE ROW** — it dismisses the card — so nothing may touch the control afterwards.
-## `false` where the ladder offers no button for that rung, which every caller reports as its own
-## failure rather than asserting about a press that never happened.
-func _press_road_ladder_row(rung_key: String) -> bool:
-	var button := _road_ladder_row_button(rung_key)
-	if button == null:
-		return false
-	var viewport := button.get_viewport()
-	var point := InputProbe.canvas_to_window(viewport, button.get_window(),
-		button.get_global_rect().get_center())
-	InputProbe.hover(viewport, point)
-	await h.get_tree().process_frame
-	InputProbe.press_left(viewport, point)
-	await h.get_tree().process_frame
-	InputProbe.release_left(viewport, point)
-	await h._settle()
-	return true
-
-## Everything the open card SAYS, joined — its title, its row faces and every aside beneath them.
-## The gate reasons and the price asides are composed sentences, so what is asserted about them is
-## the exact wording rather than a node's presence.
-## **ONE ASIDE'S OWN INK** — the `font_color` override on the Label whose text is `text`, and
-## `HudStyle.INK_FAINT` when the card carries no such line. A PNG cannot testify about a colour and a
-## text claim passes just as well on a line rendered quiet, so the register is asserted here.
+## One aside's own ink, `LookStyle.QUIET` where no line says `text`.
 func _road_ladder_aside_colour(text: String) -> Color:
-	var card := _road_ladder_card(h._hud)
-	if card == null:
-		return HudStyle.INK_FAINT
-	for node in _all_nodes(card, []):
+	var section: Control = h._hud._jobs.view.section(Job.S_IMPROVE)
+	if section == null:
+		return LookStyle.QUIET
+	for node in _all_nodes(section, []):
 		if node is Label and (node as Label).text == text:
-			# ⛔ **`get_theme_color`, NOT `get_theme_color_override`.** The latter answers a bare
-			# `Color()` — opaque BLACK — for a control that has one, which equals neither ink and
-			# reads as *the aside is quiet* on a line that is not.
 			return (node as Label).get_theme_color("font_color")
-	return HudStyle.INK_FAINT
+	return LookStyle.QUIET
 
 ## ⛔ **THE ROSTER MUST NAME EXACTLY ONE ROAD KIT PER RUNG, AND THE THIRD ARM MUST NAME NONE.**
 ##
@@ -3249,33 +3189,14 @@ func _road_kit_roster() -> Array:
 			KitRoster.KIT_BUILD_RUNG_KEY: KitRoster.BUILD_RUNG_ANY},
 	]
 
+## Everything said of the road: each stop of its ladder and the job's notes.
 func _road_ladder_text() -> String:
-	var card := _road_ladder_card(h._hud)
-	if card == null:
-		return ""
-	var parts: Array[String] = []
-	for node in _all_nodes(card, []):
-		if node is Button:
-			parts.append((node as Button).text)
-		elif node is Label:
-			parts.append((node as Label).text)
-	return "\n".join(parts)
-
-## ⛔ **THE CARD IS A `Window`, SO `Q.find_meta_node` CANNOT SEE IT.** That finder matches on
-## `root is Control`, which is right for every other surface in this harness and wrong for a
-## `PopupPanel` — it walked straight past the card and answered `null`, so every claim about what the
-## ladder SAYS passed a `contains` on an empty string in the wrong direction. A Window is the whole
-## reason a height-capped dock card can host a ladder at all, so the finder follows the node kind.
-func _road_ladder_card(root: Node) -> Node:
-	if root == null:
-		return null
-	if root.has_meta(HudRouteVocab.ROAD_LADDER_META):
-		return root
-	for child in root.get_children():
-		var found := _road_ladder_card(child)
-		if found != null:
-			return found
-	return null
+	var view: BigView = h._hud._jobs.view
+	var said: PackedStringArray = []
+	for stop: Dictionary in JobReadout.ladder_stops(view):
+		said.append("\n".join(PackedStringArray(stop["said"])))
+	said.append(JobReadout.section_text(view, Job.S_NOTES))
+	return "\n".join(said)
 
 func _all_nodes(root: Node, out: Array[Node] = []) -> Array[Node]:
 	out.append(root)

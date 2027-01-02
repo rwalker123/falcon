@@ -300,7 +300,7 @@ the converter and a re-record.
 reaches them, so the re-record is still the only golden step — but a consumer that treats one like a
 scalar fails LOUDLY and at a distance: `HudBandLaborState.OPTIONAL_YIELD_KEYS` coerces every entry
 through `float()`, and an `Array` through that constructor is `Invalid call. Nonexistent 'float'
-constructor` raised inside `effective_worker_map`, which surfaces as a work board with **zero rows**
+constructor` raised inside `effective_worker_map`, which surfaces as a work list with **zero rows**
 rather than as a bad number. The vector is copied beside that list, verbatim; normalizing is
 `SourceForecast.material_payoff_rows`' job, beside the readouts that spend it.
 
@@ -312,7 +312,7 @@ every one a `[MaterialPayoff]` through `material_payoffs_to_array`, so the decod
 insert per field and nothing else.
 
 ⛔ **THE ALLOWLIST BIT THE ASSIGNMENT PAIR EXACTLY AS THIS SECTION WARNS.** The decoder emitted both
-terms and the work board's note came out EMPTY, because `HudBandLaborState.effective_worker_map` is a
+terms and the work row's note came out EMPTY, because `HudBandLaborState.effective_worker_map` is a
 hand-listed allowlist and a key not copied there does not exist as far as the board is concerned. The
 pair is copied verbatim beside `material_yield` — never into `OPTIONAL_YIELD_KEYS`, whose `float()`
 coercion is what the paragraph above is about.
@@ -380,7 +380,7 @@ frames share the read path's 4-byte little-endian length prefix and the same
 must agree on it. Replies cross to the main thread through `CommandBridge.poll_query_replies` rather
 than a signal off the worker, so a render never observes a half-applied answer.
 
-**`QueryPayload::StaffingPreview` is the compose sheets' dry run of the real staffing** (`QUERY_KIND_STAFFING_PREVIEW`). Its
+**`QueryPayload::StaffingPreview` is a job's dry run of the real staffing** (`QUERY_KIND_STAFFING_PREVIEW`). Its
 source is addressed exactly as a work-party ask's (`work_party_source`, shared), it rides the seated link with
 the other faction-bearing questions, and its reply decodes to `{workers, keepers, kitted, bare, idle_before,
 idle_after, losses: [{kind, x, y, herd_id, material, branch, before, after, order_name}]}` (`order_name` names a `bench` loss).
@@ -559,14 +559,14 @@ term in the same estimate. **The estimate's GEAR terms are not source fields at 
   which the client would render as a build about to land.
 - **`build_work_per_worker_turn` rides BESIDE that answer, never instead of it**, and the decoder must
   carry both shapes because two client surfaces ask different questions of them: the sheet evaluates
-  `turns(workers)` against a crew the player is proposing, the tile card renders the answer for the
+  `turns(workers)` against a crew the player is proposing, the land's rows render the answer for the
   crew already there (`.claude/rules/client/labor-ui.md` → "TWO SURFACES ASK DIFFERENT QUESTIONS").
   **It is decoded rather than assumed to be the `1.0` it is today** — the sim writes worker output as
   a sum of terms, so a client-side constant would go stale silently the day a second one lands.
 - **The GEAR half rides the KIT ROW** — `build_work_per_worker` / `build_work_saturating_crew` on each
   `PopulationCohortState.kitTiers[]` entry, decoded in `dict/population.rs`, because both facts behind
   them are the band's ledger rather than anything about a worked source. That is what lets a rung
-  nobody has started carry a quote at all, and what makes a compose sheet's kit picker re-price the
+  nobody has started carry a quote at all, and what makes a job's kit stepper re-price the
   whole estimate. `build_work_from_gear` on the source is the RESOLVED contribution for the crew that
   worked it this turn — a different question, and not one a stepper can move.
 - **`build_rate` is NO LONGER DECODED, on either kit table** (`KitOption` and the cohort's

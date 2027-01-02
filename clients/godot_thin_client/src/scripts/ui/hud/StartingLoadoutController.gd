@@ -117,6 +117,7 @@ var _host: Node = null
 var _stage: StageController = null
 
 var _panel: StartingLoadoutPanel = null
+var _covered := false
 
 # --- The CAMPAIGN's half (`opening_loadout`), one per world ---
 ## ⛔ **THE TWO PRE-FILLS ARE GONE FROM HERE, AND NOTHING MAY DRAW THEM AGAIN.** `openingLoadout`
@@ -655,6 +656,12 @@ func covers(rect: Rect2) -> bool:
 		return false
 	return _panel.is_fit_pending() or _panel.card().get_global_rect().intersects(rect)
 
+## The big view opened or closed: the reopen pill is not drawn over it.
+func set_map_covered(covered: bool) -> void:
+	_covered = covered
+	if _panel != null and is_instance_valid(_panel):
+		_panel.set_covered(covered)
+
 ## Show the full card. Reached by name from the preview harnesses and from the orb's row.
 func open() -> void:
 	if _bands.is_empty():
@@ -888,7 +895,8 @@ func _kit_rows(band: Dictionary) -> Array:
 			continue
 		var count := int(picks.get(kit_id, 0))
 		var uses_text := _joined_labels(uses, HudLoadoutVocab.KIT_USES_SEPARATOR, true)
-		var can_add := _kit_ceiling(band, kit_id) > count
+		var ceiling := _kit_ceiling(band, kit_id)
+		var can_add := ceiling > count
 		var supply_bound := take and _take_kit_ceiling(band, kit_id) <= count
 		var row := {
 			"id": kit_id,
@@ -903,6 +911,7 @@ func _kit_rows(band: Dictionary) -> Array:
 			"count": count,
 			"want": _kit_want(band, kit_id),
 			"can_add": can_add,
+			"ceiling": ceiling,
 			"supply_bound": supply_bound,
 			"carry_short": _carry_short(band),
 			# A shut `+` names the cap that shut it.
@@ -1015,7 +1024,8 @@ func _material_rows(band: Dictionary) -> Array:
 		if material_id.is_empty():
 			continue
 		var units := int(picks.get(material_id, 0))
-		var can_add := _material_ceiling(band, material_id) > units
+		var ceiling := _material_ceiling(band, material_id)
+		var can_add := ceiling > units
 		var label := HudLoadoutVocab.material_label(material_id)
 		var row := {
 			"id": material_id,
@@ -1025,6 +1035,7 @@ func _material_rows(band: Dictionary) -> Array:
 			# This row's share of the carry bar.
 			"load": float(units) * MaterialCarry.weight_of(material_id),
 			"can_add": can_add,
+			"ceiling": ceiling,
 		}
 		if take:
 			var held := int((band.get(BAND_MATERIAL_SUPPLY, {}) as Dictionary).get(material_id, 0))
@@ -1508,6 +1519,7 @@ func _ensure_panel() -> void:
 	_panel = StartingLoadoutPanel.new()
 	_panel.room_bounds = _stage.region()
 	_host.add_child(_panel)
+	_panel.set_covered(_covered)
 	_panel.dismissed.connect(_on_dismissed)
 	_panel.reopened.connect(_on_reopened)
 	_panel.band_selected.connect(_on_band_selected)

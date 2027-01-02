@@ -9,13 +9,12 @@ extends RefCounted
 ## drawn BELOW the event strip, the refusal hint at the cursor (never a feed event), a pick that takes a
 ## sighted army (the `unit=` form) and refuses a last-seen ghost, and an assembling own unit and army.
 
+const Readout := preload("res://tools/ui_preview/readouts.gd")
 const EXPECTED_CHECKPOINTS := 31
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const EVENT_DOCK_SCENE := preload("res://src/ui/EventDockPanel.tscn")
-## `Main.EVENT_DOCK_OVERLAY`, restated so the harness and the client cannot publish different keys.
-const EVENT_DOCK_OVERLAY := &"event_dock"
 
 const MILITIA := 10
 const CAN_GO := 6
@@ -38,6 +37,7 @@ const BAR_ROWS := 2
 const ROOM_EPSILON := 1.0
 const HINT_POINTER := Vector2(700.0, 300.0)
 
+const EventBar := preload("res://tools/ui_preview/event_bar.gd")
 var h
 var _sent: Array = []
 var _system_notes: Array = []
@@ -138,24 +138,17 @@ func _pick_and_banner() -> void:
 	h._hud.update_army(ArmyFx.marching())
 	h._hud.update_sighted_armies(_sighted())
 	h._hud._band_labor.set_foreign_bands(_foreign_bands())
-	var bar: EventDockPanel = EVENT_DOCK_SCENE.instantiate()
-	h.add_child(bar)
-	await h.get_tree().process_frame
-	bar.occupancy_changed.connect(
-		func(edge: int, extent: float) -> void: h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, edge, extent))
-	bar.set_dock(SIDE_TOP)
+	var bar: EventDockPanel = await EventBar.mount(h)
 	bar.set_recent_count(BAR_ROWS)
 	bar.set_detail_level(HudEventVocab.DEFAULT_DETAIL_LEVEL)
 	for channel in HudEventVocab.CHANNEL_ORDER:
 		bar.set_channel_enabled(String(channel), true)
-	bar.set_perpendicular_insets(h._hud.left_column_width(), h._hud.right_column_width())
 	bar.ingest_events([
 		{"tick": TURN, "kind": "tame", "faction": 0, "label": "The aurochs herd has grown tame",
 			"detail": "", "seq": 9701},
 		{"tick": TURN, "kind": "came_of_age", "faction": 0, "label": "A child came of age in Band 1",
 			"detail": "count=1", "seq": 9702},
 	])
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), bar.occupied_extent())
 	await h._settle()
 	await h._settle()
 	var targeting: TargetingController = h._hud._targeting
@@ -163,7 +156,7 @@ func _pick_and_banner() -> void:
 	await h._settle()
 	await h._settle()
 	var banner := h._hud.find_child("TargetingBanner", true, false) as Control
-	var strip_bottom: float = bar.occupied_extent()
+	var strip_bottom: float = EventBar.foot(h)
 	h._assert_hud("pick: the banner is up and says 'click a band or an army' (%s)" % targeting.banner_text(),
 		targeting.banner_text().contains("click a band or an army"))
 	h._assert_hud("pick: the banner sits BELOW the event strip (top %.0f, strip bottom %.0f)"
@@ -217,8 +210,7 @@ func _pick_and_banner() -> void:
 	h._hud.cancel_active_targeting()
 	h._assert_hud("pick: cancelling takes the banner and any hint down",
 		not h._hud.is_targeting_active() and targeting.pick_hint_text() == "")
-	h._hud.set_overlay_inset(EVENT_DOCK_OVERLAY, bar.get_dock(), 0.0)
-	bar.queue_free()
+	EventBar.release(h, bar)
 	h._hud._band_labor.set_foreign_bands([])
 	await h._settle()
 
@@ -252,24 +244,22 @@ func _assembling() -> void:
 	h._hud.update_sighted_armies(_sighted())
 	h._hud.show_tile_selection(_tile(CAMP_TILE))
 	await h._settle()
-	var card := _card_text()
-	h._assert_hud("assembling: the army card says 'Raising an army' at the camp (got '%s')" % card,
+	var card: String = await _card_text()
+	h._assert_hud("assembling: the big view says 'Raising an army' at the camp (got '%s')" % card,
 		card.contains("Riverfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING)
 		and card.contains("at %s" % CAMP_NAME) and not card.contains("heading"))
 	await h._save("assembling_sighted_army")
 	h._hud.show_tile_selection(_tile(Vector2i(24, 11)))
 	await h._settle()
-	card = _card_text()
-	h._assert_hud("assembling: with no known band the card names the hex (got '%s')" % card,
+	card = await _card_text()
+	h._assert_hud("assembling: with no known band the big view names the hex (got '%s')" % card,
 		card.contains("Marshfolk") and card.contains(HudArmyVocab.ENEMY_STATUS_RAISING) and card.contains("at (24, 11)"))
 	h._hud._band_labor.set_foreign_bands([])
 	await h._settle()
 
+## What the big view says of the lit army, every drawn word.
 func _card_text() -> String:
-	var card: Node = h._hud.find_child("EnemyArmyCard", true, false)
-	if card == null or not (card as Control).is_visible_in_tree():
-		return ""
-	var parts: Array[String] = []
-	for node in card.find_children("*", "Label", true, false):
-		parts.append((node as Label).text)
-	return " | ".join(parts)
+	await Readout.open_about(h)
+	var words := String(Readout.about_drawn(h)["text"])
+	await Readout.close_about(h)
+	return words

@@ -21,8 +21,7 @@ renders each state, and saves PNGs to `ui_preview_out/` (gitignored).
 **A state lives in the CHAPTER that owns its arc, not in `ui_preview.gd`** — see "The harness is a
 manifest; the states are chapters" below for the layout and where a new state or fixture goes. The
 one-card selection layout has its own states — `tile_panel_land` / `tile_panel_no_forage` /
-`tile_panel_herd` / **`tile_panel_crowded`** (3 bands + 2 herds: every row visible, drawer capped,
-dock not scrolling — the frame the cap is judged on) / **`tile_panel_land_sticky`** (the
+`tile_panel_herd` / **`tile_panel_crowded`** (3 bands + 2 herds) / **`tile_panel_land_sticky`** (the
 sticky-selection ASSERTION, driven through the REAL path: it instances MapView, wires Main's two
 signals, clicks the crowded hex, clicks the land row, and replays whatever
 `refresh_selection_payload` answers — the payload must not be `"unit"` and the land must still be
@@ -55,19 +54,15 @@ this state's three plus the toggle's) when `Hud.show_land_selection` drops to a 
 `_selection.select_land()`. A **PNG-less companion block** rides after it for the smallest ring that
 has a land stop — ONE herd, no band, re-using the deselect fixture — asserting the herd ↔ land
 toggle in both directions and its wrap) / `tile_panel_unseen` (remembered hex: chips + land row +
-the unknown-contents note, NO occupant rows) / **`tile_panel_unexplored_own_band`** (the pair of FoW
-rules colliding: an UNEXPLORED hex holding your own expedition, with the LAND row clicked through
-the real handler — no terrain rows AND a non-empty roster, the two conditions that between them once
-hid every child of the drawer. Four assertions, two of them preconditions, asked of
-`%OccupantDetail` itself because a PNG cannot tell a blank drawer from one that rendered fine.
-Sabotage-verified against the unconditional roster skip) / `tile_panel_band` (the Band/City pointer
-line, not a blank gap, **plus the drawer's VERB ROW** (issue #529) — the five ids of
-`HudComposeVocab.BAND_VERBS` in order (`EXPECTED_VERB_IDS`, read off `HudWidgets.VERB_BUTTON_META`) —
-and its behavioural ASSERTION: the hex carries three player bands, the SECOND is selected through the
-real list path, and pressing the REAL Move must put the HUD into move-band targeting for **that**
-band (302), not the faction default `_player_band` (301); `tile_panel_crowded` additionally asserts
-the no-panel fallback shows exactly ONE verb row, the same five in the same order)
-(`tile_panel_feed_shown` — `R` on, both growing left-dock cards
+the unknown-contents note, NO occupant rows) / **`tile_panel_unexplored_own_band`** (in
+`chapters/sight_fog.gd`: an UNEXPLORED hex holding your own expedition — no terrain rows, your party
+still listed, and the land's big view states the unexplored sentence rather than being blank) /
+`tile_panel_band` (a player band with the Band/City panel up, **plus the land panel's VERB ROW**
+(issue #529) — the ids of `HudComposeVocab.BAND_VERBS` in order (`EXPECTED_VERB_IDS`, read with
+`Readout.verb_ids`) — and its behavioural ASSERTION: the hex carries three player bands, the SECOND is
+selected through the real list path, and pressing the REAL Move must put the HUD into move-band
+targeting for **that** band (302), not the faction default `_player_band` (301); `tile_panel_crowded`
+asserts the same verbs exactly once with no Band panel) (`tile_panel_feed_shown` — `R` on, both growing left-dock cards
 fitting — is RETIRED with the command feed; there is one growing card in that column now, and
 `predator_feed` went with it, its alert styling having moved into `HudEventVocab` and onto the
 `event_dock_*` frames below). **The temperature-mortality states** close the chapter (issue #614, `EXPECTED_CHECKPOINTS` 74 -> 104). **The model is seeded in the PROLOGUE**, beside `TileClimate.set_cut_points`, so it is live for every frame in the walk: a fixture sitting outside the survivable range must not be the one place the HUD still hides that, which is the whole of #614. Three existing frame families gained the warning and were judged on their merits rather than suppressed — `low_morale` (-2 °C, a band being punished BY the cold, where the ⚠ is the missing half of the drawer's `harsh climate` line), `climate_polar` (-6 °C, still lethal at 1.05 %/turn; **`climate_boreal` at 2 °C LOST its pill when the cold onset moved to 0 °C, and that is the point rather than a regression** — the survival line now lands exactly on the Polar/Boreal climate line, so do not re-cool that fixture to bring the pill back), and the no-pasture glacier (-14 °C, kept because the temperature is what MAKES it a glacier; softening it to a survivable reading would have been a worse lie than the one being fixed). The chapter renders **`tile_panel_lethal_cold`** (`Fair` beside `⚠ Polar · -10.0 °C` in DANGER — it was the defect's own 3.7 °C hex until the onset moved, and **a lethal TEMPERATE tile is no longer a state the game can reach**, so the state demonstrates lethal POLAR ground now), **`tile_panel_lethal_heat`** (the OTHER tail — at 50 °C, hotter than worldgen can produce, because the heat onset is 40 °C and calibrated to the range issue #622 opens up), **`tile_panel_lethal_near_line`**, **`tile_panel_survivable`** (the ABSENCE) and **`tile_panel_lethal_bandless`**. Twenty-four assertions, made on the chip SLOT LIST and the chips' faces, INK and hover rather than on the pixels, because no PNG can prove a missing warning is missing for the right reason (a tooltip does not render into a static capture at all); a frame-less sixth state at −80 °C proves the model's cap is what the rate comes out of (the cold cap only begins to bind at −57.14 °C and clips by hundredths of a percent there, so a fixture at the edge of the future range could not tell a capped rate from an uncapped one). **`tile_panel_lethal_near_line`'s temperature is DERIVED from the published onset** rather than typed: at a literal `5.98` it was stranded 6 ° inside the survivable band by the retune, which would have turned it silently into a second survivable-tile frame. **A seventh, frame-less block asserts the THREE-WAY BRANCH itself** — a hair either side of each onset, a reading between them, and the two tails priced at equal distances to prove their slopes differ — because a chip exercises ONE arm per frame and a single-tail bug would leave every frame above looking correct.
@@ -84,21 +79,12 @@ fitting — is RETIRED with the command feed; there is one growing card in that 
 
 All twenty-four sabotage-verified, each restored. The original ten, in three runs: deleting the pill's descriptor (6 fail), reverting the Climate chip to the band alone plus dropping the lethality gate (3 fail), and breaking the mirror itself — the `abs()` and the `min` cap out of `death_rate` (3 fail, the heat tail and the cap). The four copy assertions, in three more: removing the below-floor branch so a tiny rate rounds to `0.0%` (2 fail); putting the cut clauses back into the cold template (4 fail, the exact-wording and the absence claims together); and coarsening `CHIP_CLIMATE_FORMAT` to whole degrees (3 fail, every climate-chip claim). The merge's own, in four: restoring the `has_bands()`-only gate (3 fail, the bandless state); treating every tile as lethal (5 fail, every survivable-side claim); dropping the ⚠ prefix and the `DANGER` tint (7 fail); and re-adding a separate `survivability` descriptor (5 fail — the slot-list claims AND both patch-in-place claims, which is what says the flip assertions really are watching the rebuild boundary).
 
-Part 2 (the compose sheet) adds **`tile_panel_compose_forage`** /
-**`tile_panel_compose_herd`** (the hunt sheet with its work-party section) /
-**`tile_panel_compose_gated`** (a locked rung greyed AND its gate reasons rendered beside it, inside
-the sheet) — all three must show the map UNDIMMED behind the sheet — and **`tile_panel_standing`**
-(the CLOSED read state on a worked source: `⇊ 4 foragers · +2.74 /turn ⚠ · only 2 of 4 working`, the
-⚠ and the note being the same two INDEPENDENT flags a Band-panel Current-actions row carries). Plus
-four behavioural ASSERTIONS, each proven to fail before it was trusted: a snapshot
-(`reapply_selection`) leaves the sheet OPEN, the same refresh CLOSES it when the subject is swapped
-(the half that proves the first is not vacuous), starting move-band targeting closes it, and — with
-a sheet and targeting BOTH active, the only configuration that can tell the order apart —
-`Main.escape_claimant` answers `compose_sheet`.
+`tile_panel_compose_herd` (a herd's job for a band beyond its apron, with its party section),
+`tile_panel_compose_gated` (a locked rung on the job's ladder, with no press and why) and
+`tile_panel_standing` (the standing summary of a worked source) are the job frames of that chapter.
 
-**A state that exists to judge the picker/stepper/forecast/gate reasons must call the harness's
-`_compose_forage` / `_compose_herd`** (which open the sheet); the drawer alone now shows only the
-summary + button.
+**A state that judges a job calls the harness's `_job_patch` / `_job_herd`**, which open the job and
+its big view and answer the view; `ui_preview/job_readouts.gd` reads it. `_close_job` closes it.
 
 **FOUR ASSERTIONS WERE REPOINTED WHEN THE TOP-RIGHT HUD BLOCK WAS RETIRED** (issue #450 —
 `TurnBlock`, `TopBar` and their eight Labels are deleted from `HudLayer.tscn`), and three of them
@@ -164,12 +150,12 @@ an offset or a midpoint idiom (`0.5 + 0.5 * sin(t)`) survives; classify the new 
 new tween, before trusting the freeze.
 
 **A FIELD-PAIR GUARD rides on every frame:** `_guard_frame_herd_fields` deep-scans every herd
-Dictionary the HUD holds as a state renders (plus every herd handed to `_compose_herd`) and FAILS
+Dictionary the HUD holds as a state renders (plus every herd handed to `_job_herd`) and FAILS
 the run when `herders_needed_if_managed < herders_needed`, or when a herd carrying herders does not
 carry the two EQUAL — the sim's `would_be_herders_needed` is `herd_herders_needed` minus its
 ownership gate, so they diverge only on a not-yet-owned tameable herd
 (`_tame_worker_cap_herd_fixture`: 0 and 10). It exists because `_under_herded_corral_fixture` set
-only `herders_needed` while `DrawerComposeController._forecast_worker_cap` floors the INVESTMENT
+only `herders_needed` while `JobReads.forecast_worker_cap` floors the INVESTMENT
 rungs on `herders_needed_if_managed`: the floor read 0, the cap collapsed to 1, and the frame
 rendered the exact opposite of the cap it documents with NOTHING logged. Managed fixtures now set
 both through `HerdFx.set_managed_herders` (the guard caught two more half-set ones the hour it was
@@ -193,8 +179,8 @@ BIOMASS.) Eight assertions ride them, each sabotage-verified to fail.
 **The ZERO-CREW pairs** — `forage_unstaffed` / `forage_unassign` and their hunt twins
 **`herd_hunt_unstaffed` / `herd_hunt_unassign`** — are judged as pairs, never singly: a crew of 0 is
 an unassign on a source this band works and a no-op on one it does not, and only the pair can show
-that the button, the rename and the improvement control all key off the same test (the rule is in
-`labor-ui.md` → "A CREW OF 0 IS THREE STATES"). The hunt unassign state opens the sheet at its
+that the button, the rename and the improvement control all key off the same test (a crew of 0 on a
+worked source is an unassign, on an unworked one nothing). The hunt unassign state opens the job at its
 STANDING crew first and asserts the improvement control is there, so its absence at 0 is a change
 rather than a herd that is never offered a rung.
 
@@ -205,7 +191,7 @@ control offers one rung, so a gated Corral needs Tame retired, and the part-tame
 used to stage renders an offered **Tame** and no gate at all. `two_meter_split` stages the same
 shape for the same reason.
 
-**Since the compose sheet stopped rendering a KNOWLEDGE-only gate at all, the A/B reads "no control"
+**Since the job stopped rendering a KNOWLEDGE-only gate at all, the A/B reads "no control"
 → "a live box" rather than "a Label" → "a live box"** (the claim is unchanged and sharper — the
 animal is identical across the two, so Penning alone produces the offer), and the gated half is now
 one of the two frames the SUPPRESSION rule is judged on, `forage_cultivate_locked` being the plant
@@ -213,7 +199,7 @@ one: each asserts the ABSENCE of any improvement control, no crop list, and — 
 LIVE teaching line naming the craft being earned, which is what makes the removal a progression
 rather than a hole. The gated control's SHAPE moved to a SOURCE gate that survives
 (`improvement_offered_gated`, re-fixtured onto a TENDED patch on ground that will never take seed,
-with Seed Selection KNOWN — `Sow`'s site refusal is the only source gate this sheet can still render,
+with Seed Selection KNOWN — `Sow`'s site refusal is the only source gate this job can still render,
 `Cultivate` gating on knowledge alone and `Corral`'s ownership half being unreachable where only the
 next rung is offered), and `forage_sow_locked` pins both halves at once by staging BOTH kinds of
 reason and asserting the ground's refusal leads while the knowledge line appears nowhere.
@@ -222,7 +208,7 @@ reason and asserting the ground's refusal leads while the knowledge line appears
 rung on either web carries a health gate (`labor-ui.md` → the gate reshuffle's callout), so a Stressed
 patch with Cultivation known OFFERS Cultivate; the frame's four claims are the non-Thriving
 PRECONDITION, the live checkbox, the crop list beside it, and the ABSENCE of the retired ecology
-refusal anywhere on the sheet. The needle for that absence is a chapter LITERAL
+refusal anywhere on the job. The needle for that absence is a chapter LITERAL
 (`RETIRED_PHASE_GATE_NEEDLE`), the vocabulary const having gone with the gate. Sabotage-verified by
 restoring the phase term: exactly those three claims fail — the precondition rightly does not — while
 the gated frame beside them stays green.
@@ -231,9 +217,9 @@ the gated frame beside them stays green.
 that brings the subject back, since rewriting the comment lowers the bar to whatever the code
 happens to do.
 
-**The two-axis guards (#442 review).** `herd_compose_crew_noun_after_pen` pins that the sheet's
+**The two-axis guards (#442 review).** `herd_compose_crew_noun_after_pen` pins that the job's
 EYEBROW cannot be resolved against a stale improvement: tick Corral on a pen-ready herd, then open a
-WILD herd's sheet — the header must read `ASSIGN HUNTERS`, not `ASSIGN HERDERS`, because
+WILD herd's job — the header must read `ASSIGN HUNTERS`, not `ASSIGN HERDERS`, because
 `ComposeState` does not clear `_hunt_improvement` on a source change and the eyebrow is built BEFORE
 the re-seed. Its third assertion (the stepper's own axis) deliberately stays PASS under the sabotage
 that fails the other two — the stepper was always right, and the header disagreeing with it IS the
@@ -243,7 +229,7 @@ screenshot showed, and the first one still does — what went is the SHORTCUT, n
 `quick_hunt_note` frame and that guard left `chapters/tile_panel.gd` with the map's double-click
 quick-hunt (`map-renderers.md` → "RETIRED — the double-click quick-hunt"), taking
 `EXPECTED_CHECKPOINTS` 123 → 120 with them; the axis itself is a property of
-`Hud._emit_assign_labor`, which the herd compose sheet drives through the same seam.
+`Hud._emit_assign_labor`, which the herd job drives through the same seam.
 
 **The CHECKBOX-VISIBILITY pair rides on `herd_corral_ungated`** (#445): the offered box's
 `unchecked` art composited over `HudStyle.PANEL_SOLID` must clear `CHECKBOX_INDICATOR_MIN_CONTRAST`,
@@ -466,7 +452,7 @@ adding unrelated states therefore conflicted as a matter of course, and one merg
 | `tools/ui_preview.gd` | The harness `Node`: `_settle` / `_save` / `_capture` / `_assert_hud`, the canvas + prefs + tween plumbing, the prologue that stands the HUD up, the icon-probe epilogue, `CHAPTERS` + `_instantiate_chapters`, and the one exit `_finish()` |
 | `tools/ui_preview/chapters/*.gd` | One `RefCounted` per arc (`hunt`, `forage_crop`, `herd_graze_pen`, `event_dock`, `button_faces`, `forecast_seam`, …), each `run(harness)` plus the fixtures only it uses. A chapter need not render a frame — `button_faces` and `forecast_seam` are both PNG-less, and that is a normal shape |
 | `tools/ui_preview/fixtures_*.gd` | Pure `static func` fixtures shared by two or more chapters — `base` (the primitives the other three build on), `band`, `herd`, `forage`, `tile`, `world`, and `rung`, which derives every patch and herd row's `current_rung` from the flags the row already carries and is shared with `map_preview` / `band_panel_preview` / `snapshot_alias_guard` (`test-harnesses.md` → "A fixture's STANDING RUNG is DERIVED, never typed") |
-| `tools/ui_preview/node_query.gd`, `readouts.gd`, `compose_vocab.gd`, `input_probe.gd` | Shared `static` helpers: finding a control by identity, reading values back out of rendered text, **the turn-orb popover's rendered rows** (`turn_orb_popover_rows`, which was `turn_orb`'s own `_orb_rows` until `starting_loadout` became a second caller — a helper two chapters need is a shared static, not a copy in each), the compose spine vocabulary, and driving real pointer input through `Viewport.push_input` (the canvas→window conversion, a hover, the two gestures, a wheel notch, a press-and-cancelled-release click, and the `press_left` / `release_left` pair a caller drives apart when the press itself opens a popup) |
+| `tools/ui_preview/node_query.gd`, `readouts.gd`, `compose_vocab.gd`, `input_probe.gd` | Shared `static` helpers: finding a control by identity, reading values back out of rendered text, the compose spine vocabulary, and driving real pointer input through `Viewport.push_input` (the canvas→window conversion, a hover, the two gestures, a wheel notch, a press-and-cancelled-release click, and the `press_left` / `release_left` pair a caller drives apart when the press itself opens a popup) |
 
 **Where a new thing goes.** A state → the chapter that owns its arc. A fixture used by one chapter
 → a method on that chapter. A fixture used by two → a `fixtures_*.gd` `static func`. **`ui_preview.gd`
@@ -548,38 +534,34 @@ incoming block called `_find_crew_target`, a helper the split had moved to `Q.fi
 run rendered **zero** frames. Git cannot see that seam, so any merge touching this harness must be
 rendered before it is trusted — an empty conflict list proves nothing here.
 
-## `chapters/work_strip.gd` — the work strip on the sheets (issue #877)
+## The pictures and the party forms (issue #1235)
 
-Appended LAST in `CHAPTERS`. Four frames: `work_strip_forage_sheet` (an unworked patch, the strip with the
-next rung on offer), `work_strip_forage_sheet_rung_card` (the chip pressed, the rung card open),
-`work_strip_hunt_sheet`, and `work_strip_worked_sheet` (a worked patch, the chip filling and the footer's
-`Show on map`). Two more frames, `work_strip_hands_to_bench_one` / `_two`, put the sim's `hands_to_bench`
-sentence on its own line under the worked row's strip (the two-order string reads in full at the sheet's width); an empty sentence is asserted to
-draw no label. `production_overlay` asserts the High order's Priority hover carries the High line and a Normal's
-does not.
+| Chapter | Holds |
+|---|---|
+| `chapters/picture_panels.gd` | Every picture key has a file; the things and the job's parts by keyboard; a crowded hex |
+| `chapters/band_groups.gd` | Our own band's panel: one to eight kinds, the idle last, nobody idle, the docks |
+| `chapters/party_forms.gd` | Scout, Trade and Split: every choice, a typed amount, a pick from end to end with a snapshot in the middle |
+| `chapters/big_pages.gd` | Every page of every kind of big view at 1280x800, 1920x1080 and 3840x1050 (`big_<what>_<size>_<page>`): one height per view, two pages at most at 1280, the spinners in line with their labels |
 
-The claims a frame cannot make: the card is a visible `Window` over the sheet's `CanvasLayer` (read off
-`RungCardController.card()`), it dismisses, and an UNWORKED source's footer carries no `Show on map`
-(there is no crew to stop or finish). The sheet's strip passes its own wire source to the rung card; a
-tile that is not in `forage_patch_lookup` (every `ui_preview` fixture) opens its track only because of
-that, which is why this chapter fails if the sheet's handlers fall back to the board's lookups.
+They render with `UiScaler.fit_in_harness`, so 1280x800 is the game's own 1280x800 with its interface scale; the other
+chapters draw at scale 1, where type looks smaller than in play. The big view keeps every page built:
+`job_readouts.gd` reads and presses a control on a page not turned to (`PAGED_NODES`, `on_a_page`).
+`ui_preview.gd`'s `_watch_pages` reads every frame about to be drawn, through the whole walk, and fails on
+anything drawn from a page not turned to; a saved frame is taken after the view has settled and cannot show it.
 
-The strip is read through `ForageFx.find_strip` / `strip_model` / `ladder_kind`, which answer in the old
-improvement-control STATE WORDS (`IMPROVEMENT_STATE_OFFERED` / `RUNNING` / `DONE`) so the older chapters'
-claims about a rung's state kept their shape. Claims about the retired face text (`≈N turns`, the pace
-colours, the DONE label, the pointer line, the crew-split sentence on the sheet) were deleted rather than
-re-aimed: nothing renders them.
+## `chapters/work_strip.gd` — the crew and the rungs of a site (issue #877)
 
-## Charted sheets carry no verdict sentence
+What a source's job, the tile card and the Work row say about a site. Its job frames are
+`work_strip_forage_job` (the next rung offered with a live Build), `work_strip_worked_job` (the rung
+in flight offers Cancel; its hover states the builders and turns) and
+`work_strip_hands_to_bench_one` / `_two` (the sim's `handsToBench` sentence as a warning note; an
+empty sentence says nothing).
 
-`Readout.verdict_text` answers `""` on every charted forage and renewing-deposit sheet, and the chapters
-assert that as an ABSENCE paired with the chart's presence (`FLOOR_CHART_META`) or the yields row, never
-alone. The hunt sheet's binding-limit sentence is still read through the same helper
-(`chapters/hunt.gd`). A curveless or finite deposit keeps `deposit_verdict`, asserted at the producer
-and on the extraction sheet. Claims that were only about the retired sentences' wording
-(`forage_kept_curve_verdict`'s crew clause, the stripped/held aftermath trio, the at-floor `stock_face`
-pair) were deleted, and `chapters/workings.gd`'s arrow and curve-draw claims now read the chart model's
-`reached_turn` / `settled_fraction` off `DrawerComposeController._last_chart_model`.
+## A charted take carries no verdict sentence
+
+A curveless or finite deposit keeps `deposit_verdict`, asserted at the producer. The arrow and
+curve-draw claims in `chapters/workings.gd` read the chart model's `reached_turn` /
+`settled_fraction` off `JobReads.last_chart_model`.
 
 ## Worked-source mark states (issue #412)
 
@@ -589,21 +571,10 @@ renderer skipped. One pair per condition, so a regression names which one broke.
 assertion is the one to be careful with — see the `RungGates.gd` row in `labor-ui.md` for why it needs
 a WILD sowable patch rather than the obvious tended one.
 
-## Band fission — the arrival drawer, and the dock's prose branch (issue #511)
+## Band fission — the dock's prose branch (issue #511)
 
-**THE ARRIVAL DRAWER HAS TWO ACTIONS AND ASSERTS NEITHER'S PRESENCE ANY MORE.** `expedition_panel` /
-`expedition_returning` carried a PAIR of claims about a third arrival action — a settle button
-offered to an arrived party and withheld from one under orders — and a band splits where it stands
-now, so the affordance is GONE rather than renamed and both claims went with it. The surviving
-assertion on the returning frame is that `Move` is still there, which is what tells a phase branch
-that built nothing from one that built the right thing. **The two frames still render**; only the
-callout's wording moved (`HudExpeditionVocab.EXPEDITION_AWAITING_CALLOUT` names the two actions the
-drawer builds, and only those).
-
-**A chapter that outlives a deleted `const` fails at LOAD, not at the call**, and that is the shape
-to remember here: those assertions referenced `HudComposeVocab.PARTY_SETTLE_ACTION` after the
-vocabulary block was retired, so `chapters/band_expedition.gd` — `CHAPTERS[0]` — would not compile
-and the whole harness reported a bad chapter before writing a frame.
+**A chapter that references a deleted `const` fails at LOAD, not at the call**: `CHAPTERS[0]`
+then does not compile and the harness reports a bad chapter before writing a frame.
 
 **`event_dock_band_founded`** (`chapters/event_dock.gd`, appended last) renders a SPLIT and a split
 REFUSED at the ALERTS-ONLY floor, which is what proves the rung rather than showing two rows the
@@ -620,37 +591,18 @@ built from the code under test can only agree with itself. **They are the SIM's 
 from `server.rs handle_split_band` — a fixture in the shape of a retired handler asserts against a
 payload no server can produce, which is what these two were when `handle_settle_expedition` went.
 
-### The compose sheet's reset on close, and the unstaffed build
+### A job's reset on close, and the unstaffed build
 
-Two frames in `chapters/improvements.gd`, appended last. The behaviour is `labor-ui.md`'s and
-`selection-card.md`'s; what belongs here is the shape of the drive.
+**A press-driven state settles between presses.** A press rebuilds the controls and `queue_free`s the
+old row, which stays in the tree until the frame ends, so a node count taken in that window
+double-counts.
 
-**RETIRED — `compose_pool_take_full` / `compose_pool_take_freed`, with the shared pool they staged**
-(`docs/plan_standing_upkeep.md` §2.5). They were an A/B on ONE band at `idle_workers == 0` proving
-that the take and build steppers drew on ONE pool; there is one stepper on a sheet now, so the claim
-has no second control to make. `Readout.build_crew_value` / `build_crew_can_add` / `build_crew_plus`
-went with them, and **`Readout.stepper_count` replaced the set**: the surviving claim is the ABSENCE
-of any build control, asserted by COUNT rather than by a retired meta, since a re-added row would
-carry no tag and a tag search would pass vacuously.
-
-**Its one lesson outlived it, and applies to any press-driven state here.** A press rebuilds the
-controls and `queue_free`s the old row, **which stays in the tree until the frame ends** — so a settle
-between presses is load-bearing (without it the second press lands on the freed row and nothing
-moves), and any node COUNT taken in that window double-counts. `Readout.stepper_count` skips a control
-that `is_queued_for_deletion()` for exactly that reason; it read 3 steppers on a one-stepper sheet
-before it did.
-- **`compose_reopen_reseeds` drives the close through the real path** (`close_compose_sheet` → the
-  sheet's `closed` → `_on_compose_sheet_closed`), because the reset rides that signal; poking
-  `ComposeState` would assert the harness's own write. The PAIR is the claim — the edit must be
-  visible while the sheet is open, or "it shows the live crew on reopen" passes on a sheet that never
-  took the edit.
+- **`compose_reopen_reseeds`** sets a Max on the open job, closes it and reopens: the Max seeds from
+  the band's row again. The edit must be visible while the job is open, or the reopen claim passes
+  on a job that never took it.
 - **`tile_build_unstaffed`'s map and herd claims are DRIVEN** — a badge is drawn to a canvas and no
   assertion reads a glyph back off one, and `herd_summary_lines` is pure. Each group is a pair or a
   triple, "always warn" passing any lone positive.
-
-**One existing state was re-pointed**: `forage_crop_picker_sow` dialled its rung before the first
-open, which `_show_tile`'s close now re-seeds away — the plant twin of the trap `_compose_herd`'s
-docstring records. Open, dial, re-open.
 
 **And ONE fixture had to grow hands**: `herd_kit_swap_over_geared` staged six hunters AND six keepers
 on a band of ten idle, which the shared pool correctly refuses (the take clamped to four and the state
@@ -675,12 +627,12 @@ again. `herd_keeping_mid_build` is the new one (a herd mid-Tame; its claim has s
 `Keeping:` row's retirement — a build that IS being paid states nothing at all) and
 `forage_no_food_basket`'s neighbour `forage_reopened_crews` kept its name while its subject shrank
 from three crews to two — its keeping-stepper claims went with the stepper, replaced by ONE
-structural claim that the sheet mounts exactly one untagged stepper. The under-kept pair's third
+structural claim that the job mounts exactly one untagged stepper. The under-kept pair's third
 claim likewise moved from *"hunters do not hold a herd"* to *"a herd mid-build is not asking the pool
 for keepers"*, since the first is now true by construction: no crew on a source can reach the
 keeping.
 
-**The compose sheet's own turn estimate is worth FIVE frames and TWELVE `PASS`.** Three are one
+**The job's own turn estimate is worth FIVE frames and TWELVE `PASS`.** Three are one
 A/B plus a drag: `improvement_turns_lone_crew` / `improvement_turns_full_crew` (one patch, one floor,
 **BUILD** crews 1 and 4 — `≈20 turns` against `≈5 turns`) and `improvement_turns_learning_floor` (the
 same crew mid-DRAG at the Learning preset), all three in `chapters/improvements.gd`.
@@ -693,16 +645,16 @@ staged a source therefore quotes its build at `workers` builders whichever band 
 quoted a FASTER build (`learn_multiplier` scaled the accrual); a build crew is not pulling on the
 source, so the same builders now read the SAME estimate at both floors, and the non-vacuity companion
 is the take beneath it, which does still follow the dial. **A frame set
-that renders one crew proves nothing here**: the defect was a sheet quoting the sim's committed-crew
+that renders one crew proves nothing here**: the defect was a job quoting the sim's committed-crew
 answer, which renders a perfectly plausible number and simply never moves — so the A/B, not either
 half, is the claim, and the negative beside it names the frozen value. The drag is driven through
 `floor_changed(value, committed = false)`, the chart's live half, since only the live-refresh
-registry can make the box follow a gesture that must not rebuild the sheet.
+registry can make the box follow a gesture that must not rebuild the job.
 
 **`forage_reopened_crews` IS THE FRAME THAT PROVES ALL THREE CREWS ARE READABLE.** A band with
 `idle_workers == 0` whose every hand is on ONE patch — 4 gatherers, 3 builders, 2 keepers, three
 distinct counts so a seed that read the wrong field lands on a number the assertion names — reopened
-on that patch's sheet. It was unreachable while `improvementWorkers` / `maintainWorkers` were
+on that patch's job. It was unreachable while `improvementWorkers` / `maintainWorkers` were
 write-only: the steppers could only clamp at `idle`, so they opened at nobody with a maximum of
 nobody. Six `PASS`: the regime itself (`idle == 0`, without which every claim below is about an
 ordinary band), one per stepper opening on its own crew, the keeping stepper reaching PAST its seed
@@ -739,7 +691,7 @@ nobody is unaffected by an uncapped head count).
 `improvement_no_room_plant` (was `improvement_paused_plant`) and `improvement_stressed_advances`, one
 Stressed patch with only the FLOOR moving: above its 22 / 100 stock nothing stands above the floor and
 the face quotes NOTHING; beneath it the same patch reads `≈167 turns`. **The pair is the claim** — a
-lone negative passes on a sheet that stopped quoting turns at all, and a lone positive on one with no
+lone negative passes on a job that stopped quoting turns at all, and a lone positive on one with no
 predicate. The animal half is `herd_tame_stalled`, re-fixtured onto a Stressed herd composed at
 `FLOOR_MAX`, which is the reported case at its sharpest: ×2.00 is the largest multiplier on the axis,
 so an omitted predicate quotes the FASTEST estimate in the game for a build going nowhere. Its
@@ -877,10 +829,10 @@ exists. `wild_wheat` (`map_preview`, `band_panel_preview`) and `sedge` (`snapsho
 other harnesses' and untouched.
 
 **`forage_no_food_basket` is the newest frame** (`chapters/forage_accounts.gd`, appended last) and
-carries **fourteen** `PASS`, counting the two compose-sheet fit claims every state in that chapter
+carries **fourteen** `PASS`, counting the two job fit claims every state in that chapter
 takes. It is the reported tile — a wild basket of Tobacco 56% + Hay Grass 44%, which pays no calories
 at all — and it stands at the junction of the two defects arc #527's axis alias left behind: the
-worker cap read `max 1 worker useful here` beneath the sheet's own `13 clear it now` / `2 hold it
+worker cap read `max 1 worker useful here` beneath the job's own `13 clear it now` / `2 hold it
 after`, and the PER TURN box named the fodder and never the tobacco.
 
 **Its cap claim is a PAIR, and neither half is worth anything alone**: this patch clears
@@ -911,11 +863,11 @@ which must still cap at one worker however many hands stand on it.
 
 **`forage_cash_crop_gather` carries five `PASS`**: the crew composes at all,
 each of the tile's two materials is quoted, **each has a ROW OF ITS OWN**, and the FOOD row still
-reads. That last one is not padding — "quote the materials" is satisfied by a sheet that stopped
-quoting the food, and the frame exists because a cash-crop tile's sheet quoted neither. The
+reads. That last one is not padding — "quote the materials" is satisfied by a job that stopped
+quoting the food, and the frame exists because a cash-crop tile's job quoted neither. The
 two-rows claim is deliberately STRUCTURAL (`Readout.yields_account_number` per account) rather than a
 needle for the sum's digits: that needle collided with the food row's own `after` reading the first
-time it was written, which is a coincidence any numeric negative on this sheet is one tuning away
+time it was written, which is a coincidence any numeric negative on this job is one tuning away
 from.
 
 The partly-equipped arc (issue #520) is worth
@@ -930,10 +882,10 @@ The partly-equipped arc (issue #520) is worth
   same band say nothing, which is what pins that the two rows were divided by different numbers.
 - **`herd_hunt_gate_split` carries ONE**, and it used to carry four. ⛔ The other three were the
   crew-split sentence and its two negatives — *"the UNIFORM control appended to
-  `herd_hunt_gate_effort` (without which the claim passes on a sheet that annotates every band) and
+  `herd_hunt_gate_effort` (without which the claim passes on a job that annotates every band) and
   the PNG-less re-compose at a party that fits inside the armed run"* — retired with the line itself
   (`labor-ui.md` → "RETIRED — the hunt crew-split sentence"). What survives is the KIT line, which
-  is the sentence that replaced it on the same sheet. `chapters/hunt.gd`'s `EXPECTED_CHECKPOINTS`
+  is the sentence that replaced it on the same job. `chapters/hunt.gd`'s `EXPECTED_CHECKPOINTS`
   moved 377 → 374 with them — **the floor has to come down when a claim is retired on purpose**, or
   the chapter reports itself as having died part-way through.
 
@@ -949,7 +901,7 @@ current tally lives in `harness-band-panel.md`, stated once.*
 know about it**: three claims went with the account; the follow-up that gave a herd
 `material_per_biomass` / `per_worker_material` added four to `herd_hunt_pelts_only`; and the
 expedition half added three to `herd_hunt_pelts_raid`. **Every one moved a frame IN PLACE** — the
-crop-picker frames swapped a trade scalar for per-material clauses, the wolf's compose sheet went
+crop-picker frames swapped a trade scalar for per-material clauses, the wolf's job went
 from quoting nothing to `0.11 HIDE`, and its raid went to `≈5 GREY WOLF` over `2.75 HIDE`. A frame that changes its answer without changing its name is what
 makes that arc's history readable in one `git log -p`.
 
@@ -1061,13 +1013,12 @@ are what the five hover claims became: **a sentence registered here reaches the 
 failure they catch is the opposite of the old one — a hay sentence coming BACK and landing under
 Growth or Morale.
 
-**`band_hay_and_pen` is the frame that carries a BAND and a PEN at once**, which the drawer cannot do
-on its own: a player band's detail moves into the Band/City dock when one is present, so the dock
-states the band's `Fodder` ledger while the tile drawer states the starving pen's own
-`Fed: ⚠ 47% — 40% pasture · 7% fodder · short 11.3 feed/turn` share of it — **one word across both**,
-the pen row saying `fodder` as the band's store row always has. The dock is `SIDE_RIGHT` on purpose — a vertical dock is the TALL
-tier, which keeps the Fodder row STANDALONE rather than merging it onto Food, the SHORT tier's merge
-being `band_panel_preview`'s to hold. The chapter releases the panel and hands the reference band
+**`band_hay_and_pen` is the frame that carries a BAND and a PEN at once**: the Band/City dock states
+the band's `Fodder` ledger while the starving pen's herd is lit, both saying `fodder`. The pen's
+share and the band's ledger are not a total and its parts, so nothing sums pen rows into the band's.
+The dock is `SIDE_RIGHT` on purpose — a vertical dock is the TALL tier, which keeps the Fodder row
+STANDALONE rather than merging it onto Food, the SHORT tier's merge being `band_panel_preview`'s to
+hold. The chapter releases the panel and hands the reference band
 back afterwards, the raid block's own restore idiom, so a stranded reserved edge cannot move frames
 in later chapters.
 
@@ -1092,12 +1043,11 @@ both halves of the verb pair (`[]` against `[{…recipe_id: "baskets"}]`); and c
 out of the recipe's inputs — the forbidden implementation — fails both tooltip halves at *"20 fibre
 already cut"* against the 2 fibre · 0.2 hide the store really lost.
 
-### The compose sheet composes for the PANEL band, not the first one
+### A job composes for the PANEL band, not the first one
 
-**`compose_panel_band_hunt` / `compose_panel_band_forage`** (`chapters/hunt.gd`, appended last) guard
-`Hud._resolve_assign_band` once founding makes a second band reachable. **BOTH sheets, because they
-are two separate injections of that resolver** — one passing says nothing about the other, and the
-playtest report named both.
+**`compose_panel_band_hunt` / `compose_panel_band_forage`** (`chapters/hunt.gd`) guard
+`Hud._resolve_assign_band` once founding makes a second band reachable. **Both jobs, because they
+are two separate injections of that resolver** — one passing says nothing about the other.
 
 **The ROSTER is the assertion.** Every other compose fixture in this harness is single-band, which is
 exactly why nothing here caught the defect: with one band all three rungs of the resolver agree, so a
@@ -1107,10 +1057,9 @@ unlike idle counts — a parent with NONE (its crew left with the expedition), t
 a stale render-time panel copy at 9 — so each wrong rung fails as its own number rather than hiding
 inside another's.
 
-Three claims per sheet, because they fail apart: the picker's rendered FACE (what the player read),
-the composed band ENTITY (what a commit would name), and the crew stepper's CAP (what stopped the
-player staffing the hunt). Sabotage-verified by restoring the bare `player_band()` fallback — exactly
-those six fail, at `Band 1` / entity 841 / a stepper capped at 0, and nothing else in the run does.
+Three claims per job, because they fail apart: the band the job names under `Who` (what the player
+reads), the composed band ENTITY (what a commit names), and the crew stepper's CAP (what stops the
+player staffing the hunt).
 
 **A leaked panel band is a real hazard in this harness**, and the shape to know: `tile_panel_band`
 sets one through the real `render_band` path and never clears it, so every chapter after it runs with
@@ -1122,50 +1071,16 @@ correct live behaviour, an unresolvable panel entity being a band that has left 
 ### …and on a WORKED source it opens on the working band, and a switch re-seeds
 
 **`compose_working_band_forage` / `compose_band_switch_forage` and their hunt twins**
-(`chapters/hunt.gd`, appended after the pair above) — four frames and forty `PASS`. The behaviour is
-`labor-ui.md`'s; what belongs here is the shape of the fixture and of the drive.
+(`chapters/hunt.gd`). The behaviour is `labor-ui.md`'s.
 
-**The roster is the assertion, again, and one band more than the pair above needs.** Three bands: the
-ladder's own answer works NEITHER source, and the other two work BOTH. With the ladder's band among
-the workers the tie goes to the ladder and the state passes with the rung removed; with only two bands
-there is nowhere for a band SWITCH to go that is also a working band.
+**The roster is the assertion.** Three bands: the ladder's own answer works NEITHER source, and the
+other two work BOTH. With the ladder's band among the workers the tie goes to the ladder and the
+state passes with the rung removed; with only two bands there is nowhere for a band SWITCH to go that
+is also a working band. The two standing crews differ and neither is `HudConst.WORKER_STEP`, so a
+re-seed is told from the no-standing-assignment fallback.
 
-**The two standing crews are 2 and 3, and neither may be `HudConst.WORKER_STEP`** — a stepper reading
-1 cannot tell a re-seed from the no-standing-assignment fallback. Both sit under either source's
-max-useful ceiling, so what is rendered is the seed rather than a clamp of it.
-
-**Four claims per state, because they fail apart**: the picker's FACE (what the player reads), the
-STEPPER (what a commit would send), the commit VERB, and the improvement control's PRESENCE. A
-vacuity guard rides between the two switches — the crew dialed to 0 on a band that really does work
-the source, asserting the sheet really does say `Unassign` and really does drop the control, without
-which "not `Unassign`" passes on a sheet that can no longer say it.
-
-**The `Band:` picker is driven with REAL POINTER INPUT** (`_pick_actor_band` in `chapters/hunt.gd`:
-the face, then the popup row, through `InputProbe`). `picker.emit_signal("item_selected", 0)` would
-call the connected lambda by hand and leave every step between a click and `on_pick` untested — the
-popup opening, the entry being reachable, and the engine deciding whether a pick is a CHANGE at all.
-An `OptionButton` runs at `ACTION_MODE_BUTTON_PRESS`, so the popup is up before the release exists and
-the two halves are driven apart. **Three things about driving a popup that are not obvious:**
-- **The popup is an EMBEDDED subwindow, and `push_input` un-stretches an event into canvas space
-  before forwarding to one** — so the press goes through `InputProbe.canvas_to_window`. A raw canvas
-  point misses it entirely.
-- **Hover feedback is not available**: `PopupMenu.get_focused_item()` answers `-1` for every pushed
-  motion, so a hover-search cannot find a row. The entry's point is derived from the popup's own rect
-  and item count, and `index_pressed` is LISTENED to so the derivation is CHECKED rather than trusted.
-- **The popup is FREED under the probe** — the pick rebuilds the sheet the picker hangs off — so the
-  teardown is `is_instance_valid`-guarded and the answer is read off a MEMBER. An unguarded
-  `disconnect` raises, which aborts the call, and an aborted GDScript call answers with its return
-  type's default: `0` is a legal entry index, so a "landed on entry 0" claim passes for a helper that
-  never finished.
-
-Sabotage-verified on two DISJOINT mutations: restoring the bare `set_*_band` write fails **eight** —
-the re-seed claims on both webs, reading `got Unassign` and a missing improvement control, i.e. the
-played defect — while the default claims stay green; returning `_resolve_assign_band()` unchanged from
-`_band_working_source` fails exactly **four**, the default claims, at `Band 2, got Band 1`.
-
-**Thirty-six existing frames moved with the standing-crew line's removal**, every one a compose sheet
-on a source with a standing crew, plus `herd_band_picker_b`, whose switched band now re-seeds to the
-`WORKER_STEP` floor instead of being hand-clamped by the chapter.
+**The band is switched with REAL POINTER INPUT** (`_pick_actor_band_job` in `chapters/hunt.gd`: the
+job's `Who` row, through `InputProbe`), and the press must leave the job open.
 
 ## Every band fixture states the forecast horizon
 
@@ -1227,7 +1142,7 @@ releases the panel and hands the reference band back before it ends, so a chapte
 starts where every other one does.
 
 **Every control is driven, not set.** The drawer's Trade verb is pressed (by
-`HudWidgets.VERB_BUTTON_META`, never by face), the send is pressed by `SEND_TRADE_CONFIRM_META`, the
+`Readout.press_verb`, never by face), the send is pressed by `SEND_TRADE_CONFIRM_META`, the
 hover and the click go through `HudLayer.notify_hex_hovered` / `notify_targeting_click` — MapView's
 `tile_hovered` / `targeting_clicked` edges — the party is raised through its
 stepper's `+` reading `PARTY_STEPPER_COUNT_META` back on each press, and each cargo row is loaded
@@ -1368,7 +1283,7 @@ COLOUR"; what belongs here is the shape of the drive and the two re-pointings it
   ways it used to fail: the wrong node type (a `Label` has no toggle), an unticked box (which would
   read as no declaration at all), and a disabled one (which cannot be undone).
 - **`compose_offer_no_hands` KEPT ITS NAME AND ITS FIXTURE AND ASSERTS THE INVERSE** (§2.5). It staged
-  a band whose every hand is on tile A and opened a sheet over an UNWORKED tile B, so the build pool
+  a band whose every hand is on tile A and opened a job over an UNWORKED tile B, so the build pool
   was empty and the box greyed out with its reason. **Declaring costs no hands now** — ticking
   declares a build the site's crew works — so the state it stages has no refusal left in it, and what it
   asserts is that the box is OFFERED, LIVE, and mounts no builders control of any kind. The precondition
@@ -1385,15 +1300,15 @@ COLOUR"; what belongs here is the shape of the drive and the two re-pointings it
   (§4.6a). The mechanism under it is gone: the keeping owes the rate at every fullness, so no rung
   declares a build-crew bar. `ForageFx.build_work_floor` / `build_work_floor_tooltip` and
   `BUILD_WORK_FLOOR_ABSENT` are deleted with it, since a scanner for a meta nothing stamps answers
-  `absent` on every sheet in the game — an assertion that cannot fail. The sheet mounts no build crew
-  row at all, so the surviving structural claim is `Readout.stepper_count` pinning the sheet at ONE
+  `absent` on every job in the game — an assertion that cannot fail. The job mounts no build crew
+  row at all, so the surviving structural claim is `Readout.stepper_count` pinning the job at ONE
   stepper, which is what catches a build control re-added under any meta, any label or none.
 - **TWO EXISTING CLAIMS WERE RE-POINTED, and both were asserting the bug.**
   `improvement_turns_*`'s *"amber while the crew is under it, and quiet once it is cleared"* was about
   the deleted note. And `herd_compose_reopen_fresh`'s precondition asserted that a WILD herd with Tame
   declared and nobody on it quotes a `Taming — 0%` METER — which is the one-way door in miniature. Its
   claim was never the meter: it is the stale-vs-fresh dict, and the baseline only has to establish
-  that the sheet is not ALREADY quoting the taming herd's 4%. It asserts the DECLARED state and the
+  that the job is not ALREADY quoting the taming herd's 4%. It asserts the DECLARED state and the
   absence of that meter instead.
 
 ## The rotting build sentinel, and the hand-off window (PR #557 review)
@@ -1470,9 +1385,9 @@ carrying no builders any more.
 ## The kit swap's A/B prices the build at the rung's own kit
 
 `chapters/compose_rungs.gd`'s `herd_kit_swap_bare_build` / `_geared_build` hold the hunt picker FIXED:
-the sheet does not price a build at its own picker's kit (`labor-ui.md` → "A BUILD IS PRICED AT THE KIT
+the job does not price a build at its own picker's kit (`labor-ui.md` → "A BUILD IS PRICED AT THE KIT
 ITS RUNG WANTS"). The claims are made on the PRODUCER — `build_turns_at` at the two kits' own resolved
-gear (`KitRoster.build_gear`) — and the two frames show the sheet is otherwise identical under both.
+gear (`KitRoster.build_gear`) — and the two frames show the job is otherwise identical under both.
 
 - **`BandFx.staff_builders(band_labor, workers, _kit_id)` accepts a kit id for call sites that dial
   one and carries no state**: the kit is the rung's own, never a band role's.
@@ -1527,7 +1442,7 @@ for the same reason as before, its claim having inverted.**
 - **The turn A/B is staged at `plant:tended`'s OWN shipped rot (0.5), not a fixture figure.** Both
   crews outrun it — `≈40 turns` at one hand, `≈6` at four, both GREEN — which is the shipped plant web
   being honest: no plant rung bleeds faster than one worker banks, so a lone builder is slow rather
-  than doomed. **The two `∞` states are reached at ZERO builders**, PNG-less on the same sheet: red
+  than doomed. **The two `∞` states are reached at ZERO builders**, PNG-less on the same job: red
   `∞` on the short-kept patch, and the HELD pace asked of the producer for the half that is not a
   failure.
 - **`build_pace` takes the CREW now**, because one wire value covers two states. The pair is asserted
@@ -1548,7 +1463,7 @@ for the same reason as before, its claim having inverted.**
   mark means anything rather than one frame sampling it.
 - **`tile_meter_stalled` is the two-producer EQUALITY made visible** — a half-built Cultivate on a
   patch drawn below its own floor, nobody on it. The card renders the sim's `⚠ Stalled 96%` and the
-  sheet answers `BUILD_TURNS_NO_ESTIMATE` for the same crew of zero, with the negative naming the
+  job answers `BUILD_TURNS_NO_ESTIMATE` for the same crew of zero, with the negative naming the
   reading a crew-gated work predicate produced (`held`). The precondition — the floor really does
   stand above this patch's stock — rides beside it, or the frame is about a patch with room to work in.
 - **`_hazard_states_all_marked` grew a SEVENTH state: the routing on the UNBUILT arm.** `built` forks
@@ -1557,47 +1472,18 @@ for the same reason as before, its claim having inverted.**
   defect denied by name. `tile_two_meters_live` renders the same walk PNG-less, with the precondition
   that `build_verb` answers SOW while `at_risk_rung` answers CULTIVATE — the shape in which the two
   per-source numbers name different rungs.
-- **The `held` FACE is rendered, not only asserted at the producer.** The A/B's own sheet is recomposed
+- **The `held` FACE is rendered, not only asserted at the producer.** The A/B's own job is recomposed
   over the kept reference tile — **the same coordinates**, so the composition survives the swap and the
   only thing that moves is the shortfall — and the face reads `— held` where the short-kept one reads
   `— ∞ turns` at the identical crew of zero.
 
-## The compose sheet's fit waits a second frame (`docs/plan_standing_upkeep.md` §4.6b)
+## `chapters/selective_gather.gd` — the species lines, and what they cost (the selective gather)
 
-`improvements.gd` carries a claim that the land card's `At risk:` block names the ROLE that pays
-(`selection-card.md` → "…BUT IT NOW CARRIES A REMEDY SUB-ROW"), sabotage-verified by dropping the
-append.
+**This chapter reads the patch's job.** A "chip" below is a `Carry home` or `Crop` plant line
+(`job_readouts.plant_rows`), and the job states no standing biomass, role art or committed-crop
+chips.
 
-**ONE FRAME MOVED, AND IT MOVED BECAUSE A LATENT FIT RACE WAS FIXED RATHER THAN BECAUSE THE COPY
-GREW.** `forage_fodder_locked`'s compose card rendered **782px against a panel demanding 789, with the
-internal scroll DISABLED** — precisely the clamped-short state
-`_assert_compose_sheet_card_holds_its_content` exists to catch, and the only state in the corpus
-within one line of that boundary.
-
-The cause is in `ComposeSheet.refit`, not in the fixture: it waits ONE frame, then `_fit_width`s the
-card and reads `_body.get_combined_minimum_size().y` **in the same pass**, so the height it fits to is
-the previous layout's wrapping. Lengthening the offered face's standing-price clause by three words
-was enough to make the two readings differ by 19px — one line. **`refit` now waits a second frame
-after the width fit**, and the state renders 801 (its correct fitted height) with every other compose
-sheet's card, panel minimum and body minimum **unchanged to the pixel** — measured across all eleven
-states that assertion rides.
-
-**The measurement that identified it is worth keeping**: print `card.size`, the panel's combined
-minimum and the BODY's minimum together for every state the assertion visits. `card − body_min` is the
-chrome `refit` used, and where that differs from the same subtraction on the panel, the two readings
-were taken at different widths.
-
-## `chapters/selective_gather.gd` — the species chips, and what they cost (the selective gather)
-
-**Appended LAST in `CHAPTERS`**, after `trade`, so no existing frame moves. Twelve frames and
-fifty-two `PASS`. It ends by closing the sheet, resetting the compose source and handing the
-reference band back, so a chapter appended after it starts where every other one does.
-
-**THERE ARE TWO CHIP STATES AND THEY ARE ASSERTED OFF `HudWidgets.SPECIES_CHIP_STATE_META`, never off
-ink** — a filled pill is a thing an assertion cannot measure, and the meta is what lets a claim be
-about the CONTROL. The retired third state (*default-included*) is why the meta existed at all; it is
-still the right instrument, because the frame now carries the distinction as a pill's PRESENCE and a
-scan cannot read that either.
+**A plant line has two states, on (underlined) or off**, read off the rendered lines.
 
 **THE PRESSED CHIP IS THE ONLY CHIP THAT MOVES, and that is the regression this chapter guards.**
 Measured in play on a basket of two — Tobacco Fields 57% beside Wild Grapevine 43%, both drawn as
@@ -1612,7 +1498,7 @@ by unticking the other two — which makes it the one state in this chapter that
 and so the only one that can see a second press land on the first press's own answer.
 
 **The other subject is the PRICE, and no picture can judge it.** The defect this chapter is written
-against is a sheet SITTING STILL when a chip is ticked, which renders a perfectly ordinary readout —
+against is a job SITTING STILL when a plant is ticked, which renders a perfectly ordinary readout —
 so every price claim is a RELATION between two rendered readings of the same tile, never a magnitude
 compared against a constant the fixture also states.
 
@@ -1620,7 +1506,7 @@ compared against a constant the fixture also states.
 |---|---|
 | `forage_take_default` | with nothing ticked every chip reads SELECTED, the line says the whole basket comes home, and the whole basket's take + useful count are recorded as the baseline everything below is a relation against |
 | `forage_take_chip_priced` | two real presses on real chips move BOTH the quoted food and the useful-worker count — `0.96 → 0.15 FOOD` at 3 hands becomes `0.05 → 0.01` at 1 |
-| `forage_take_narrowed` | the sheet OPENS on the selection the band's own row carries, and prices it IDENTICALLY to the ticked one |
+| `forage_take_narrowed` | the job OPENS on the selection the band's own row carries, and prices it IDENTICALLY to the ticked one |
 | `forage_take_zero_food` | a plant paying `0.0` food is PRICED — a live `1.22 → 0.18 FODDER`, no food row, no *not priced* aside |
 | `forage_take_unquoted` | a selection the WIRE priced no rate for quotes nothing, in words |
 | `forage_take_absent` | **the OTHER silence, and it says NOTHING** — a selection naming plants this tile no longer grows quotes no take and prints no sentence, in particular not the frame above's. The composer's own reason is asserted directly (`SELECTION_REASON_ABSENT`), that two-state split being what keeps the surviving sentence off this state; judged with the frame above and with a third claim neither may swallow: a crop paying `0.0` food is FULLY QUOTED |
@@ -1632,28 +1518,18 @@ compared against a constant the fixture also states.
 | `forage_take_only_pressed_moves` | **the reported bug** — a basket of two, one chip pressed, the other exactly where it was |
 | `forage_take_last_plant_refused` | the last remaining plant cannot be unticked, and the row SAYS why in the consequence line's own slot |
 
-**THE TICK IS DRIVEN AS A POINTER GESTURE** (`_press_chip`, through `InputProbe`), because the tick
-is what broke: a state that wrote the selection into `ComposeState` and re-rendered would assert the
-harness's own write rather than the control's effect. A chip is a plain `Button` under a
-mouse-transparent face, so a press at its rect centre reaches it exactly as a player's does — and the
-press FREES that button (the compose block rebuilds), so the helper settles before anything is counted
-and the caller must not touch it after.
-
-**`_press_chip`'s RETURN IS NOT THE REFUSAL'S WITNESS**, and reading it as one is the trap that state
-walked into first: it answers whether a button was found and a pointer pushed at it, which is TRUE of
-the refused press too. What is declined is the MODEL's edit, so the verdict is read off the rendered
-chip (still selected) and the rendered sentence — plus the NEGATIVE that the line it replaced is
-absent, without which "states the reason" passes on a row printing both sentences at once. A fourth
-claim presses another chip and requires the sentence to be GONE, which is what pins the flag as a
-one-transaction memory rather than something the row keeps saying.
+**THE TICK IS DRIVEN AS A POINTER GESTURE** (`_press_plant`, through `InputProbe`): a state that
+wrote the selection into `ComposeState` and re-rendered would assert the harness's own write rather
+than the control's effect. The press rebuilds the lines, so the caller must not hold the button
+after it. A refused press is judged on the rendered line and sentence, not on the press's return.
 
 **THE SCARCE PLANT IS CHOSEN TO MOVE BOTH ARMS OF THE TAKE'S `min`** — the tile's smallest share AND
-its poorest converter — so a sheet that re-clamped the crew without re-pricing, or re-priced without
+its poorest converter — so a job that re-clamped the crew without re-pricing, or re-priced without
 re-capping, fails one of the pair.
 
 **THE PER-SPECIES RATES ARE DERIVED, NOT AUTHORED** (`_price_basket`). The wire's contract is an
 identity — `Σ(share × rate) == provisionsPerBiomass` — so three rates written freehand would describe
-a patch no server can publish, and the sheet's composition would then be checked against arithmetic
+a patch no server can publish, and the job's composition would then be checked against arithmetic
 that does not close. The fixture states WEIGHTS and normalises them against the patch's own
 basket-averaged rate, so the identity holds whatever that rate is; the hay meadow does the same one
 member at a time (`0.6 × (rate / 0.6) + 0.4 × 0 == rate`).
@@ -1664,16 +1540,11 @@ lands on `0.12` or `0.42` where the weighted mean is `0.24` — and a take is th
 clamps, so a frame showing a plausible number cannot separate the two answers. The chapter therefore
 calls `SourceForecast.selection_rates` directly for the merge, with a **single-species control** beside
 it (cotton alone must compose its own rate, unmerged) so the `0.24` is demonstrably neither plant's
-number by accident. The rendered frame's claim is the weaker, complementary one: the sheet draws ONE
+number by accident. The rendered frame's claim is the weaker, complementary one: the job draws ONE
 fibre row.
 
-**THE THIRD PLANT IS A CONTROL, AND THE FIT ASSERTION RIDES THE MERGED FRAME.** `wild_emmer` pays the
-whole cash tile's food and NO material, so `forage_take_cash_grain` can claim "no row" is
-distinguishable from a zero on the same basket. `forage_take_cash_merged` carries
-`_assert_compose_sheet_fits` / `_assert_compose_sheet_card_holds_its_content` because a narrowed take
-states every account the selection pays and this is the widest readout the sheet can produce — the nine
-standing fit states are all whole-basket sheets and cannot see it (measured: 300 demanded of 306
-usable).
+**THE THIRD PLANT IS A CONTROL.** `wild_emmer` pays the whole cash tile's food and NO material, so
+`forage_take_cash_grain` can claim "no row" is distinguishable from a zero on the same basket.
 
 **THE CASH TILE'S PATCH VECTORS ARE COMPOSED FROM ITS ENTRIES', never authored beside them** — the
 `Σ(share × rate)` identity the schema pins, on every account — for `_price_basket`'s reason one
@@ -1683,36 +1554,6 @@ whole-basket half of every claim is then checked against arithmetic that does no
 **THE ZERO-FOOD STATE IS A PAIR ON ONE BASKET.** Ticking the hay must state no food row; ticking the
 grain in the same meadow must still state one — without the second half, "no food row" passes on a
 readout that stopped stating the account. Fodder needs no knowledge, so the hay account is live beside the `0.0` this state exists for.
-
-**THE BRACKET'S CLAIM IS A DRIVEN PROBE, NOT THE FIXTURE'S NUMBERS.** Both surfaces read the wire's
-`standing_biomass` now, so the fixture's figures MATCH the tile card's split on purpose — a fixture
-that made them disagree would put two bracket sets for one basket on one screen and read as a defect.
-`_assert_bracket_follows_the_wire` instead moves ONE entry's published biomass to a value no share of
-this tile can produce, recomposes, asserts the chip followed, and restores it — PNG-less, so the
-frames after it are the frames before it.
-
-**`forage_take_narrowed` PAYS FOR A SECOND `_settle` EXPLICITLY.** `ComposeSheet.refit` waits TWO
-frames — width first, then the body's height at that width — and every other state here composes
-twice and pays that frame incidentally; this one composes ONCE on purpose (the selection must come
-off the band's row and nothing else), so without it the card renders at the previous fit's height.
-
-**Three existing negatives were re-pointed when the chips landed, and they were asserting a rule this
-arc narrows.** `ForageFx.GATED_CROP_NEEDLE` was `"Wild Grain"` — a plant name asserted absent from
-the whole compose sheet, to prove the retired crop LIST was gone. The chip row puts one chip per
-named plant back on that sheet, so all three states now name Wild Grain legitimately. What those
-states still claim is true and worth asserting — a sheet composing a plain gather offers no crop
-CHOICE — so the needle is `GATHER_SHEET_CROP_KEY_NEEDLE`, the chip row's SINGLE-PICK key (`Crop`),
-which appears only where a rung is in flight. A plant name is no longer evidence of a crop picker.
-
-**RETIRED — `forage_take_overstaffed`.** It staged a crew above the standing row's `workersNeeded`
-and asserted a chip-row idle warning that no longer exists: the crew stepper's own
-`max N useful here` note moves with the chips now, so a second sentence would be a second producer of
-one verdict. Its claim survives, sharper, as `forage_take_chip_priced`'s useful-count half.
-
-**A clean run is 346 frames / 1177 `PASS`, exit 0 — RE-MEASURED**, as this file's own rule says. The
-toggle fix added the two frames above and eleven claims net (four retired with the third chip state and
-the crop-picker distinction it carried, fifteen added across the subtraction, the regression and the
-refusal).
 
 ## `chapters/starting_loadout.gd` — the outfitting picker (issue #629)
 
@@ -1817,7 +1658,7 @@ somebody else's row.
 | `starting_loadout_take_refused` | ⛔ **a refused order rolls the food back with the picks.** The `−` above is out and unanswered, so the line previews `12`; a `starting_loadout` refusal puts the fibre back on what the band holds AND the line back on the wire's `Food 10 of 14`, the refusal line drawn under the meter and food lines. A card that kept previewing reads 12 for an order that never happened |
 | — (PNG-less, after it) | ⛔ **the back-to-back presses** (`loadout/take_back_to_back`, `_assert_card_holds_its_column`): a `−` that clears the refusal line, then a `+`/`−` pair on a kit row, each ONE `_settle` apart — so every render lands on the frame the previous two-frame fit finished. The scroll region must fit inside the card and the footer must end on it. These two claims fail without `_card.queue_sort()` in `_fit_expanded_height` (`starting-loadout.md` → "THE CARD IS RE-SORTED AFTER THE HEIGHT IS APPLIED"); presses with no settle between them share one frame and one sort and do not reproduce it |
 | `starting_loadout_take_capped` | ⛔ **the cap is the EXPANDED item list.** `big_game` stops at the SLED (five) rather than at its own six spears — with carry still left, so it is the SUPPLY that stopped it — `trapping` is then capped at zero with four traps still at home, and giving two sleds back frees it again: the one claim a per-row cap passes every other assertion on. PNG-less after it, **the carry binds a take row too**: hide clamps at its supply of 4, and fibre stops at 8 with 9 still at home, the pack full — `can_add` is BOTH caps |
-| `starting_loadout_bands` | two open windows, two orb rows, two tabs — and pressing the HOME band's tab renders its GRANT again, its own `/ 78 left` meter and not the take's `/ 18`. It is one of the two ways to a second band's card; the row's own `Open ▸` is the other, and has its own claim below |
+| `starting_loadout_bands` | two open windows, two needs, two tabs — and pressing the HOME band's tab renders its GRANT again, its own `/ 78 left` meter and not the take's `/ 18`. It is one of the two ways to a second band's card; the row's own `Open` is the other |
 
 **THE SUPPLY IS AIMED AT THE SHARED ITEM.** Sleds are the scarcest line on purpose, so the failure
 worth catching — two kit rows capped independently — is the one the fixture produces; and the walk
@@ -1838,72 +1679,9 @@ id, and `String(<int>)` is not a constructor GDScript offers — it RAISES, whic
 rather than failing a claim. It cost a run: the tab claims came back `[]` with two `SCRIPT ERROR`s
 above them. The panel stamps the id as text and the chapter's two finders use `str()`.
 
-**THE TAKE'S ORB ROW IS ASSERTED ON ITS DETAIL, not its label.** Both arms carry the same two labels
+**THE TAKE'S ROW IS ASSERTED ON ITS DETAIL, not its label.** Both arms carry the same two labels
 whatever the wording is, and the claim is that a take leads with its OWN band and NEVER says
 `unspent` — what a grant leaves unspent is gone on the advance and what a take leaves is not.
-
-### The orb's three live defects (the same reported screen)
-
-Two frames and twelve claims appended after the switcher block, before the shut.
-
-| frame | what only IT can say |
-|---|---|
-| `starting_loadout_orb_bands` | **the reported popover, fixed** — two loadout rows LEADING with different bands (`Brackwater — everything is picked` / `Thornhollow — 3 kits, 4 resources`) where the report showed the same sentence twice, both still wearing `Open ▸` |
-| `starting_loadout_over_budget` | ⛔ **an over-full band that is not moving is NOT warned.** A band holding 7 `big_game` (14 items) and 16 bone against a carry of 24 — 6 over — reads `0 / 24 left` in the calm ink, never negative; NO label on the card wears `WARN`; the `+` is shut and the `−` open on the over-full row; and the orb row is the READY arm, `Band outfitted` / `Windmere — everything is picked` at `ready`, with `carry over` asserted absent |
-| `starting_loadout_adopted` | ⛔ **an allocation this card never sent is the SIM's, and the card takes it whole.** Staged on the chapter's own fourth band: it draws what the band holds, the player orders one more, then its carry shrinks (20 → 14) and EVERY row is restated — including the one the player ordered, to a value the presses never reach, so "the published rows won" cannot be satisfied by a card that merely kept what it had. The orb row is asserted not to be the supply over-arm (`Band takes more than home holds`), and a last claim presses again and reads the composed ORDER, which is what says the send agrees with the card |
-| — (PNG-less, on the same band) | ⛔ **two presses in a row, and the FIRST one's echo must not pull the card back.** The two frames a server sends for a pair of quick presses are pushed in order, and the card must read the second press after each. The second frame is not decoration: without it the block passes on a card that ignores published allocations altogether. **Sabotage-verified** by making every published allocation adopt — exactly this claim fails, at `(4, want 5)`, and the rest of the run stays green |
-
-- **The `Open ▸` claim is a PRESS, not a reading.** Both rows wear the affordance whatever it reaches,
-  so the row's own button is pressed (`Q.turn_orb_popover_rows` hands the `button` back for exactly
-  this) and the SUBJECT is read off the card. The block runs with the card left on the HOME band by
-  the switcher block, asserted as a precondition — a press that ignored the row's subject would leave
-  it there and pass every wording claim on the screen.
-- **The over-carry state is staged the only way a client can reach it**: the SIM publishes an
-  allocation over the band's carry. The card draws a published allocation as-is (a second clamp here
-  would disagree with the sim's own), and the claims are the ABSENCE of a warning: the meter floored
-  at `0 / 24`, calm ink on the meter AND on every label (`_warn_labels_on_card() == 0`), and the
-  READY row. Each half alone passes on a card that merely changed its wording.
-- **The row's detail is asserted by EQUALITY against a literal** (`Windmere — everything is
-  picked`), with the retired `carry over` wording asserted absent.
-
-**History:** before the maintainer's rule this frame staged the opposite claim — `-6 / 24 carry left`
-in warn ink and a `Band over its carry` row — and before #732 the two-budget card's `-6 / 22 left`
-beside a row calling the band done.
-
-**A clean run is 450 frames / 2166 `PASS`, exit 0 — RE-MEASURED windowed on this tree** when the
-outfitting draft was deleted. **This chapter's own delta is FRAME-NEUTRAL** — `starting_loadout_resent`
-became `_reopened` and `_draft_kept` became `_adopted`, both renamed because their claims inverted —
-**plus sixteen assertions**, which is `EXPECTED_CHECKPOINTS` 120 → 136. The whole-run figures recorded
-before it (425 / 2008 here when the chapter landed, 446 / 2115 further down this file) do not
-reconcile with those two numbers, and that gap is drift accumulated un-recorded, as it has been every
-previous time. Measure; do not sum. **The `starting_loadout.png` top-left placement is a first-render
-race that PREDATES the arc**, attributed by measuring the pre-arc client beside it in the same
-environment (the swap-the-changed-files-to-the-merge-base method above).
-
-**THE TWO ORB FRAMES ARE A PAIR TOO, and the same argument applies**: either alone passes on an orb
-whose accent never moves, so both are taken on one registry with only the allocation between them.
-
-⛔ **ALL THREE OTHER HALVES OF THE REGISTRY ARE CLEARED FOR THEM, AND HANDED BACK AFTER.** The orb's
-accent is the highest-ranked entry's and `ready` ranks below everything, so any other row present
-paints both frames and they become evidence of nothing. **Clearing the band half alone was not
-enough** — measured: the orb came back `DANGER` on BOTH arms, off a pending narrative fork this
-long-lived HUD was still holding from the `telling` chapter — so the knowledge half and
-`_pending_forks` go too, and a precondition asserts the loadout row really is the orb's only entry.
-The fork and knowledge halves are written directly rather than through their setters, because
-`update_pending_forks` also AUTO-OPENS the fork panel, which would have put a card over these frames.
-
-**The accent is read off `TurnOrb._accent_color`, not inferred from the severity const** — a row can
-carry `ready` and paint nothing, which is exactly what a rank of 0 does. And the READY ink's
-separation from every palette's own `SIGNAL`/`WARN`/`DANGER`/`HEALTHY` is asserted **as data over all
-four themes at once**, with a second claim that the four are DISTINCT: without it, one hex pasted
-into four palettes passes as long as it clears each theme's accents, and it does not — it lands on
-loam's blue `SIGNAL`.
-
-Sabotage-verified three ways, each failing a DISJOINT set: `ready` returned to rank 0 fails **one**
-(the complete arm's accent, the orb coming back cream — the "silently inert" failure demonstrated);
-the producer falling silent once the pack is full fails **five** (the whole complete arm, including
-the rendered row and its `Open ▸`); and one hex pasted into all four palettes fails **two** (the
-separation claim at loam and the distinctness claim, `1 distinct of 4`).
 
 **THE FOOTER CONTROL'S FACE IS A PAIR, and neither half is worth anything alone.** It is read off the
 rendered button (never off a producer) with carry left and again with the pack full, and the claim
@@ -2084,9 +1862,9 @@ Two PNG-less blocks appended to `chapters/hunt.gd`, one 2x2 re-pointed in
   restated: it was `X == X` over a helper that no longer exists.
 
 **`herd_overdraw_agrees` is the one FRAME this arc adds**, appended LAST in the hunt chapter so no
-earlier state moves: the herd drawer's standing summary (`💀 3 hunters · +0.63 /turn ⚠`) beside the
-compose sheet's readout (`1.23 → 0.00 FOOD · ⚠ OVERDRAWS THE HERD`) — the reported pair, agreeing, on
-one source, with the sheet's own take deliberately ABOVE the row's steady rate so the mark is visibly
+earlier state moves: the herd's standing summary (`💀 3 hunters · +0.63 /turn ⚠`) beside the
+job's readout (`1.23 → 0.00 FOOD · ⚠ OVERDRAWS THE HERD`) — the reported pair, agreeing, on
+one source, with the job's own take deliberately ABOVE the row's steady rate so the mark is visibly
 not a comparison of the two. **It is EVIDENCE, not the claim**: the third surface is painted into
 MapView's canvas and only the driven block can ask it.
 
@@ -2478,9 +2256,7 @@ of the drive.
   figure would leave the new one out a second time.
 - **`_assert_card_within_root` asserts the DRAWN rect and the combined MINIMUM alike.** The rect says
   what this window did; the minimum says what the card would demand of the narrowest strip the dock
-  can ever be handed, and only the second survives a change of viewport. Made on both surfaces, since
-  the expanded log is where a row's minimum propagates hardest (`_log_scroll` disables horizontal
-  scrolling, which passes a child's minimum width straight through).
+  can ever be handed, and only the second survives a change of viewport.
 - **THREE DETAIL LENGTHS ON ONE FRAME, because the bound has three behaviours and no single row can
   show more than one.** A SHORT one (untouched — asserted as `not clip_text`, the flags rather than a
   width), a MEDIUM one past the bound that the row can still pay for in full, and the reported LONG
@@ -2515,18 +2291,6 @@ of the drive.
   a row that grows a control fails on a card rect three claims later, naming the symptom rather than
   the stale term. A third claim pins the link drawn in full at the floored strip, which is what the
   budget now pays for.
-- **`compose_sheet_over_event_dock` needs BOTH the frame and the index claim.** Stacking order is a
-  property of the CanvasLayer indices rather than of any rect, so no pixel comparison can state it;
-  and an index claim alone passes on a sheet that never opened. It also asserts the sheet's parent and
-  that `_sync_to_viewport` still resolves to the whole viewport under the new parent — the identity
-  transform of a sibling `CanvasLayer`, checked rather than assumed.
-- ⛔ **THAT FRAME PUSHES RAW ZERO INSETS FOR ITS ONE STATE, AND WITHOUT THEM IT IS A PICTURE OF
-  NOTHING.** The sheet floats beside the selection card, i.e. over the HUD's LEFT COLUMN — which is
-  exactly the band `_preview_push_event_dock_insets` keeps the bar out of — so at the ordinary insets
-  the two never share a pixel and the eye cannot judge which is on top. Zero insets are a real
-  configuration (a dock with no HUD column beside it); the state restores the ordinary ones after, and
-  a rect-intersection claim rides beside the frame as its non-vacuity guard.
-
 **A clean run is 370 frames / 1589 `PASS`, exit 0 — RE-MEASURED.** (It was 370 / 1581 before
 `docs/plan_standing_upkeep.md` §4.9 item 12c collapsed the plant web's crew noun. **NO FRAME MOVED IN
 COUNT and forty-odd moved in CONTENT** — every plant compose sheet, every plant work row and every
@@ -2554,19 +2318,6 @@ box rounds a pixel differently; the glyphs are complete and in the same place. T
 of those are the arc landing: `event_dock_band_founded` (a two-sentence prose refusal, 918px drawn, now
 sharing its shortfall with its label instead of overflowing the card) and `event_dock_narrow_band`
 (the deliberately squeezed 496px band, where the bound is meant to bite).
-
-⛔ **THE THIRD IS `forage_take_default`, AND IT IS NOT A DETAIL-BOUND FRAME AT ALL** — its compose
-sheet's card renders ~56px taller than its content. Attributed by isolation and then by measurement,
-and the first attribution was WRONG: with the sheet parented back onto the HUD and the compose
-`CanvasLayer` still created the frame differs identically, which pointed at frame timing and so at
-`ComposeSheet.refit`'s discarding `_fit_pending` guard. That guard was a real defect and is fixed — it
-coalesces now (`labor-ui.md`) — but the frame measures **identically before and after** it (card 766,
-content 683, chrome 83): both of that state's two opens land before the first fit resumes from its
-await, so the one fit that runs already measures the final body. The actual cause is `refit`'s own
-`chrome` term over-counting the header row, which is left as a separate decision. **The lesson is the
-method**: a plausible mechanism that explains the symptom is not the cause until the fix for it moves
-the number.
-
 
 ## The material half's frames and the five it retired (`docs/plan_standing_upkeep.md` §4.9 item 12)
 
@@ -2620,7 +2371,7 @@ change the assertion was about. `tier_hint` has no argument a pen can arrive thr
 reading is not expressible; **a future source parameter on it is the signal to rebuild the
 wild/penned equality**, and the assertion's own docstring says so at the point of edit. The fence
 still crosses real code in `_assert_a_pen_prices_on_the_hunters_carry`, which drives
-`DrawerComposeController._hunt_priced_herd` over `_corral_twin`'s pair — that helper survives, with
+`JobReadsHunt.hunt_priced_herd` over `_corral_twin`'s pair — that helper survives, with
 one caller instead of two.
 
 **`compose_rungs`'s `EXPECTED_CHECKPOINTS` moved 90 → 104, RE-MEASURED**: the const was raised to an
@@ -2684,12 +2435,9 @@ every shrinking band. And the two priority claims (freezing AND emigrating; free
 catch a branch inserted at the wrong height, which still answers a non-empty string and would look
 fixed.
 
-> ⛔ **THE ROWS ARE READ OFF `TurnOrb._entries`, NOT BY RE-RUNNING THE PRODUCER.** Producer 2 compares
-> the live size against `_band_labor.prev_band_sizes()`, which `update_band_alerts` OVERWRITES with
-> the live sizes immediately after building the attention array. A second `build_band_attention` call
-> therefore sees every band at its own current size, finds no decline anywhere, and hands back an
-> empty list that reads exactly like "no such row" — the first cut of this state failed all five
-> assertions for that reason and none of them were about the feature.
+> ⛔ **THE ROWS ARE READ OFF WHAT THE HUD HOLDS, NOT BY RE-RUNNING THE PRODUCER** (`needs_probe.gd`).
+> Producer 2 compares the live size against `_band_labor.prev_band_sizes()`, which `update_band_alerts`
+> overwrites, so a second `build_band_attention` call finds no decline anywhere.
 
 **`event_dock_death_brackets`** puts all three brackets in one frame at the default detail floor: same
 kind, same turn, same cause, only `bracket=` differing. Five assertions — the two promoted rungs, the
@@ -2767,23 +2515,12 @@ frame: BOTH facts (the orb brings it back; the turn ends it), because either alo
 stuck, plus the retired `forfeit` negative. Sabotage-verified two ways — unmounting the note fails
 both facts, trimming the second sentence fails the deadline alone.
 
-## The forage kit line, driven through the real sheet (`chapters/forage_accounts.gd`)
+## The forage kit line, driven through the real job (`chapters/forage_accounts.gd`)
 
-⛔ **THE FORAGE WEB HAD NO COVERAGE AT ALL, WHICH IS HOW IT STAYED MUTE THROUGH THE WHOLE LIFE OF THE
-LINE.** The hunt sheet was asserted from the start and the forage sheet never was, so nobody noticed
-that `DrawerComposeController` handed the hunt kit row `_compose.hunt_count()` and handed the forage
-row nothing.
-
-**`_assert_the_forage_kit_line_reaches_the_sheet` is DRIVEN through `_compose_forage` and reads the
-RENDERED label**, and that is the whole point: a claim made against `KitRoster.shortfall_line` would
-have passed for the life of the bug, because the arithmetic was never wrong — the crew never reached
-it. Four legs on one band with only the baskets held moving: short, owns-none, covered (silence, the
-control), and **an UNSTAFFED forage job**, which is Ray's exact frame — `workersOnQuotedJob` is `0`
-there, which is what made the symptom total silence rather than a wrong number.
-
-⛔ **THE SHEET IS CLOSED BETWEEN LEGS.** Re-opening on the SAME tile is not a source change, so the
-sheet is not rebuilt and the previous band's label is still hanging there — measured: all three legs
-read `1 of 3` off the first one before the close was added.
+**`_assert_the_forage_kit_line_reaches_the_sheet` is DRIVEN and reads the RENDERED line**: a claim
+made against `KitRoster.shortfall_line` passes while the crew never reaches it. Four legs on one band
+with only the baskets held moving: short, owns-none, covered (silence, the control), and an
+UNSTAFFED forage job.
 
 **Sabotage-verified** by removing the crew from the forage mount: all four legs fail, and the
 unstaffed one comes back `""` — the reported symptom, exactly.
@@ -2800,14 +2537,10 @@ first two, one that always says *pick a kit* passes the third — so the two are
 with only the selected kit moving, plus an explicit claim that the sentences differ.
 
 ⛔ **THE KIT IS SET AFTER THE COMPOSE, NOT BEFORE.** `reset_hunt_source` clears the composed kit, so a
-selection made ahead of it is thrown away and the sheet re-resolves the job DEFAULT — which names a
-weapon, so the `none` state silently became a second copy of the armed arm and read `they need
-weapons`. Caught by the pair; it is the reason the pair exists.
-
-⛔ **AND THE ARMED PEN LINE IS CAPTURED AS TEXT, NOT HELD AS A NODE** — the re-compose rebuilds the
-sheet, so a `pen_sheet` reference read afterwards answers for the state that replaced it. **The pen
-fixture is a DOMESTICATED herd and a different species** (`Red Deer`): it keeps the mammoth's combat
-terms, not its name.
+selection made ahead of it is thrown away and the job resolves the DEFAULT — which names a weapon.
+**The armed pen line is captured as text, not held as a node**, a re-compose rebuilding the job, and
+the pen fixture is a domesticated herd of a different species (`Red Deer`) with the mammoth's combat
+terms.
 
 Sabotage-verified two ways, DISJOINT: hard-wiring the ARMED remedy fails the two unarmed claims,
 hard-wiring the UNARMED one fails the three armed claims.
@@ -2858,7 +2591,7 @@ they ask `KitRoster.effective_tiers` now, which is the producer the line used to
 
 **`hunt.gd`'s `GATE_SPLIT_COVERED_KIT_HINT` INVERTED to `""`.** It asserted the clause STAYS at full
 coverage, arguing a player needs a `3 of 3` to watch become `3 of 4`; Ray's rule overrides that, and
-the baseline it preserved is exactly what made the sheet say something meaningless every frame.
+the baseline it preserved is exactly what made the job say something meaningless every frame.
 
 ⛔ **AND A FIXTURE BUG SURFACED WITH IT.** `fixtures_band.kit_condition_rows` derived `count` from
 `workers_holding`, which parts company with ownership on an UNSTAFFED job: the band owns crooks and
@@ -2958,13 +2691,6 @@ shipped format at the fixture's own terms EQUALS that spelling, which is what st
 away from the constant it quotes. The two negatives (`SPEAR_SHORT_CLAUSE`, and the idle wording at the
 same cap) are literal for the same reason.
 
-**ONE EXISTING FRAME MOVED, AND IT MOVED TIGHTER.** `tile_panel_compose_forage` — the first compose
-sheet of the chapter that runs after `hunt` — renders its card ~300px SHORTER, ending under its
-`Harvest` button instead of trailing dead space, every glyph unchanged. That is `ComposeSheet.refit`'s
-documented fit sensitivity to the sheet rendered before it, and the new frame is the correctly fitted
-one. Measured by disabling the block's one call and diffing the whole set: **421 of 422 frames
-byte-identical**, that frame the only mover.
-
 ## The `workings` chapter, reworked to the three surfaces (issue #650)
 
 **Twenty-three frames and one hundred and fifty-nine checkpoints**, `EXPECTED_CHECKPOINTS` **159**
@@ -2979,7 +2705,7 @@ written down: a delta on a stale count sets a floor the chapter can fall through
 
 **FOUR FRAMES WERE RETIRED WITH THE `Workings ▸` POPUP** — `workings_two_seams`, `workings_over_cut`,
 `workings_runway` and `workings_idle` — and their claims did not go with them: they are re-made
-against the tile card's rows, the two compose sheets and the ladder's producer, which is where the
+against the tile card's rows, the two jobs and the ladder's producer, which is where the
 branch says those things now. `workings_unopened` kept its name and its subject. **The chapter's whole frame set is twenty-three** —
 `workings_tile_card` / `workings_payoff_rows` / `workings_forestry_sheet` /
 `workings_extraction_sheet` / `workings_unopened`, the two ORDER frames
@@ -2995,7 +2721,7 @@ between them, last (issue #663).
 
 **THE TAKE-KIT PAIR PUSHES A ROSTER OF ITS OWN AND HANDS THE PREVIOUS ONE BACK.** The shared
 `BandFx.kit_roster_fixture()` carries no `extract` kit and its `none` does not list the job, so every
-deposit sheet earlier in the walk renders with no kit row; the states build the Sled, Woodcutting and
+deposit job earlier in the walk renders with no kit row; the states build the Sled, Woodcutting and
 Stone kits plus an extract-listing `none` locally, which keeps those frames where they were.
 `_wood_working` / `_stone_working` publish `offered_kit_ids` and a `default_kit_id` derived from their
 rung (`_default_kit_for_rung`, the sim's table), and every fixture that moves a rung moves the default.
@@ -3005,19 +2731,19 @@ rung (`_default_kit_for_rung`, the sim's table), and every fixture that moves a 
   `0 of 3 Woodcutting kits available` with the Woodcutting kit picked — the pair, so the silence
   cannot pass on a line that never renders.
 
-- **A felling wood and a gathering rock on ONE hex are the claim**: each sheet lists EXACTLY the
+- **A felling wood and a gathering rock on ONE hex are the claim**: each job lists EXACTLY the
   Sled kit, its branch kit and `No kit` — the roster carries both branch kits, so the other branch's
   being ABSENT is asserted by name beside the count — and marks exactly ONE entry `(default)`: the
   Woodcutting kit on the wood, the Sled kit on the rock. A job-wide default would mark one entry on both.
 - **The commit's line is asserted for `kit woodcutting`, `kit none` and `kit sledding`** — `none`
   being the one pick an omitted token would get wrong, an absent token meaning the working's derived
   kit.
-- ⛔ **THE ROCK IS OPENED STRAIGHT OVER THE WOOD'S OPEN SHEET, with `woodcutting` composed** — asserted as
-  a precondition. A commit CLOSES the sheet and a close clears the deposit source, so a rock opened
+- ⛔ **THE ROCK IS OPENED STRAIGHT OVER THE WOOD'S OPEN JOB, with `woodcutting` composed** — asserted as
+  a precondition. A commit CLOSES the job and a close clears the deposit source, so a rock opened
   after a close would drop the pick for that reason and the claim would say nothing about the
-  source-change reset. The same fact is why the `none` pick is written AFTER the sheet re-opens: a
+  source-change reset. The same fact is why the `none` pick is written AFTER the job re-opens: a
   kit written before the open is dropped by the open.
-- The pick itself is written through `ComposeState.set_deposit_kit_id` and the sheet re-opened, since
+- The pick itself is written through `ComposeState.set_deposit_kit_id` and the job re-opened, since
   the claim is about what the commit carries rather than about the popup; the pending entry each
   press writes is rolled back through `HudLayer.drop_pending_assign`.
 - **Sabotage-verified twice, disjointly**: `JOB_EXTRACT` dropped from `SOURCE_DEFAULT_KIT_JOBS` fails
@@ -3035,7 +2761,7 @@ NEXT TURN figures and render no deal row. Ground holding no such working is refu
   crew** — takes `[2.35, 5.40, 5.40, 6.95]`, next-rung takes `[2.55, 5.20, 7.50, 9.85]`, none of
   which the bare rate (`2.0 × w`) or the catalog deal (`2.0 × w`) lands on. At crew 3: NEXT TURN
   `5.40` (not `6.00`), `ONCE COPPICED 7.5` (not `6`). The stepper is then moved to 2 and both are
-  asserted against row 2, which is what says the sheet reads the row AT the stepper rather than one
+  asserted against row 2, which is what says the job reads the row AT the stepper rather than one
   fixed row. **The available line is the band's gear, read as the hunt's is**: the curve band
   (`_curve_band`) holds one sled and three axes, one WHOLE Woodcutting kit, so it reads `1 of 3` and
   then `1 of 2`; a band with three sleds and no axe reads `0 of 3` — sleds alone are no kit; `none`
@@ -3052,11 +2778,11 @@ NEXT TURN figures and render no deal row. Ground holding no such working is refu
 - ⛔ **THE SEAM IS RESET BEFORE THE STATE**, because the key is band · working · kit · floor · gear
   and says nothing about the fixture: the earlier wood states hold the BARE answer for the same key.
   The PENDING claim is read with no `await` after the open, the stand-in answering deferred as the
-  socket does — and on a CLOSED-then-settled sheet, since an open over an open sheet leaves the
+  socket does — and on a CLOSED-then-settled job, since an open over an open job leaves the
   previous render's `queue_free`d nodes in the tree for the rest of the frame and the claim would
   read those.
 - **`workings_forestry_kit_flagged_out_of_range` is `in_range: false` on the same authored rows**, and
-  the claim is that the flag HIDES NOTHING: the curve row at the stepper's crew is still on the sheet,
+  the claim is that the flag HIDES NOTHING: the curve row at the stepper's crew is still on the job,
   the take equals the in-range frame's, and the commit is live. The server's curve no longer zeroes a
   far crew, so a client reading the flag as "no take" is the defect this frame exists to catch.
 - **Sabotage-verified** by feeding `curve_chart_model`'s walk the bare `perWorkerBiomass × crew`:
@@ -3068,34 +2794,8 @@ NEXT TURN figures and render no deal row. Ground holding no such working is refu
 `defaultExtractKitId` pushed as `none`, so its kit claim is the working-first precedence: the wood's
 picker lists the Sled and Woodcutting kits and not the Stone kit, and — the wood standing on felling —
 opens on `woodcutting` rather than the job's `none`. The far wood authors a curve (`_authored_curve(true)`), and beneath the rate-home headline the
-sheet's `DEPOSIT_TAKE_AT_SOURCE_META` line must read the curve row's take at the stepper's crew by
+job's `DEPOSIT_TAKE_AT_SOURCE_META` line must read the curve row's take at the stepper's crew by
 equality — *Cut at the working: 2.35 wood a turn*.
-
-### ⛔ AND `workings_worked_buttons` IS THE WORKED/UNWORKED PAIR ON THE LAND CARD
-
-Appended after the two ORDER frames. The land's foot buttons are retired; a working's standing crew
-now rides its DOOR ROW (`selection-card.md` → "THE LAND CARD'S ROWS ARE THE DOORS"), and this is the one
-state in the corpus that stages a WORKED deposit — Ray's own card, two foresters on the wood — so it is
-where that row can be read at all. The frame keeps its button-era name.
-
-- **THE PAIR IS ON ONE HEX, which is what makes it a claim rather than a sample**: the band works the
-  wood and not the rock, so the Wood row wears the full-ink workers figure and its count while the
-  Stone row wears the dim figure alone. A mark that stated a count on every row satisfies the presence
-  half on its own.
-- **BOTH ROWS ARE STILL DOORS**: a crew of zero changes the mark, never whether the row opens its sheet.
-
-The stacked-button machinery below survives for the HERD's `Assign … ▸` cell, which is still a button.
-
-**THE HARNESS SIDE OF THE MOVE IS FOUR REPOINTINGS, NOT FOUR DELETIONS.** Every claim survived; what
-changed is where it is read from. `Q.find_button_by_text` matches a stacked cell on its first line
-and returns the PRESSABLE button under it (so every existing caller is untouched); `Q.action_button_face`
-is what a caller asserts against instead of `Button.text`, which is empty by construction on a
-stacked one; `Q.stacked_action_cell` / `_button` / `_summary` reach the parts; and `ui_preview.gd`'s
-`_forage_open_button` descends into the cell, the host's direct child now being that cell rather than
-a Button. `tile_panel`'s `_forage_summary_text` reads the summary through the cell for the same
-reason, and `compose_rungs`' survives-the-restate claim compares the CELL's instance id — the button
-under the face survives with it, and comparing the button against `get_child(0)` would compare two
-different nodes and fail on a drawer that patched perfectly.
 
 ### ⛔ THE TWO ORDER FRAMES ARE A FOG PAIR, AND THE REMEMBERED ONE IS THE WHOLE POINT
 
@@ -3121,14 +2821,14 @@ looks right on a live hex and drops the road from every REMEMBERED one.
 - **And the deposits' own position is asserted beside them**, because the move reorders the ONE
   producer both blocks are emitted from: Wood and Stone must still sit above `Foraging`.
 
-⛔ **THE CHAPTER STAGES ITS OWN BAND, AND WITHOUT ONE EVERY SHEET CLAIM IS ABOUT A CREW OF ZERO.** It
+⛔ **THE CHAPTER STAGES ITS OWN BAND, AND WITHOUT ONE EVERY JOB CLAIM IS ABOUT A CREW OF ZERO.** It
 runs LAST in `CHAPTERS`, so the roster it inherits is whichever one the twenty-fifth chapter left; a
-band with no idle worker clamps the compose sheet's stepper to 0, and that renders a perfectly
-ordinary sheet — no take row, no deal row, and the pointer line's *send diggers here first* arm
+band with no idle worker clamps the job's stepper to 0, and that renders a perfectly
+ordinary job — no take row, no deal row, and the pointer line's *send diggers here first* arm
 instead of its live one. **Measured**: that is exactly how the chapter first failed, on four claims
 that said nothing about the code under test. `BandFx.band_fixture()` is pushed through
-`update_band_alerts` at the top, and the crew the sheet SETTLED on is read back off
-`ComposeState.deposit_count()` rather than assumed — a deal asserted at a count the sheet refused is
+`update_band_alerts` at the top, and the crew the job SETTLED on is read back off
+`ComposeState.deposit_count()` rather than assumed — a deal asserted at a count the job refused is
 a claim about a number nothing on screen shows.
 
 ⛔ **IT PUSHES ITS OWN RUNG CATALOG, THROUGH THE REAL INGEST** (`Hud.update_deposit_rungs`, the deposit view of `update_ladder_rungs`). Every
@@ -3172,7 +2872,7 @@ bare, so no earlier state moves. The behaviour is `extraction-workings.md`'s —
 DISCARDED WHERE THE GROUND NEVER RENEWS"; what belongs here is the shape of the drive.
 
 **THE FIXTURE'S STOCK IS THE WHOLE DESIGN.** `_worked_down_quarry` sits at 700 of 2200, which is
-BETWEEN `extraction:quarry`'s own floor (`0.15 × 2200` = 330) and the sheet's omitted-token default
+BETWEEN `extraction:quarry`'s own floor (`0.15 × 2200` = 330) and the job's omitted-token default
 (`0.5 × 2200` = 1100) — the one band of stock where the discarded floor changes an answer instead of
 losing a `max` it was never going to win. A quarry at full stock composes a plausible number either
 way, which is why the existing `workings_extraction_sheet` could not see this: it stands on
@@ -3188,7 +2888,7 @@ recomposing that subtraction in the chapter could only agree with itself.
 **THE CREW IS READ BACK, AND THAT IS WHAT MAKES THE TAKE CLAIM POSSIBLE AT ALL.** Composed at the
 default the cap was ZERO, so `clamp_deposit_count` clamped the band's three diggers away and the take
 went blank — a take asserted at an assumed crew would have failed for the wrong reason. The band
-fixture staffs three so the sheet SEEDS there rather than at the `WORKER_STEP` floor.
+fixture staffs three so the job SEEDS there rather than at the `WORKER_STEP` floor.
 
 **THE NARROWNESS CLAIMS ARE A PAIR ON THE RENEWING SCATTER, both directions** — the rung's 0.85
 winning at the default, and a dial of 0.90 winning over the rung. Either alone passes on a
@@ -3240,10 +2940,10 @@ detail and its control correctly stay green, which is the decomposition: the nam
 prose walk are different layers and neither stands in for the rung. `EXIT=1`, 2169 `PASS`. Restored:
 `EXIT=0`, **2173 `PASS`**, 0 `FAIL` — identical to the run before the sabotage.
 
-## A far herd is an ordinary hunt: the expedition sheet's states are retired, and the far sheets carry the party section
+## A far herd is an ordinary hunt: the expedition job's states are retired, and the far jobs carry the party section
 
-`docs/plan_civilization_steps.md` §One work party — the herd sheet's hunting-EXPEDITION branch and the
-forage sheet's range refusal are gone (`labor-ui.md` → "A FAR SOURCE IS AN ORDINARY SHEET"), and every
+`docs/plan_civilization_steps.md` §One work party — the herd job's hunting-EXPEDITION branch and the
+forage job's range refusal are gone (`labor-ui.md` → "A FAR SOURCE IS AN ORDINARY JOB"), and every
 state that existed to render them is retired with them rather than re-described: a frame keeping a
 retired state's name under a different picture is how a reader comes to trust a claim nobody makes.
 
@@ -3269,28 +2969,28 @@ is held to the same rule (19 tiles / 19 turns, one harvester, first load at 42).
 
 | claim | what only IT can say |
 |---|---|
-| the commit is `Hunt Here` and live | the sheet commits `assign_labor`, not a raid |
-| no `Detach a party` / `Away ` on the sheet | the retired expedition sheet's words did not survive under the ordinary one |
+| the commit is `Hunt Here` and live | the job commits `assign_labor`, not a raid |
+| no `Detach a party` / `Away ` on the job | the retired expedition job's words did not survive under the ordinary one |
 | the section's ONE line, by EQUALITY through the shipped formats | `6 tiles away · first load home in 19 turns` — and NO rate line |
 | no rot bullet in the PER TURN box | a walk nothing rots on draws none |
-| the PER TURN food headline EQUALS the reply's `rate_home` | one food number per source: the sheet promises the `netRateHome` the committed row prints |
+| the PER TURN food headline EQUALS the reply's `rate_home` | one food number per source: the job promises the `netRateHome` the committed row prints |
 | …with no `now → after` | a steady rate home has no walk to the floor|
 | the caption reads `ONCE RUNNING · PER TURN`, with no likely-take suffix | the caption fits the number shown — `next turn` a far party delivers nothing |
-| no retired eating text ANYWHERE on the sheet (`RETIRED_EATING_NEEDLES`, every label, not just the section) | the eat-first rule's lines — `Party ate`, `Needs … food a turn from home`, the eats-everything reasons, `don't eat`, `unsupplied`, `deficit` — did not survive the rule's retirement |
+| no retired eating text ANYWHERE on the job (`RETIRED_EATING_NEEDLES`, every label, not just the section) | the eat-first rule's lines — `Party ate`, `Needs … food a turn from home`, the eats-everything reasons, `don't eat`, `unsupplied`, `deficit` — did not survive the rule's retirement |
 | (on `herd_hunt_band_near` / `food_forage_band_near`) the caption still begins `NEXT TURN` | inside the apron the caption is untouched |
 | (PNG-less, on `herd_hunt_band_far`) `_with_home_rate` is the identity on an empty view and on a no-party reply | inside the apron nothing changes |
 | the recorded ASK carries the stepper's crew and `source_kind: hunt` | the section is priced at the crew being composed — the fixture's reply ignores the crew, so the rendered lines cannot say this |
 | the section speaks no `trip` / `turns away` / `Send` | the standing-assignment register |
 | the producer's edges (PNG-less, `work_party_section_lines`) | a reply with no walk states no line; a one-tile walk with a one-turn first load reads singular; no first load is the distance alone |
 | the section mounts | the liveness companion to the two absences below |
-| the far spine EQUALS the local hunt's | the far sheet is the same sheet plus a section, never a second grammar |
+| the far spine EQUALS the local hunt's | the far job is the same job plus a section, never a second grammar |
 
 **`herd_hunt_far_party_spoils` (#706)** follows `herd_hunt_far_party_small`: the far boar with a
 reply whose whole carried take rots (`rate_home` 0, `spoiled_rate_home` 0.08). Claims: the PER TURN
 box's rot bullet (`HudWidgets.WORK_PARTY_ROT_META`, read by `Readout.work_party_rot`) is
 `HudWorkVocab.ROT_ALL_FORMAT` (*All of it rots on the way home*) at `VERDICT_SLOW`, and the WORK PARTY section stays one line. The partial
-register is `food_forage_far_party`'s. The compose sheet keeps the taller state's height into
-`herd_hunt_band_near`, so that frame's sheet bottom edge moved when this state was inserted.
+register is `food_forage_far_party`'s. The job keeps the taller state's height into
+`herd_hunt_band_near`, so that frame's job bottom edge moved when this state was inserted.
 
 **`herd_hunt_far_party_small` is Ray's playtest case, re-staged for the model that ships**: three
 hunters (`SMALL_PARTY_*`) on a thin boar take, 4 hexes out from an apron of 2. Under the retired
@@ -3304,7 +3004,7 @@ the road (one hunter), and a first load at turn 8 — a 2-turn walk out, about 4
 | claim | what only IT can say |
 |---|---|
 | the section's one line by EQUALITY: the distance and the first load | the small caravan reads as an ordinary one |
-| no retired eating text ANYWHERE on the rendered sheet | this is the frame the eat-first rule told Ray his party was starving on — a retired line surviving anywhere on it is exactly the failure |
+| no retired eating text ANYWHERE on the rendered job | this is the frame the eat-first rule told Ray his party was starving on — a retired line surviving anywhere on it is exactly the failure |
 | the ask carries the three hunters | the frame is priced at Ray's crew |
 | the headline is `0.17` under `ONCE RUNNING · PER TURN` | the headline is the whole catch arriving home, the committed row's figure |
 
@@ -3323,7 +3023,7 @@ reply's rate home under the
 `ONCE RUNNING · PER TURN` caption.
 `food_forage_band_far` keeps its frame as the unauthored twin. **The deposit refusal went the same
 way**: `chapters/workings.gd`'s `workings_out_of_range` is `workings_far_party` /
-`workings_far_party_stone` now — the far wood and stone sheets mount the section, their headline reads
+`workings_far_party_stone` now — the far wood and stone jobs mount the section, their headline reads
 the reply's rate home in the working's MATERIAL, and the retired sentence is asserted absent.
 `ForecastFx.work_party_answer` reads an extract ask's authored reply off the `deposits` row matching
 the ask's `(x, y, material)`.
@@ -3352,8 +3052,8 @@ subtracted.
   no-transition claim; the identity claim stays green;
 - the caption forced back to the default past the apron → **EXIT=1, exactly 2 failures**, both webs'
   caption claims reading `NEXT TURN`; the two inside-the-apron caption claims stay green;
-- a retired `They eat everything they catch` label mounted on the sheet OUTSIDE the party section →
-  **EXIT=1, exactly 2 failures**: the whole-sheet eating claims on `herd_hunt_far_party` and
+- a retired `They eat everything they catch` label mounted on the job OUTSIDE the party section →
+  **EXIT=1, exactly 2 failures**: the whole-job eating claims on `herd_hunt_far_party` and
   `herd_hunt_far_party_small`; every section-equality claim stays green, which is why the claim reads
   every label rather than the section.
 
@@ -3363,60 +3063,28 @@ merged with the work party, not summed from either side.
 
 ## `chapters/crew_cap_parity.gd` — RETIRED with the crew stepper (#871)
 
-The chapter proved the compose sheet's `+` and the Work row's `+` read one ceiling. Neither `+` exists
-on a staffed source any more: the crew is the sim's, the row draws a read-only number, and the sheet's
+The chapter proved the job's `+` and the Work row's `+` read one ceiling. Neither `+` exists
+on a staffed source any more: the crew is the sim's, the row draws a read-only number, and the job's
 only crew control is the Max stepper, bounded by the band's working-age people. The file and its
 `CHAPTERS` entry are gone, and with them `SourceForecast.source_worker_cap_state`, `_composed_standing_row`
 and the row's `can_add`. The idle-count fixtures the chapter forced into agreement
 (`working_age` minus the rows) stay corrected.
 
-## The crew bar on the compose sheets (`chapters/forage_accounts.gd`, `hunt.gd`, `workings.gd`)
+## The Max stepper and the commits on a job (`chapters/forage_crop.gd`, `hunt.gd`)
 
-The behaviour is `labor-ui.md` → "STAFFED SOURCES ON THE COMPOSE SHEETS". The forage chapter keeps two
-frames, `forage_crew_split_sheet` (Max 3) and `forage_crew_split_sheet_stepped` (Max 2); the hunt chapter
-`herd_crew_split_sheet`; the workings chapter four claims inside `_crew_curve_states`.
-
-- **The patch authors its curve with a different `keep_hands` at every crew** (half a hand per worker), so
-  a sheet reading the wrong row lands on a figure the claims name. The sheet is staged on a band that works
-  NO patch, because a worked source states the snapshot row's own split and ignores the curve.
-- **The Max is set on the OPEN sheet.** A close resets the composition, which is how the first cut read a
-  Max of none at every step.
-- The claims: the bar counts the staffed crew; its keepers are the curve row's `keep_hands` at that crew in
-  whole people (`2 keep it up`, then `1 keep it up`); the hover begins with those words; and with the curve
-  in flight no keeper is drawn.
-- **The finders are shared.** `Readout.crew_split_marks` (`readouts.gd`) serves all three chapters, and it
-  skips a bar whose ANCESTOR is queued for deletion (`_is_being_freed`): a rebuild `queue_free`s the previous
-  generation's root, leaving its bar un-flagged and in the tree until the frame ends, and a node-only check
-  read the generation that had just been replaced.
-
-### The new controls' frames and claims
-
-- `forage_unstaffed` / `herd_hunt_unstaffed`: a source the band does not work, with no Max. The commit is
-  live (the sim staffs it) and the Max stepper reads `No max`.
-- `herd_hunt_max_set`: the same sheet capped at `HUNT_MAX_FRAME_CAP`. The stepper reads the number, the
-  staffed crew is held to it, and `Lower the max` is live.
-- `herd_hunt_short_of_spears`: the gear line. Three states, the last two being what the line must NOT
-  fire on: four spears in a pool of twenty-six (`Only 4 have spears — bare hands can't bring down a Wild
-  Aurochs, so M more stay home`, crew 4), a fully armed band at a herd-bound plateau (no line), and a pen
-  (no line; the sim answers `armed_crew == max_workers` there).
-- `herd_hunt_unassign` / `forage_unassign`: a source the band works offers `Stop working here`, live, and
-  KEEPS its rung control (the crew is the sim's, so a worked source always has a rung to take it to).
-- `compose_reopen_reseeds`: a Max set on the open sheet is on screen, the crew beside it stays the sim's, and
-  a reopen seeds the Max from the band's row (none).
-- **`Readout.stepper_value` is the sheet's crew number, not a stepper.** It is found by
-  `Q.find_live_meta_node`, which skips a subtree `queue_free` has flagged. `Readout.max_stepper_value` /
-  `max_stepper_text` read the Max; `Readout.COMPOSE_STEPPERS_PER_SHEET` is the Max stepper, one per sheet.
-- **A chapter that wants the forecast crew stages a band that works NO source.** A worked source states the
-  snapshot row's crew and ignores the forecast (`herd_graze_pen.gd` `_band_without_hunt_rows`).
-- **The retired pills' arithmetic is still pinned.** `Readout.crew_target_count(h._hud._drawercompose,
-  Readout.TARGET_CLEAR | TARGET_HOLD)` reads the chart model's `crew_to_clear` / `crew_to_hold` through
-  `DrawerComposeController.chart_crew_target`, so the engagement-aware and curve-aware targets stay asserted
-  against the sim's own arithmetic. The pills' face, disabled state and press are not asserted: they are gone.
-- **Fixtures carry the staffing.** The reference band's forage and hunt rows and the cultivating band's row
-  state `max_workers`, `hold_crew`, `reach_crew`, `keepers_staffed` / `kitted_staffed` / `bare_staffed` and
-  `useful_crew`, as the decoder would.
-- `EXPECTED_CHECKPOINTS`: forage_crop **69**, forage_accounts **228**, selective_gather **81**,
-  button_faces **5** (the pill half is gone; the policy rung's disabled-face probe stays).
+- `forage_unstaffed` / `herd_hunt_unstaffed`: a source the band does not work, with no Max.
+- `herd_hunt_max_set`: the same job capped at a Max; the staffed crew is held to it.
+- `herd_hunt_short_of_spears`: the gear line, with a fully armed band and a pen as the states it must
+  not fire on.
+- `herd_hunt_unassign` / `forage_unassign`: a source the band works offers to stop, and keeps its rung.
+- `compose_reopen_reseeds`: a Max set on the open job is on screen, and a reopen seeds the Max from
+  the band's row.
+- **A chapter that wants the forecast crew stages a band that works NO source.** A worked source
+  states the snapshot row's crew and ignores the forecast (`herd_graze_pen.gd`
+  `_band_without_hunt_rows`).
+- **Fixtures carry the staffing.** The reference band's forage and hunt rows and the cultivating
+  band's row state `max_workers`, `hold_crew`, `reach_crew`, `keepers_staffed` / `kitted_staffed` /
+  `bare_staffed` and `useful_crew`, as the decoder would.
 
 ## A rung slipping, beside its loss (`chapters/event_dock.gd`)
 
@@ -3472,17 +3140,17 @@ control), worded exactly, unchecked by default, with its one dim line; a ticked 
 line ending in the bare `follow` (`MAIN_SCRIPT.FOLLOW_TOKEN`) and an unticked one sends none; reopening a
 followed row seeds the box checked and the herd card's worked line reads `moving with the herd`. The
 commit line is captured off the real `assign_labor_requested` signal, and **each state clears the
-pending overlay first**: a commit leaves its optimistic row behind and the sheet seeds from the
+pending overlay first**: a commit leaves its optimistic row behind and the job seeds from the
 pending-aware map, so the previous state's `follow` would seed the next. The Work-tab row's frames and
 claims are `harness-band-panel.md`'s.
 
-## `chapters/migration_mode.gd` — the need sheet (issue #798)
+## `chapters/migration_mode.gd` — the need job (issue #798)
 
-The ticked box now swaps the sheet: frame `herd_need_checked` (it replaced `herd_follow_checked`)
+The ticked box now swaps the job: frame `herd_need_checked` (it replaced `herd_follow_checked`)
 asserts the `When the band needs meat` block is mounted, `Readout.stepper_count` is 0, and no yield box
 renders, and the commit line is asserted to carry `0 follow` (the zero-count token, then the bare
 `follow` last). The other three frames and their claims are unchanged, which is also the claim that an
-un-ticked sheet is the ordinary hunt sheet. The band states a `hunt_meals` row (2 animals' worth of food less half an animal) and the herd the
+un-ticked job is the ordinary hunt job. The band states a `hunt_meals` row (2 animals' worth of food less half an animal) and the herd the
 matching `keeping`; the chapter's sender authors the crew-take curve (0.5 animals a hunter, flat at 3.0,
 plateau 6) because the stock boar curve is room-bound at 0.07 animals and cannot reach a meal. The frame
 asserts the block reads `Sends 4 from its other work` (the first row reaching 2 animals, read off the
@@ -3614,8 +3282,8 @@ throwaway test, and all parse).
   player's words, followed by the snapshot, with a hover that says what turning it on does, and that
   turning it off emits `set_accept_own_gifts 0 off`).
 - **The dock is moved on purpose.** The harness's 1500px canvas clips the right dock, so the tab, the
-  faction page and the orb are judged with the dock LEFT, and the sheets (which live in the tile drawer,
-  covered by a left dock) with it RIGHT. `set_dock(SIDE_LEFT)` precedes everything: a panel built after
+  faction page and the orb are judged with the dock LEFT, and the forms on the left card
+  (covered by a left dock) with it RIGHT. `set_dock(SIDE_LEFT)` precedes everything: a panel built after
   another chapter inherits that chapter's persisted edge, and `set_dock` on the edge it already holds emits
   no reservation, so the HUD would not yield.
 - **Seven states, five kinds plus the reply**: an offer addressed to the player, a proposal, a counter to the
@@ -3670,39 +3338,15 @@ real builders make of the emitted payloads (`assign_labor 0 <band> tile belief 3
 33 9 1`, `build raise 0 33 9`, `build dig 0 33 9`), each gate at the producer (`RungLadder.tile_track`)
 per branch, and the dry-store stall as an amber aside on a still-open rung.
 
-⛔ **A stale card is in the tree.** The road ladder's popup from earlier chapters still holds open rows
-(`route:paved_road`), so the press helper filters rung rows by `<branch>:` — pressing "the first enabled
-button" fires the road's. ⛔ **The map's belief lookup is pushed by hand** (`update_tile_beliefs`): the
+⛔ **The map's belief lookup is pushed by hand** (`update_tile_beliefs`): the
 chapter has no `MapView`, and a Work-tab row has no `tile_info`, so without it the site gate reads zero.
 
 
-## The tile card's DOOR rows are asserted through `ui_preview/door_query.gd`
-
-`DoorQ` (an all-`static` helper, preloaded by the chapters that need it) reads the markup `%TileDetail`
-actually holds: `meta_for(hud, row_key, nth)` finds the door meta wrapping a row's key cell (`nth` for a
-repeated key such as two `Road` rows), `press` emits the label's own `meta_clicked` with that meta,
-`hover_text` drives `meta_hover_started` / `ended` and reads the tooltip, `washed(hud, wash_hex)` lists
-the doors wearing a given `[cell bg=` wash, and `all_metas` counts the doors on the card. **A claim made
-through it is about what is drawn and what a click does, never about the producer's own registry.**
-
-- `chapters/tile_branches.gd`: the Sacred site / `Food stores` doors (no door before the lesson, a readout
-  with the refusal on its hover, the exact crew line emitted after opening the sheet through the row),
-  the hover wash, the ended -> started churn guard (zero markup writes), the selected wash and its removal
-  on close, and the absence of the retired foot containers.
-- `chapters/workings.gd` (`_assert_every_door_opens_its_sheet`): Foraging, Wood, Stone and two `Road`
-  rows each open THEIR sheet / card (`ComposeState` kind + subject, the road card's index), readout rows
-  carry no door meta and open nothing, and the card holds exactly five doors.
-- `chapters/tile_panel.gd` (`tile_panel_standing`): the standing summary's facts on the Foraging row —
-  the trailing worker figure with the `4` and the `⚠` in WARN ink, and the hover's text, note and tooltip. The door marks are read off the rendered row through `door_query.gd`'s `row_markup` / `mark_text` / `mark_tint` / `mark_in_column` / `assert_marks` (one workers image per door plus one per readout that states a crew, none on any other readout, the image in the third column), asserted in `tile_branches`, `tile_panel` and `workings`.
-
-Sabotaged: an `open_door` arm that does nothing fails the Wood / Stone claims; a silenced
-`door_selection_changed` fails every selected-wash claim.
-
-## `chapters/band_orders.gd` -- the band-order sheets (#860)
+## `chapters/band_orders.gd` -- the band-order jobs (#860)
 
 Appended last in `CHAPTERS`. Frames `band_orders_stone_chief`, `_stone_yours`, `_wood_chief`,
 `_wood_short`, `_food_below`, `_food_above`, `_fodder`, `_hunt_chief`, `_hunt_yours`. Every button is
-found by its meta and pressed, and the line `Main.format_band_order` renders from the emitted payload
+found by its word and pressed, and the line `Main.format_band_order` renders from the emitted payload
 is compared with the grammar text. The fixtures reuse `chapters/workings.gd`'s deposits.
 
 ## `chapters/battles.gd` -- the battle panel and the cards below the event bar
@@ -3771,14 +3415,15 @@ the Leader tab's sentence.
 
 Fixtures are `chapters/camp_story_fixtures.gd` (a camp at (40, 12), a 14-strong army, a three-round and a one-round battle with a `round_log`, an occupation). Every round row is stamped with its `turn` and each battle with `started_turn` (`StoryFx.STARTED_TURN`); `later_turn` keeps the WHOLE log and restamps the later rounds one turn on (the sim's shape, never a sliced log), and `multi_turn_battle(camp, turns, per_turn)` builds an N-turn fight. `_multi_turn` renders a 2x3 fight as the new turn replaying (`camp_turn2_replay`, the clock asserted at turn 2's first round), the timeline dragged back to turn 1 (`camp_turn1_dragged_back`, caption `TURN 1 · ROUND`) and a reopen at the end of the whole fight with all six rounds marked (`camp_turn_reopen`), asserts the rounds sum to the cost across the turn boundary, and judges the marks at real scale on an 8x3 fight (`camp_turns_long_end`, `camp_turns_long_mid`). `_reinforced_and_crowded` (`EXPECTED_CHECKPOINTS` 219 -> 227) asserts a turn-2 joiner (`StoryFx.reinforced_battle`) is absent from turn 1's "of N", bar whole and drops (`camp_reinforced_turn1`), and that a 20x1 fight's `RoundMarks.placed_labels` never overlap, label the lit mark, draw all 19 dividers and draw no tick or divider through a label (the tick band ends above the label band) (`camp_turns_crowded`, `camp_turns_crowded_mid`). Frames: `camp_warning`, `camp_gates`, `camp_gates_sally`, `camp_replay_round2`, `camp_battle_verdict`, `camp_replay_one_round`, `camp_battle_unsettled`, `camp_troop_status`, `camp_occupied_band`, `band_wounded`. The fork-held claims run with the warning card up (no fork panel under it). The battle claims assert one count (replay sum == cost lines == feed phrase, both sides), one surface, no controls on a settled battle, the controls on an unsettled one, no decimal or `strength` in any Label, and the way back from the orb row and the battlefield mark without a replay. Wounded claims: the OOB bar carries an amber segment and its tooltip names the wounded; the band panel shows the one amber wounded line and hides it at 0/0/0. Recon claims: a following party reads "Recon (following <army>)", a sighted scouts entry (`StoryFx.scouts()`, synthetic key) is targetable and raises no warning, and `scouts_sighted` is Notable. `battles.gd` and `war_orders.gd` feed settled battles to `hud.battles().update_battles` directly, so the camp story's own battle path does not replace the panel they assert on. Claims asserted beside them: the three warning buttons send `militia=all`, a `follow_unit` expedition and a session ignore; the gates answers send `militia=all`, `unit_attack` and move targeting; the end-turn caption names the camp and clears; a skipped replay finishes, and a one-round battle still plays; the order of battle shows a bar per unit and a cross on a broken one; the band panel opens on the OCCUPIED banner; the follow button reads recon and a following party is named Recon.
 
-## `chapters/enemy_army_card.gd` — Strength, Readiness and the force card (#1003)
+## `chapters/enemy_army_card.gd` — Strength, Readiness and a force on one hex (#1003)
 
-Frames: `enemy_card_far` (no weapons read: "Not enough to judge", no bar, Readiness Unknown), `enemy_card_close` (the Strength
-range, the blue camp mark, the soldiers line, Worn with its chips and read turn), `enemy_card_followed`, `enemy_card_gates`,
-`enemy_card_last_seen`, `enemy_card_readiness_unknown`, then the force card: `enemy_card_force` (seven units, a two-level chain, a
-can't-make-out row, Strength unread), `enemy_card_force_units` (the same card scrolled to its rows) and `enemy_card_force_known`
-(every unit made out and read: the summed range and the shared leader as the title). A unit row is pressed and the single card is
-asserted to replace the force card. `camp_story.gd` adds `camp_warning_odds_unknown` (the odds bar with their Strength unread) and
+Another people's sighted army read on the panel and its big view. Frames: `about_army_far` (no weapons read),
+`about_army_close`, `about_army_followed`, `about_army_gates`, `about_army_last_seen`,
+`about_army_readiness_unknown`, then a force of seven units: `about_force_pick`, `about_force` (a two-level chain, a
+can't-make-out row, Strength unread), `about_force_known` (every unit made out and read) and `about_force_unit` (a Units
+row pressed). The shared big-view readers are `ui_preview/readouts.gd` (`open_about`, `about_row`, `about_drawn`,
+`assert_columns_written_out`, `assert_well_formed`).
+`camp_story.gd` adds `camp_warning_odds_unknown` (the odds bar with their Strength unread) and
 asserts the known bar's numbers; `order_of_battle.gd` adds `oob_unit_header_warnings` (a unit header with Strength, a Worn
 Readiness, Hungry and Near breaking). Fixtures: `StoryFx.CAMP_STRENGTH` / `ENEMY_STRENGTH_*`, `ArmyFx.readied`. Chips carry
 per-index node names (`Chip_0`, `Warning_0`) because two siblings sharing a name are renamed by the engine and no longer found.
@@ -3851,14 +3496,14 @@ Appended LAST in `CHAPTERS`, after `logistics_make_for`. Frames: `stores_open_wi
 - Every fixture states the sim's own shape: store contents, owner and `turns_until_lost` only on the viewer's
   own stores.
 
-## `chapters/logistics_fetch.gd` - fetching from a store and the tribe store sheet (#1077, piece 2)
+## `chapters/logistics_fetch.gd` - fetching from a store (#1077, piece 2)
 
 Ashfell (9401, camp 33,9; a storehouse at 35,9 and a pit at 36,9; `fetch_room` 40), a neighbour and a lone band.
-Frames: `fetch_sheet_pit_limit`, `fetch_sheet_pack_full`, `fetch_sheet_no_neighbour`, `store_page_fetch`,
-`fetch_sheet_from_card`, `store_goal_sheet_full` / `_scrolled` (twenty goods plus a goal-only one), `store_card_line`, `store_page_tribe` / `_tribe_unkept` / `_band_own` / `_falling` / `_building` / `_monument`, `store_page_long_1500x900` / `_3840x1050` (every material and several gear items: title and footer inside the card and window and outside the scroll, the last good scrolled to), `store_build_sheet`,
-`store_goal_sheet_no_leader`, `store_goal_full_list`, `tribe_works_open_row`, `offer_storehouse_chief`, `offer_storehouse_tribe`. REAL
+Frames: `fetch_sheet_pit_limit`, `fetch_sheet_pack_full`, `fetch_sheet_no_neighbour`,
+`fetch_sheet_from_card`, `store_card_line` / `_widest`, `store_job_abandoned`, `tribe_works_open_row`,
+`offer_storehouse_chief`, `offer_storehouse_tribe`. REAL
 presses (`InputProbe`) assert the sent lines: `supply_move 0 store 36 9 food_stores 9401 provisions 22`,
-`store_goal 0 35 9 goods_stores hide 19` / `... clear`, `... fibre 0` (`-` from Any), `... pitch 1` and `... salt 0` (goods it does not hold yet), `approve_proposal 0 9401`, and the tribe proposal approve.
+`approve_proposal 0 9401`, and the tribe proposal approve.
 The orb offers need the bottom-right corner, so the chapter clears the band panel's reserved strip first.
 `command_guard.gd` drives a store fetch and both goal forms; `xtask/src/command_guard.rs` checks the parsed
 store tile and goal fields (`expected_store`, `expected_goal`).
@@ -3919,3 +3564,31 @@ tri-state, a box that cannot go and its reason, one command per ticked leaf by e
 recall; muster on each that has it; no `food=`), the site flow Shared sites -> chart -> Send / ✕ -> Shared sites, the
 contract confirm first, Esc, and no `CheckBox` in the view. Frames `oob_site_mode`, `oob_recall_mode`, `oob_march_mode`
 and the real 3840x1050 `oob_march_mode_wide`, `oob_recall_mode_wide`, `oob_site_mode_wide`.
+
+## `chapters/land_panel.gd` — the panel along the foot of the map
+
+Canned facts for every kind of selection at a 1920x1080 and a 1280x800 canvas, plus the claims a
+frame cannot make: a stepper press sends `assign_labor` and the column nodes are reused, a click on
+the painting reaches the map and one on the text does not, a stage screen hides the panel and gives
+it back, and Esc closes the detail card before the panel. The prologue turns the painting's
+cross-fade off (`LandPanel.cross_fade`).
+
+## `chapters/small_map.gd`: the small map and the map view
+
+The corner stays put as land is found, the view takes the screen but for the turn orb and gives it back, and
+the small layout's `Map` link stands in the small map's place and reads as the overlay's name with its ✕.
+
+## `all_wards.gd`, `all_events.gd`, `needs_panel.gd`, `needs_view.gd`, `view_rules.gd`
+
+All wards / All bands, All events, the need in the bottom panel, `Needs you`, and which view closes which.
+Helpers: `tools/ui_preview/event_log.gd`, `needs_probe.gd`, `fixtures_needs.gd`. `turn_orb_click_probe` pushes
+real mouse events. `look_shots` takes `--only=all_wards` / `--only=all_events`.
+
+## `chapters/needs_fixes.gd`: what a need's link does and says
+
+Whose place a link opens, a place a leader runs, an ask nobody can cover, and the words beside them.
+
+## `chapters/job_hunt.gd`: the herd job
+
+Appended last. A herd's job state by state (worked, new, far with Leave it, cannot hurt, follow hunt,
+leader-run, tamed, pen), checked on `JobController.model()`, with each command line compared literally.

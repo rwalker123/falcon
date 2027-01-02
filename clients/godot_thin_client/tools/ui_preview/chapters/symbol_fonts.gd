@@ -20,12 +20,12 @@ const SYMBOLS := ["⌃", "ⓘ", "♻", "⚑", "⚒", "⚓", "⚔", "⚙", "⚱",
 ## HUD text sizes the strip is drawn at, and the tints sampled (plain, WARN, SIGNAL).
 const STRIP_SIZES := [16, 24]
 const STRIP_BG := Color(0.05, 0.07, 0.08, 1.0)
-## Above every docked HUD surface (`Main.HUD_LAYER` 101 … `OverlayPicker.POPOVER_CANVAS_LAYER` 105).
+## Above every docked HUD surface (`Main.HUD_LAYER` 101 upward).
 const STRIP_LAYER := 120
 const STRIP_MARGIN := 12.0
 ## Symbols per strip row.
 const STRIP_ROW_LEN := 22
-const HIGHLIGHT_ROW := "⚠ ★ ⚑ ⚒ ⚔ ⚱ " + MapView.EXPEDITION_STATION_GLYPH + " " + BandCityPanel.DEFAULT_STAGE_GLYPH
+const HIGHLIGHT_ROW := "⚠ ★ ⚑ ⚒ ⚔ ⚱ " + MapView.EXPEDITION_STATION_GLYPH + " " + "⛺" + SymbolFonts.TEXT_PRESENTATION
 
 var h
 

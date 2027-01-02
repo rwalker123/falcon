@@ -34,7 +34,7 @@ place.** While it stands its maker neither works nor owns the source (the sim's 
 again ends the promise, so a left site is never shared: it leaves the screen, the map and the Peoples row by
 itself, and an old refusal does not keep it (`_describe` skips `refused` while we have promised to leave). Its
 `LOOKS` table is the one look of each state (fill, alpha, edge, glow), shared by the Peoples row's swatches,
-the tile card's mark and the map. A place with no hex on the wire (a herd out of sight) is `NO_HEX`: it counts and is stepped to, draws
+the Shared sites card's mark and the map. A place with no hex on the wire (a herd out of sight) is `NO_HEX`: it counts and is stepped to, draws
 nothing on the map and reads `Out of sight` for its nearest band. No coordinate is shown anywhere.
 
 `WarnPlacesPanel` is a stage work screen (`HudStageVocab.ID_WARN_PLACES`, tab `Shared sites`), an
@@ -139,15 +139,16 @@ limit apply, and the wire line is unchanged. Countering a `stay_offer` keeps the
 the player name any tradeable good and amount (the leg editor, named not drawn), has no pack meter, and sends as
 `Ask for this`. The seed is `_warn_their_leg`.
 
-**Where it is entered.** Every other people with a place on a hex wears its name in its colour with a small
-hex mark on the tile card's title line (`SelectionCardController.people_mark_pressed`); it opens the panel
-on that place. The Peoples tab's row for a people with places is one button (`WarnPlacesRow_<faction>`:
+**Where it is entered.** Every other people with a place on a hex is named, in its colour, on the bottom
+panel's heading line (`LandPanelController._people_word` / `_people_quiet`). The name is a link only where
+`peoples_on` says so (a shared site or a hostile people), and pressing it (`SelectionCardController.press_people`,
+`people_mark_pressed`) opens the panel on that place. that place. The Peoples tab's row for a people with places is one button (`WarnPlacesRow_<faction>`:
 mark, `2 shared sites`, a swatch and count per open state, `→`; no row at zero shared sites; the hover is two
 lines, `You both work these places.` then `Open to ask them to leave.`, or `Open to send soldiers.` with no
 tribe). A waiting `demand` or `stay_offer` of THEIRS is one line on
 the waiting list (`Answer →`); our own outgoing demands and stay offers are not on it and not in its count (only
 what waits on us is), while outgoing treaty and peace proposals stay. The people's row counts only `answer`,
-`waiting`, `refused`, `paying`, `held_ours` and `held_theirs` (`WarnOffPlaces.ROW_STATES`) and the orb's row for
+`waiting`, `refused`, `paying`, `held_ours` and `held_theirs` (`WarnOffPlaces.ROW_STATES`) and the need for
 it opens the panel on that place; a band with exactly one
 such dealing opens it from the dock's flag. Peace and treaty rows are unchanged.
 
@@ -164,8 +165,7 @@ point), and a clear area narrower than a hex still centres it there. The screen 
 (`_pick_first`). Whatever it opens on, a place a caller named included, is shown on the map a frame later
 (`_reveal_pick`); a step or a pick moves to that place and selects its hex, and a hex already in the area leaves
 the map alone. Near a
-pole the map's own pan clamp stops a hex reaching the centre. The work bar rides its own canvas layer (100)
-above the shade, so the shade never dims it.
+pole the map's own pan clamp stops a hex reaching the centre.
 
 `StageController.is_showing(ID_WARN_PLACES)` decides the view: it is on only while the screen SHOWS, off while
 it is held behind another tab and while the stage is suspended for a map pick (`suspended_changed`).
@@ -208,7 +208,7 @@ the one `WarnOffController.before_sending`: before the chart opens for the butto
 where No keeps the ticks. The button is offered while they pay us, because breaking the deal is a legal move. A holding unit's Raze (only when
 `can_raze`, confirming), Take… (only when `can_take`, `take_band` preselected, greyed with no band of ours) and
 Recall are in `ArmyDetailColumn` and nowhere else. A herd is named by its species (`WarnSourceNames`, filled from
-the world herds); a tile reads `land at (x, y)`. The held-against orb row covers herds and jumps to the herd's
+the world herds); a tile reads `land at (x, y)`. The held-against need covers herds and jumps to the herd's
 hex while it is in view.
 
 ## Breaking a promise
@@ -284,7 +284,7 @@ saying soldiers left a site links to it, for their soldiers and ours.
 **An ask from another people opens on the stage and holds End Turn.** `DealingAskController` shows one
 `DealingAskCard` per dealing whose receiver is the player and whose sender is another people
 (`HudAskVocab.is_ask`), as the stage question `ask:<id>`. A second ask waits behind the first; `Not now`
-parks the card but its orb row (`ask_answer`, blocking) still holds the turn. Each dealing is asked once
+parks the card but its need (`ask_answer`, blocking) still holds the turn. Each dealing is asked once
 while it stands (`_asked`; the id leaves with its dealing). Buttons come from `HudAskVocab.buttons` per
 kind; a place-naming ask also has the map button beside its place (opens Shared sites on that place), and `Pay to stay...`
 and a stay offer's `Counter` open the Shared sites form. The orb lists at most `ATTENTION_MAX_ROWS` asks and
@@ -349,7 +349,7 @@ the desktop clamps a bordered window's height), each with asserted claims: the f
 place (Farm, tended patch, patch, deposit, land, herd by species) with its name and
 icon, the `2 / 3` stepper, the site stepper and its wrap, a site leaving the screen when either people
 leaves it, the reveal on open, the picked hex wholly in the clear area and clear of the card (at 1920x1080,
-3840x1050 and interface scale 1.15), and the centring of the tile card's name marks. The chapter's `warn_places_on_the_way_*` frames render the greyed button for a demand and an offer and the
+3840x1050 and interface scale 1.15). The chapter's `warn_places_on_the_way_*` frames render the greyed button for a demand and an offer and the
 place returning to its actions when the row is gone; the places view lights only the places, which
 `map_preview` asserts for a band's own hex. `map_preview`'s places
 states assert the shade, each state's
@@ -369,8 +369,8 @@ lit hex, the wrap seam, far zoom and the worked outline's colour for a player wh
 | `ui/HexRegionBorder.gd` | The one outer border of a group of touching hexes, shared by the map's people borders and `PlacesLayer` |
 | `ui/hud/WarnPlaceHeader.gd` | The place heading (icon, name, nearest words) shared by Shared sites and the ask card |
 | `ui/hud/RegardFace.gd` (`RegardFace`) | The regard face control and `specs(band_labor, faction)`; used by the Peoples row and the Shared sites card |
-| `ui/hud/hud_ask_vocab.gd` (`HudAskVocab`) | What counts as an ask, its sentence, buttons per kind and the orb row consts |
-| `ui/hud/DealingAskCard.gd` · `DealingAskController.gd` | The ask card, and the stage question per ask with the orb rows and `bring_forward` |
+| `ui/hud/hud_ask_vocab.gd` (`HudAskVocab`) | What counts as an ask, its sentence, buttons per kind and the need consts |
+| `ui/hud/DealingAskCard.gd` · `DealingAskController.gd` | The ask card, and the stage question per ask with the needs and `bring_forward` |
 | `ui/hud/hud_reply_vocab.gd` (`HudReplyVocab`) | Parses a sender-side command event into a reply row; the word table and timing rule |
 | `ui/hud/DealingRepliesPanel.gd` · `DealingReplyController.gd` | The `Answers` panel and its controller: de-dup, deferral, orb way back |
 | `ui/hud/PromiseGate.gd` | The break-your-word question and its classifiers |

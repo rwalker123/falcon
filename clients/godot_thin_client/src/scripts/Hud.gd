@@ -1,10 +1,8 @@
 extends CanvasLayer
 class_name HudLayer
 
-## Map-zoom rail (bottom-left nav cluster). `map_zoom_step` carries +1 (in) / -1 (out);
-## `map_zoom_fit` fits the map to the view. Main wires both to the single MapView zoom path.
-signal map_zoom_step(direction: int)
-signal map_zoom_fit
+## The hexes the Work page wants ringed on the map.
+signal work_places_lit(tiles: Array)
 ## The Production overlay asks to be closed (strip ✕, Esc): `Main` clears the map's overlay channel.
 signal production_close_requested
 ## A launcher asks for the Production overlay: `Main` switches the map's channel to it.
@@ -248,6 +246,8 @@ signal targeting_changed(info: Dictionary)
 ## Emitted when the player clicks a band alert; Main forwards it to
 ## MapView.focus_on_tile so the map pans to the band that raised the alert.
 signal alert_focus_requested(x: int, y: int)
+## A job opened or gave way to its hex: `Main` leaves the picked hex in sight on the map.
+signal selection_in_sight_requested
 ## The "Shared sites" screen's map view changed (`WarnPlacesController.places_view_changed`): `Main` hands it to MapView.
 signal places_view_changed(view: Dictionary)
 ## A place was picked on that screen: `Main` selects the hex on the map and brings it into view when it is off screen.
@@ -260,6 +260,10 @@ signal belief_place_show_requested(x: int, y: int, holder_entity: int)
 ## forwards it to MapView.select_occupant so the map selection ring follows the
 ## chosen occupant without a hex click.
 signal roster_occupant_selected(kind: String, id: Variant)
+## The screen's rects moved (`ScreenLayoutController`). `Main` forwards it to the map and the events.
+signal screen_layout_changed
+## The land panel let go of the selected hex (`✕`, Esc). `Main` forwards it to `MapView.release_selection`.
+signal selection_release_requested
 
 ## A CLIENT-SIDE note the player should see — an unanswered fork, a knowledge unlock, a command the
 ## transport could not seat. (Its first example was *"a refused quick-hunt"*, which retired with the
@@ -301,47 +305,32 @@ var _popover_layer: Control = null
 @onready var center_room: Control = $LayoutRoot/RootColumn/ContentRow/CenterSpacer
 @onready var left_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock
 @onready var right_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/RightDock
-@onready var bottom_bar: HBoxContainer = $LayoutRoot/RootColumn/BottomBar
-@onready var nav_backing: PanelContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking
-@onready var zoom_rail: VBoxContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail
-@onready var zoom_in_button2: Button = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomInButton
-@onready var zoom_out_button2: Button = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomOutButton
-@onready var zoom_fit_button: Button = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomFitButton
-@onready var zoom_level_label: Label = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/ZoomRail/ZoomLevelLabel
+@onready var corner: VBoxContainer = $Corner
+@onready var nav_backing: PanelContainer = $Corner/NavBacking
 @onready var victory_panel: PanelContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel
 @onready var victory_status_label: RichTextLabel = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel/Margin/VictoryLabel
 @onready var left_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll
 @onready var tile_panel: PanelCard = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll/LeftStack/TilePanel as PanelCard
 @onready var tile_detail: RichTextLabel = %TileDetail
 @onready var occupant_detail: RichTextLabel = %OccupantDetail
-# ONE card, ONE list, ONE drawer (docs/plan_tile_panel_layout.md). The chip strip carries the
-# tile's standing condition and never scrolls; `%SubjectList` is the selectable list of subjects on
-# this hex — the LAND first, then the bands and wildlife — and `%SubjectScroll` is the single,
-# height-capped drawer every one of them fills. Only one drawer is ever open, which is what bounds
-# the card: rows are ~30px, a compose block is 300+.
-@onready var tile_chips: HFlowContainer = %TileChips
-@onready var subject_list: VBoxContainer = %SubjectList
+# The card at the left holds an open verb's form; `%SubjectScroll` is its height-capped drawer.
 @onready var subject_scroll: ScrollContainer = %SubjectScroll
 @onready var subject_body: VBoxContainer = %SubjectBody
-# The 1px rule marking where the LIST ends and the DRAWER begins — without it the drawer's first
-# row runs straight on from the last wildlife row and the two blocks read as one list.
-@onready var subject_divider: Panel = %SubjectDivider
 # Early-Game Labor allocation UI (slice 3b), all runtime-populated containers:
 # the band's allocation panel (Working/Idle + assignment rows + Scout/Warrior + Move/Clear) and the
 # herd "assign hunters" controls. (The LAND drawer has no container of its own: its sheets open from
 # the door rows of `%TileDetail`.)
 @onready var allocation_panel: VBoxContainer = %AllocationPanel
-@onready var herd_assign_controls: VBoxContainer = %HerdAssignControls
 @onready var left_stack: VBoxContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll/LeftStack
 @onready var right_stack: VBoxContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack
 @onready var right_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll
-@onready var turn_orb: TurnOrb = $LayoutRoot/RootColumn/BottomBar/TurnCluster
-@onready var minimap_container: MarginContainer = $LayoutRoot/RootColumn/BottomBar/NavBacking/NavCluster/MinimapContainer
+@onready var turn_orb: TurnOrb = $Corner/TurnCluster
+@onready var minimap_container: MarginContainer = $Corner/NavBacking/NavCluster/MinimapContainer
 
 var hex_card: HexCard
 
 # The right dock's TERRAIN LEGEND CARD is gone, with `L`, `LegendController` and its Name/Count sort
-# header: the map's legend is the minimap picker's own popover now, keyed to whichever channel is
+# header: the map's key is the small map's and the map view's, for whichever channel is
 # painted (`.claude/rules/client/overlay-channels.md`). The left-dock COMMAND FEED is gone too: the
 # event dock (`ui/EventDockPanel.gd`, its own CanvasLayer) replaced it, and the client-side notes
 # that used to land in it are relayed out as `system_note_requested` instead.
@@ -390,16 +379,14 @@ var _selection: HudSelectionState = null
 # `_band_labor.world_herds()` / `_band_labor.pending_labor()` / `_band_labor.current_turn()` / `_grid_*` / `_band_labor.prev_band_sizes()` /
 # `_band_labor.forage_patch_lookup()` / `_band_labor.food_module_by_tile()` members live here now.
 var _band_labor: HudBandLaborState = null
-# The IDENTITY/LIST half of the selection card (HUD decomposition Phase 2b) — the tile-card header,
-# the condition-chip strip, the roster/subject list, the row clicks + the fresh-hex auto-select. It
+# What is picked on a hex: the roster, the presses on a name and the fresh-hex auto-select. It
 # is handed the SAME `_selection`/`_band_labor` instances; HudLayer relays its `roster_occupant_selected`
 # and re-renders on its `subject_changed`. The DRAWER + compose stay on HudLayer (Phase 2c).
 var _selectioncard: SelectionCardController = null
 # "What the player is dialing but has not committed" (HUD decomposition Phase 2c-1) — the forage /
-# hunt drawer compose blocks, the parties-zone party compose, and the open sheet's subject identity.
+# hunt drawer compose blocks and the parties-zone party compose.
 # Every former `_forage_assign_*` / `_hunt_assign_*` / `_send_party_*` / `_compose_kind` /
-# `_compose_subject` member lives here now. The `ComposeSheet` NODE lives on `DrawerComposeController`
-# beside the lifecycle that opens it — a model holds pure data, never a scene handle. This state is
+# `_compose_subject` member lives here now. A model holds pure data, never a scene handle. This state is
 # shared: BOTH HudLayer (the parties zone) and that controller (the drawer) hold the same instance.
 var _compose: ComposeState = null
 
@@ -412,10 +399,7 @@ var _forecast_query: ForecastQuery = ForecastQuery.new()
 # The selection card re-renders on EVERY snapshot; to avoid a one-frame teardown/reflow flash each
 # controller caches the last-rendered STRUCTURE of its widget, so an unchanged restate PATCHES the
 # existing nodes in place instead of freeing + rebuilding them (rebuild only on a structural change).
-# The chip-slot / roster-row caches (`_tile_chip_slots` / `_subject_row_keys`) moved WITH the
-# identity/list code into `SelectionCardController` (Phase 2b), the drawer-ACTIONS shape signatures
-# (`_forage_drawer_shape` / `_herd_drawer_shape`) moved WITH the drawer-action builders into
-# `DrawerComposeController` (Phase 2c-2b), and the drawer's RENDER diff state (`_tile_detail_lines_cache`
+# The drawer's RENDER diff state (`_tile_detail_lines_cache`
 # + the fit-flight/last-height guards) moved WITH the render dispatch into `SubjectDrawerController`
 # (Phase 2c-3).
 # The Food/Morale disclosure cluster (carets + the shared breakdown popover). Owns `_disclosure_state`
@@ -455,12 +439,8 @@ var right_dock: PanelDock
 # registers a (edge, size) contribution keyed by a StringName id; the whole HUD
 # insets by the summed per-edge totals.
 var _reservations: Dictionary = {}
-## **SURFACES THAT COVER A BAND OF THE WINDOW WITHOUT RESERVING IT** — the event dock today, keyed by
-## the same StringName id shape as `_reservations` and holding the same `{edge, size}`. They change
-## NOTHING about the HUD's own layout (that is what makes them overlays), and exist so a
-## FREE-FLOATING card — placed by arithmetic instead of by a container — can be told which band is
-## already covered. See `set_overlay_inset`.
-var _overlays: Dictionary = {}
+## Where everything stands: the corner, the events, the floating room. See `screen_layout`.
+var _layout: ScreenLayoutController = null
 # ---- The Telling (docs/plan_the_telling.md) --------------------------------
 # The turn-orb / attention / fork cluster (HUD decomposition Phase 1b, docs/plan_hud_decomposition.md).
 # The pending forks, stance axes, the cached `_band_attention` band half, the auto-opened set, and the
@@ -471,19 +451,22 @@ var _supply: SupplyController = null
 var _leaders: LeaderController = null
 ## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
 ## before every controller that hands it a surface.
+## The map view set the stage aside, and gives it back.
+var _stage_parked_for_map := false
 var _stage: StageController = null
-# The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the compose-sheet lifecycle and node, the
-# drawer-action builders, the two compose builders and the compose-only forecast/gate/picker layer.
-# HudLayer keeps the drawer RENDER DISPATCH and calls in; the two methods Main reaches by name
-# (`is_compose_sheet_open` / `close_compose_sheet`) stay here as thin delegators below.
+# The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the job
+# facts and presses, and the compose-only forecast/gate/picker layer. HudLayer keeps the drawer
+# RENDER DISPATCH and calls in.
 var _drawercompose: DrawerComposeController = null
 # The BAND/CITY PANEL (HUD decomposition Phase 2d): the panel handle itself, the three zone builders
 # (`band` / `work` / `parties`) and everything under them, the zone state that survives a snapshot
 # (filter / sort / page / open strips / party compose), the cycler + snapshot refresh, and the
 # map-focus routing the panel's own rows use. HudLayer keeps the drawer dispatch and the legacy flat
 # `%AllocationPanel` host that call in; the three methods Main reaches by name
-# (`set_band_city_panel` / `cycle_panel_band` / `focus_panel_band`) stay here as thin delegators below.
+# (`set_band_city_panel` / `cycle_panel_band`) stay here as thin delegators below.
 var _bandpanel: BandPanelController = null
+## The list the panel controller renders into, kept so its layout is let go of with it.
+var _list: BandCityPanel = null
 # The "Take it to…" rung card both the Work tab's rows and a source's compose sheet open (issue #877).
 # Constructed with the compose controller's collaborators and handed to both; its commands leave through
 # `_bandpanel`'s signals, whose relays are wired below.
@@ -498,6 +481,16 @@ var _bandorders: BandOrdersController = null
 # connects to `begin_move_band`; a band's verbs go through `_bandpanel.dispatch_verb`). Constructed AFTER
 # `_bandpanel` — it dispatches into it and `_drawercompose`.
 var _drawer: SubjectDrawerController = null
+## The bottom panel over the map, and the detail card's open state.
+var _landpanel: LandPanelController = null
+var _needs: NeedsController = null
+var _jobs: JobController = null
+var _worklist: WorkListController = null
+## The two big views that are lists: All wards and All events.
+var _wards: WardsController = null
+var _eventlog: EventLogController = null
+## The hex a ward line being pointed at stands on, for the map to light (`HudWardsVocab.LIT_NONE` for none).
+signal ward_lit(tile: Vector2i)
 var _warn_off: WarnOffController = null
 var _warn_places: WarnPlacesController = null
 # The BAND/EXPEDITION ATTENTION PRODUCERS + orb jump-routing (HUD decomposition). Owns the OTHER half
@@ -506,12 +499,6 @@ var _warn_places: WarnPlacesController = null
 # their "Jump →" (`on_turn_orb_focus`). Constructed AFTER `_bandpanel` (it holds it for the pen/awaiting
 # jumps); it emits its own `alert_focus_requested`, which HudLayer relays.
 var _attention: AttentionController = null
-# The BOTTOM-BAR CHROME PLACEMENT cluster (issue #324): on a HORIZONTAL Band/City dock it parks the
-# nav cluster + turn orb into that panel's single trailing rail and drops `BottomBar` out of layout, so
-# `ContentRow` reclaims the ~164px the stacked bar used to cost on top of the panel's own height. A
-# vertical dock is untouched. Constructed in `_ready` after `_connect_zoom_rail()`, since it MEASURES
-# the nav backing and that call is what applies the stylebox whose padding is part of the measurement.
-var _dockrow: DockRowController = null
 # The Production overlay's launch edge: `_bandpanel.production_requested` (the header's ⚒) and
 # `_bandorders.production_requested` reach `_production.launch`, so the controllers never talk to each other directly.
 ## The Production overlay's panel group (#993); open exactly while its overlay channel is active.
@@ -552,21 +539,20 @@ var _inset_left: float = 0.0
 var _inset_right: float = 0.0
 var _inset_top: float = 0.0
 var _inset_bottom: float = 0.0
-## The per-edge depths `_overlays` covers, measured from each screen edge. **A MAXIMUM, where the
-## reservations above are a SUM** — an overlay publishes how far in from the edge it is drawn, which
-## already includes whatever displaced it inboard, so adding two would double-count the strip they
-## share. Only the two horizontal edges are fed today (the event dock is the only overlay and it
-## docks top or bottom), and the other two stay at zero rather than being left out, so a future
-## overlay on a side edge needs no new arithmetic here.
-var _overlay_left: float = 0.0
-var _overlay_right: float = 0.0
-var _overlay_top: float = 0.0
-var _overlay_bottom: float = 0.0
-## The `MarginContainer` theme constant `set_right_column_bottom_clearance` writes, and a sentinel no
+## The `MarginContainer` theme constant `_apply_right_dock_margin` writes, and a sentinel no
 ## margin can hold, so "not captured yet" is distinguishable from a genuinely zero authored margin.
 const RIGHT_DOCK_MARGIN_BOTTOM := &"margin_bottom"
 const RIGHT_DOCK_MARGIN_UNCAPTURED := -1
+## The left dock's top margin, which steps down below the events.
+const LEFT_DOCK_MARGIN_TOP := &"margin_top"
+## The build stamp, at the top right of the room.
+const BUILD_LABEL_PAD := 8.0
+## Under the debug chat tab, which stands in the window's top right.
+const BUILD_LABEL_TOP := 44.0
+const BUILD_LABEL_FONT_SIZE := 13
+const BUILD_LABEL_COLOR := Color(0.85, 0.9, 1.0, 0.5)
 var _right_dock_margin_bottom: int = RIGHT_DOCK_MARGIN_UNCAPTURED
+var _left_dock_margin_top := RIGHT_DOCK_MARGIN_UNCAPTURED
 var _right_column_bottom_clearance: float = 0.0
 
 ## ---- THE COMPOSE LAYER: the write surfaces are drawn ABOVE the overlay bar -----------------------
@@ -585,31 +571,9 @@ var _right_column_bottom_clearance: float = 0.0
 ## references nothing on `HudLayer` at class-load time, so the `const` direction runs one way only
 ## (see `.claude/rules/client/hud-modules.md`).
 ##
-## ⛔ **THE BAND/CITY PANEL CHANGED SIDES, AND THAT IS A DECISION RATHER THAN A SIDE EFFECT.** The
-## sheet used to sit at `HUD_LAYER` (101), i.e. UNDER the panel's 103; at 106 it is over it, and
-## `ComposeSheet` IS a full-viewport `MOUSE_FILTER_STOP` dismiss catcher. So with a sheet open, the
-## first click anywhere on the Band/City panel is swallowed as a dismissal instead of reaching the
-## panel. **Intended, and not to be re-litigated**: no integer is both above 104 and below 103, a
-## click on the panel IS a click outside the sheet, and one click to put a transient write surface
-## away before using the persistent command centre is the wanted behaviour. The one case where the
-## sheet would be sabotaging its own affordance — its `Work tab` link, which sends the player to a
-## board on 103 — is closed by `DrawerComposeController._navigate_to_work_tab` closing the sheet as
-## it navigates. `.claude/rules/client/panel-framework.md` carries the long form.
-## **THE WORK INSPECTOR'S OWN LAYER, ONE ABOVE THE EVENT DOCK** (`docs/plan_standing_upkeep.md` §4.9
-## item 12d). The Band panel's work-board inspector is a persistent, NON-MODAL, viewport-centred
-## `WorkInspectorDialog` now rather than a strip inside the work zone, and it takes a layer for the one
-## property that makes the rehost work: a `CanvasLayer` child does not participate in any zone's
-## layout, so no expansion of that card can ever cost the board a row again.
-##
-## **ABOVE THE BAR (104) BECAUSE IT IS A SURFACE YOU WRITE INTO** — the bar is `MOUSE_FILTER_STOP` by
-## design, so a picker drawn under it is not merely obscured but unreachable, which is the same
-## autopsy `COMPOSE_LAYER_INDEX` below carries.
-##
-## ⛔ **AND BELOW THE COMPOSE LAYER, WHICH IS WHY THAT CONST IS NOW RELATIVE TO THIS ONE.**
-## `ComposeSheet` IS a full-viewport `MOUSE_FILTER_STOP` dismiss catcher with its card centred inside
-## it; a centred dialog drawn OVER it would take the clicks meant for that card and leave a modal sheet
-## partly unreachable. So the sheet stays on top and a click on this dialog with a sheet open is a
-## dismissal — exactly the trade already accepted for the Band/City panel itself.
+## **`WorkInspectorLayer`, ONE ABOVE THE EVENT DOCK**: the Trade tab's hover card lives on it. A `CanvasLayer`
+## child takes part in no zone's layout, and it sits over the bar, which eats its own clicks. It stands below the
+## modal layer (`compose_host`), so a modal sheet's clicks are its own.
 ## (The order of battle has no layer of its own: it is a work screen on the panel stage.)
 const WORK_INSPECTOR_LAYER_INDEX := EventDockPanel.LAYER_INDEX + 1
 ## The node the const names, created in `_ready` (see `work_inspector_host`).
@@ -621,18 +585,6 @@ const COMPOSE_LAYER_INDEX := WORK_INSPECTOR_LAYER_INDEX + 1
 const COMPOSE_LAYER_NAME := &"ComposeLayer"
 var _compose_layer: CanvasLayer = null
 
-## The host a compose surface parents itself into — the drawer's compose sheet
-## (`DrawerComposeController`).
-##
-## **NOT `self`, WHICH IS WHAT IT USED TO BE.** Everything else a `RefCounted` controller parents onto
-## this node (the fork panel, the targeting banner, the disclosure popover, the confirm dialog) is
-## content the event bar may legitimately overlap; a compose sheet is a MODAL WRITE surface, and a
-## surface you are typing into cannot be under an overlay that swallows the pointer.
-##
-## A sibling `CanvasLayer` carries an identity transform (no `offset` / `scale` / `transform` is set
-## on it), so the sheet's viewport arithmetic — `ComposeSheet._sync_to_viewport`, which reads
-## `get_viewport().get_visible_rect()` and writes a parent-local `position` — resolves to exactly the
-## global coordinates it did as a child of the HUD.
 ## Reached by `Main` through `has_method` for the Esc claimant chain (`Main.escape_claimant`).
 func is_supply_sheet_open() -> bool:
     return _supply != null and _supply.is_sheet_open()
@@ -663,27 +615,17 @@ func update_leaders(leaders_variant: Variant) -> void:
     _turnorb.set_event_attention(_attention.event_attention())
     _bandpanel.rerender()
 
+## The host a modal sheet parents itself into (the Supply sheet, the leader sheets): above the event
+## bar, so nothing swallows the pointer over a surface being written into.
 func compose_host() -> Node:
     return _compose_layer
 
-## The host the Band panel's work inspector parents its dialog into — see `WORK_INSPECTOR_LAYER_INDEX`
-## for the ladder and for why it is neither `self` nor the compose layer.
+## The Trade hover card's host — see `WORK_INSPECTOR_LAYER_INDEX`.
 func work_inspector_host() -> Node:
     return _work_inspector_layer
 
-## Is the Band panel's work inspector dialog up? Reached BY NAME from `Main._unhandled_input` for the
-## ESC chain (`Main.escape_claimant`), the `is_compose_sheet_open` idiom — a `has_method` probe that
-## fails SILENTLY, so this method must stay callable on the HUD node.
-func is_work_inspector_open() -> bool:
-    return _bandpanel != null and _bandpanel.is_work_inspector_open()
-
-## …and put it away. ESC's handler, and the twin of `close_compose_sheet`.
-func close_work_inspector() -> void:
-    if _bandpanel != null:
-        _bandpanel.close_work_inspector()
-
 ## Is a KNOWLEDGE READING open on the knowledge screen? Reached BY NAME from `Main._unhandled_input`
-## for the ESC chain, the `is_compose_sheet_open` idiom — a `has_method` probe that fails SILENTLY,
+## for the ESC chain, a `has_method` probe that fails SILENTLY,
 ## so this method must stay callable on the HUD node.
 ##
 ## ⛔ **IT ANSWERS FOR THE READING, NOT FOR THE SCREEN.** With the screen open and nothing selected
@@ -692,10 +634,28 @@ func close_work_inspector() -> void:
 func is_knowledge_detail_open() -> bool:
     return _knowledge != null and _knowledge.is_detail_open()
 
-## …and put the reading away. ESC's handler, and the twin of `close_work_inspector`.
+## …and put the reading away. ESC's handler.
 func close_knowledge_detail() -> void:
     if _knowledge != null:
         _knowledge.close_detail()
+
+## What is under a stage screen or the map view is wanted: both stand aside.
+func _make_way() -> void:
+    _stage.make_way()
+    if _layout.map_view_open():
+        _layout.map_view_close_wanted.emit()
+
+## Everything still held goes out now, ahead of the turn order: a held stepper, a focus at rest, a typed count.
+func _send_held() -> void:
+    StepControl.release()
+    _wards.send_held()
+    var focused := get_viewport().gui_get_focus_owner()
+    if focused is LineEdit:
+        focused.release_focus()
+
+## The turn order was refused or never left (`Main`).
+func turn_order_refused() -> void:
+    _needs.turn_refused()
 
 ## Does the stage hold anything? `Main.escape_claimant` asks BY NAME (a `has_method` probe), so this stays a thin
 ## delegator on the HUD node: a failed probe fails SILENTLY and Esc would fall through to the pause menu.
@@ -706,6 +666,16 @@ func is_stage_open() -> bool:
 func stage_back() -> void:
     if _stage != null:
         _stage.back()
+
+## `Main` pushes the pause menu up or down: the big views' page keys stand aside under it.
+func set_modal_menu_open(open: bool) -> void:
+    if _jobs == null:
+        return
+    _wards.view.set_modal_menu_open(open)
+    _eventlog.view.set_modal_menu_open(open)
+    _jobs.view.set_modal_menu_open(open)
+    _jobs.buildings.view.set_modal_menu_open(open)
+    _jobs.forms.view.set_modal_menu_open(open)
 
 ## The stage, for the harnesses' assertions.
 func stage() -> StageController:
@@ -755,6 +725,17 @@ func _ready() -> void:
     # relays each onto the signals Main connects to (the controller never emits a HudLayer signal).
     _stage = StageController.new()
     _stage.setup(self, floating_room, center_room)
+    _layout = ScreenLayoutController.new()
+    _layout.setup(self, corner, nav_backing, turn_orb)
+    _layout.layout_changed.connect(_apply_screen_layout)
+    _stage.set_room_cut(_layout.stage_cut)
+    _stage.changed.connect(_sync_stage_showing)
+    _stage.suspended_changed.connect(_sync_stage_showing)
+    # The map view and the stage give way to each other.
+    _layout.map_view_changed.connect(_on_map_view_changed)
+    _stage.called_up.connect(func() -> void:
+        if _layout.map_view_open():
+            _layout.map_view_close_wanted.emit())
     # THE HUD'S ONE DRAW ORDER, back to front: map, stage, the docked chrome (`LayoutRoot`: docks, bars, the orb),
     # then the popover layer. The stage sits BEHIND the chrome, so a docked panel wins any overlap and picking
     # follows the draw order; transient popovers live in `popover_layer()`, above everything.
@@ -764,12 +745,12 @@ func _ready() -> void:
     add_child(_telling)
     move_child(_telling, _stage.root().get_index())
     _telling.bind_room(floating_room, right_dock_region, right_stack, _stage.strip())
+    _telling.bind_stand(_telling_stand)
     _popover_layer = Control.new()
     _popover_layer.name = "PopoverLayer"
     _popover_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
     _popover_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     add_child(_popover_layer)
-    turn_orb.popover_host_provider = popover_layer
     # The stage's region follows the two rects it is the intersection of; a dock moving, the event bar and a window
     # resize all reach it through one of them (and through `_refit_floating_cards` for the writers that set them).
     floating_room.resized.connect(_stage.refit_room)
@@ -798,7 +779,7 @@ func _ready() -> void:
     # `subject_changed` (HudLayer closes the compose sheet + re-renders), and `roster_occupant_selected`
     # relays to Main.
     _selectioncard = SelectionCardController.new(
-        tile_panel, tile_chips, subject_list, _selection, _band_labor)
+        _selection, _band_labor)
     _selectioncard.subject_changed.connect(_on_selection_subject_changed)
     # The units on a hex are the order of battle's to name: the card asks, it never holds the army.
     _selectioncard.set_units_provider(func(x: int, y: int) -> Array: return _order_of_battle.armies_at(x, y))
@@ -807,46 +788,37 @@ func _ready() -> void:
     _selectioncard.army_unit_requested.connect(
         func(row: Dictionary) -> void: _order_of_battle.show_unit(int(row["id"])))
     _selectioncard.roster_occupant_selected.connect(func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
-    # The drawer's compose half. Handed the SAME state models, the two drawer-action containers it
-    # fills, the selection card it anchors the sheet beside, the HUD CanvasLayer as the host it
+    # The drawer's compose half. Handed the SAME state models, the selection card it anchors the sheet beside, the HUD CanvasLayer as the host it
     # parents that sheet into, and the three HudLayer helpers that keep callers on this side.
-    _rungcard = RungCardController.new(_band_labor, _topbar, self)
+    _rungcard = RungCardController.new(_band_labor, _topbar)
     _bandorders = BandOrdersController.new(_band_labor)
     _bandorders.band_order_requested.connect(
         func(payload: Dictionary) -> void: band_order_requested.emit(payload))
     _drawercompose = DrawerComposeController.new(
-        _compose, _band_labor, _selection, _topbar, _selectioncard, self,
-        herd_assign_controls, tile_panel,
+        _compose, _band_labor, _selection, _topbar, _selectioncard,
         _resolve_assign_band, _herd_label_for_id, _emit_assign_labor)
     # A priority mark / `Stop working here` from a source sheet go straight out (#871): live on the
     # allocation, so no overlay of their own. A stop does drop the source's pending assign first.
-    _drawercompose.work_priority_requested.connect(
+    _drawercompose.orders.work_priority_requested.connect(
         func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
-    _drawercompose.stop_labor_requested.connect(_on_stop_labor_requested)
-    # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like the road ladder's declaration below.
-    _drawercompose.tile_improvement_requested.connect(
+    _drawercompose.orders.stop_labor_requested.connect(_on_stop_labor_requested)
+    # **A TILE IMPROVEMENT'S FIRST BUILD goes straight out** after its no-limit crew line, like a road's declaration below.
+    _drawercompose.orders.tile_improvement_requested.connect(
         func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **STOP BUILDING, FROM A SITE'S OWN SHEET** rides the work row chip's relay, so the optimistic half
     # (`record_pending_unqueue`) is written once whichever control ended the build.
-    _drawercompose.unqueue_requested.connect(_on_queue_row_unqueue_requested)
-    # **THE ROAD LADDER'S DECLARATION GOES STRAIGHT OUT — no optimistic overlay write.**
+    # **A ROAD'S DECLARATION GOES STRAIGHT OUT — no optimistic overlay write.**
     # `_on_work_row_improvement_requested` records a pending LABOR ROW before it relays, which is
     # right for a `⌃` on the work board; a road has no work row, so there is nothing to record and
     # nothing a failed send would have to roll back. Same shape as the `extend_pen` relay below.
-    _drawercompose.road_improvement_requested.connect(
+    _drawercompose.orders.road_improvement_requested.connect(
         func(payload: Dictionary) -> void: improvement_requested.emit(payload))
     # **AND THE UNDO BESIDE IT.** `unqueue` withdraws a declaration; once work is banked the verb that
     # releases a keeper is `abandon`, which had no surface at all — so a road handed to the wrong band
     # could not be taken back. Relayed with no optimistic write for the reason above: a road has no
     # labor row to shadow, so a failed send has nothing to roll back.
-    _drawercompose.road_abandon_requested.connect(
+    _drawercompose.orders.road_abandon_requested.connect(
         func(payload: Dictionary) -> void: abandon_requested.emit(payload))
-    # **THE COMPOSE SHEET ASKS FOR THE WORK TAB; THE PANEL IS REACHED ONLY FROM HERE** (§4.7a ①).
-    # `_bandpanel` is constructed BELOW this line, so the relay is a lambda rather than a direct
-    # connection to its method — by the time a link can be clicked it is populated, which is the same
-    # lazy binding the `verb_pick_cancelled` relay below takes for the same reason.
-    _drawercompose.work_tab_requested.connect(
-        func(band_entity: int) -> void: _bandpanel.show_work_tab(band_entity))
     _targeting = TargetingController.new(
         _band_labor, _drawercompose, self, _resolve_assign_band, _after_pending_change)
     _targeting.targeting_changed.connect(func(info: Dictionary) -> void: targeting_changed.emit(info))
@@ -886,13 +858,12 @@ func _ready() -> void:
         _band_labor, _compose, _selectioncard, _disclosures, _banddetail, self,
         _emit_assign_labor, _herd_label_for_id, _targeting, _topbar)
     _bandpanel.set_rung_card(_rungcard)
-    _drawercompose.set_work_strip_sources(_bandpanel, _rungcard)
+    _drawercompose.set_band_panel(_bandpanel)
     _drawercompose.set_band_orders(_bandorders)
     _bandpanel.set_band_orders(_bandorders)
     # LOGISTICS (L1): the supply sheet, the Stores rows' actions and the orb's supply rows are one cluster.
     _supply = SupplyController.new()
     _supply.setup(compose_host, _turnorb)
-    _supply.set_stage(_stage)
     _supply.command_requested.connect(func(payload: Dictionary) -> void: supply_command_requested.emit(payload))
     _supply.set_store_reader(_open_store_info)
     _bandpanel.set_supply(_supply)
@@ -901,12 +872,11 @@ func _ready() -> void:
     _leaders.setup(compose_host, _turnorb, _bandpanel)
     _leaders.command_requested.connect(func(payload: Dictionary) -> void: leader_command_requested.emit(payload))
     _bandpanel.set_leaders(_leaders)
-    _bandorders.order_sheet_requested.connect(_drawercompose.open_order_sheet)
     _bandorders.stores_requested.connect(func() -> void: _bandpanel.show_stores_tab())
-    # A click on a Work-tab row opens that source's sheet (issue #877): the row has already selected
-    # the source, and the compose controller resolves the selection and opens the right sheet.
-    _bandpanel.source_sheet_requested.connect(_drawercompose.open_source_sheet)
-    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.open_tribe_tile_sheet)
+    # A click on a Work-tab row opens that source's job (issue #877): the row has already selected
+    # the source, and the compose controller resolves the selection.
+    _bandpanel.source_sheet_requested.connect(_drawercompose.orders.open_source_sheet)
+    _bandpanel.tribe_work_sheet_requested.connect(_drawercompose.orders.open_tribe_tile_job)
     _bandpanel.cancel_order_requested.connect(
         func(band: Dictionary, scope: String) -> void: cancel_order_requested.emit(band, scope))
     _bandpanel.upkeep_mode_requested.connect(
@@ -915,7 +885,7 @@ func _ready() -> void:
         func(payload: Dictionary) -> void: tribe_scout_requested.emit(payload))
     _bandpanel.tribe_command_requested.connect(
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
-    _drawercompose.tribe_command_requested.connect(
+    _drawercompose.orders.tribe_command_requested.connect(
         func(payload: Dictionary) -> void: tribe_command_requested.emit(payload))
     _bandpanel.hospitality_requested.connect(
         func(payload: Dictionary) -> void: hospitality_requested.emit(payload))
@@ -936,9 +906,6 @@ func _ready() -> void:
     # …and the ring, whose entry point moved to the work row's standing-rung mark (§4.9 item 12c).
     _bandpanel.extend_pen_requested.connect(
         func(payload: Dictionary) -> void: extend_pen_requested.emit(payload))
-    _bandpanel.work_priority_requested.connect(
-        func(payload: Dictionary) -> void: work_priority_requested.emit(payload))
-    _bandpanel.stop_labor_requested.connect(_on_stop_labor_requested)
     # The WORK row's `⌃` is the DECLARATION now (`docs/plan_standing_upkeep.md` §4.7a ①), and this
     # relay carries its optimistic write — see `_on_work_row_improvement_requested`.
     _bandpanel.improvement_requested.connect(_on_work_row_improvement_requested)
@@ -954,12 +921,10 @@ func _ready() -> void:
         func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
     _bandpanel.belief_place_show_requested.connect(
         func(x: int, y: int, holder: int) -> void: belief_place_show_requested.emit(x, y, holder))
-    # **THE ROADWORK ROSTER'S `✕`, ONTO THE SAME `abandon` THE ROAD LADDER'S BUTTON TAKES** (arc
+    # **THE ROADWORK ROSTER'S `✕`, ONTO THE SAME `abandon` A ROAD'S JOB SENDS** (arc
     # #532). Two emitters, one relay target and one `Main.format_abandon` — a second command path
     # would be a second place for the verb's grammar to drift. No optimistic write, for the reason
     # the drawer's relay above states: a road has no labor row to shadow.
-    _bandpanel.road_abandon_requested.connect(
-        func(payload: Dictionary) -> void: abandon_requested.emit(payload))
     _bandpanel.roster_occupant_selected.connect(
         func(kind: String, id: Variant) -> void: roster_occupant_selected.emit(kind, id))
     # PRODUCTION OVERLAY. Constructed after `_bandpanel` because the launch edge comes off it, and
@@ -1070,7 +1035,8 @@ func _ready() -> void:
     # The battlefield marks are the battle controller's held battles (one list for the mark, the orb row and the panel).
     _camp_story.set_battlefield_provider(func() -> Array: return _battles.battle_marks())
     _battles.battle_marks_changed.connect(func(_marks: Array) -> void: _camp_story.republish_map())
-    _camp_story.end_turn_caption_changed.connect(func(text: String) -> void: _turnorb.set_battle_caption(text))
+    _camp_story.end_turn_caption_changed.connect(func(_text: String) -> void:
+        _turnorb.set_fights(_camp_story.fights()))
     # Changing a camp answer cancels the order it sent (mediated here: the controllers never hold each other): the
     # recon party is recalled on the Band panel's own recall command, the move is cancelled by `cancel_order ... travel`,
     # and the armed move pick comes down.
@@ -1122,6 +1088,10 @@ func _ready() -> void:
     _warn_places.places_view_changed.connect(func(view: Dictionary) -> void: places_view_changed.emit(view))
     _warn_places.place_tile_requested.connect(func(x: int, y: int, clear: Rect2) -> void: place_tile_requested.emit(x, y, clear))
     _band_labor.changed.connect(_on_labor_changed_for_places)
+    # An order not yet answered shows on the panel at once.
+    _band_labor.changed.connect(func(_reason: StringName) -> void:
+        if _landpanel != null:
+            _landpanel.request_refresh())
     _build_dealing_asks()
     _bandpanel.warn_places_requested.connect(func(people: int, source: Dictionary) -> void:
         _warn_places.open_for(people, source))
@@ -1175,7 +1145,8 @@ func _ready() -> void:
     # line up, for the same reason.
     _turnorb.set_starting_loadout_panel(_loadout)
     # A new telling waits while the card is drawn over its writing.
-    _telling.bind_cover(_loadout.covers)
+    # …and one that comes while the Telling is aside waits to be seen.
+    _telling.bind_cover(func(writing: Rect2) -> bool: return not _telling.visible or _loadout.covers(writing))
     _loadout.cover_changed.connect(_telling.recheck_cover)
     # A band verb opening puts the outfitting card away, as its own Done/✕ would, so the verb's sheet
     # is never under it. The Band panel announces the verb; it does not reach the card itself.
@@ -1186,6 +1157,7 @@ func _ready() -> void:
     # (a second relayer into that one signal alongside `_bandpanel`'s is fine — Main connects to it once).
     # The orb's focus signal is wired here, now that `_attention` exists (see the deferred connect above).
     _attention = AttentionController.new(_band_labor, _bandpanel, _herd_label_for_id)
+    _attention.list_context = func() -> Variant: return _worklist.context() if _worklist != null else null
     _attention.good_namer = func(good: String, amount: int) -> String:
         return HudStoresVocab.count_label(good, amount, _supply.item_names(), _supply.count_names())
     _attention.set_risen_rows_provider(_leaders.risen_rows)
@@ -1209,11 +1181,8 @@ func _ready() -> void:
     # the ONLY thing that tells a sheet to redraw.
     _drawercompose.set_forecast_query(_forecast_query)
     _leaders.set_query(_forecast_query)
-    # **AN ANSWER MAY RE-RENDER A SHEET AND MAY NEVER CLOSE ONE** (`may_close = false`). A reply is
-    # about a question the sheet composed; only a SNAPSHOT can retire a subject, so the teardown
-    # belongs to that path alone. See `DrawerComposeController.refresh_compose_sheet`.
     _forecast_query.answered.connect(func(subject: String) -> void:
-        _drawercompose.refresh_compose_sheet(false)
+        _drawercompose.orders.note_job_data()
         _leaders.on_answered(subject))
     _turnorb.focus_requested.connect(_attention.on_turn_orb_focus)
     # The fight's cost on the orb and the Militia card reads ONE rule for "this turn": whether the battle controller still holds
@@ -1230,22 +1199,23 @@ func _ready() -> void:
     # if reparented), and the targeting controller whose `begin_move_band` its expedition Move connects to.
     _drawer = SubjectDrawerController.new(
         _selection, _band_labor, _selectioncard, _drawercompose, _bandpanel, _banddetail, self,
-        tile_detail, occupant_detail, allocation_panel, herd_assign_controls,
-        subject_body, subject_scroll, left_dock_scroll, _targeting, _topbar)
+        tile_detail, occupant_detail, allocation_panel,
+        subject_body, subject_scroll, left_dock_scroll, _topbar)
     # The pending band verb's sheet lives in THIS drawer, so the panel controller — which owns the
     # sheet's builders and re-renders on every edit to it — is handed the drawer's redraw.
-    _bandpanel.set_drawer_rerender(func() -> void: _drawer.render_subject_drawer())
+    _bandpanel.set_drawer_rerender(func() -> void:
+        _drawer.render_subject_drawer()
+        # A verb's form may just have gone, which closes the card it opened.
+        if _landpanel != null:
+            _landpanel.request_refresh())
     # The sighted-army card's `Attack` opens the same attack mode the event dock's does.
     _drawer.army_attack_requested.connect(
         func(enemy: int) -> void: _order_of_battle.open_attack(enemy, HudArmyVocab.NO_UNIT, HudConst.NO_BAND_ID))
     _drawer.set_camp_story(_camp_story)
     _drawercompose.set_supply(_supply)
-    _supply.page_reader = _drawercompose.store_page_extras
-    _connect_zoom_rail()
-    # AFTER `_connect_zoom_rail()`: that call applies the nav backing's stylebox, hence its padding,
-    # hence its minimum size — and this controller's fit gate + declared rail widths are measurements
-    # of exactly that. It captures `BottomBar`'s authored minimum height here too.
-    _dockrow = DockRowController.new(bottom_bar, nav_backing, turn_orb)
+    _supply.page_reader = _drawercompose.tile.tile_standing_facts
+    _clear_corner_backing()
+    _hold_small_map_box()
     _setup_tooltip()
     _refresh_victory_status()
     _connect_selection_buttons()
@@ -1259,6 +1229,66 @@ func _ready() -> void:
     _load_hud_panel_prefs()
     _apply_hud_style()
     _setup_build_overlay()
+    # THE LAND PANEL: what is on the selected hex, over the map. The selection card above holds a verb's
+    # form only.
+    _landpanel = LandPanelController.new()
+    _landpanel.setup({"hud": self, "layout": _layout, "layout_root": layout_root, "selection": _selection,
+        "band_labor": _band_labor, "compose": _compose, "topbar": _topbar, "card": _selectioncard,
+        "drawer": _drawer, "drawercompose": _drawercompose, "bandpanel": _bandpanel,
+        "banddetail": _banddetail, "camp": _camp_story, "battles": _battles, "targeting": _targeting,
+        "tile_panel": tile_panel, "dock": left_dock_region})
+    # THE ONE-JOB PANEL: a job fills the land panel, and its big view stands over the map.
+    _jobs = JobController.new()
+    _jobs.setup({"hud": self, "layout": _layout, "selection": _selection, "drawercompose": _drawercompose,
+        "rung": _rungcard, "card": _selectioncard, "bandpanel": _bandpanel, "topbar": _topbar,
+        "landpanel": _landpanel, "orders": _bandorders, "supply": _supply, "labor": _band_labor,
+        "compose": _compose, "stage": _stage})
+    _landpanel.jobs = _jobs
+    # THE WORK PAGE: its list in the panel over the map, its rows' panels hosted by the job panel.
+    _worklist = WorkListController.new()
+    _worklist.setup({"bandpanel": _bandpanel, "labor": _band_labor, "topbar": _topbar, "jobs": _jobs,
+        "stage": _stage})
+    _bandpanel.subject_left.connect(_close_left_job)
+    _worklist.pointed.connect(func(kind_id: String) -> void: _landpanel.view.work_kind_looked.emit(kind_id))
+    _worklist.places_lit.connect(func(tiles: Array) -> void: work_places_lit.emit(tiles))
+    _bandpanel.work_wanted.connect(_worklist.open_wanted)
+    _wards = WardsController.new()
+    _wards.setup({"hud": self, "layout": _layout, "bandpanel": _bandpanel, "labor": _band_labor,
+        "turn": func() -> int: return turn_orb.turn_number(),
+        "worklist": _worklist, "clear": _clear_for_listing})
+    _wards.lit.connect(func(tile: Vector2i) -> void: ward_lit.emit(tile))
+    _eventlog = EventLogController.new()
+    _eventlog.setup({"hud": self, "layout": _layout, "labor": _band_labor, "clear": _clear_for_listing,
+        "learned": _open_new_knowledge})
+    _eventlog.place_wanted.connect(func(x: int, y: int) -> void: alert_focus_requested.emit(x, y))
+    # WHAT NEEDS THE PLAYER: beside the orb, in the bottom panel and in `Needs you`.
+    _needs = NeedsController.new()
+    _needs.setup({"host": self, "orb": turn_orb, "layout": _layout, "bandpanel": _bandpanel, "jobs": _jobs, "labor": _band_labor,
+        "promised": _promised_people, "clear": _clear_for_listing, "make_way": _make_way,
+        "flush": _send_held})
+    _turnorb.set_needs_controller(_needs)
+    # Picking anything else shuts a listing: after the orb's own handlers, and on any jump.
+    turn_orb.pressed.connect(_close_listing_views)
+    turn_orb.line_pressed.connect(_close_listing_views)
+    turn_orb.step_pressed.connect(_close_listing_views)
+    turn_orb.stepped.connect(func(_direction: int) -> void: _close_listing_views())
+    alert_focus_requested.connect(func(_x: int, _y: int) -> void: close_views())
+    _bandpanel.band_jumped.connect(close_views)
+    _landpanel.picked_changed.connect(_needs.close_panel)
+    _jobs.places = PlacesJobs.new()
+    _jobs.places.setup(_jobs, _bandpanel, _band_labor, _topbar, _worklist)
+    _drawercompose.orders.deposit_job_requested.connect(_jobs.open)
+    _drawercompose.orders.herd_job_requested.connect(_jobs.open_herd)
+    _drawercompose.orders.patch_job_requested.connect(_jobs.open)
+    _drawercompose.orders.tile_job_requested.connect(_jobs.open)
+    _drawercompose.orders.road_job_requested.connect(_jobs.open)
+    _bandorders.order_sheet_requested.connect(_jobs.open_kind)
+    _jobs.hex_wanted.connect(func() -> void: selection_in_sight_requested.emit())
+    # A map pick needs the map the big view covers; the job itself stays in the bottom panel.
+    _targeting.targeting_changed.connect(func(info: Dictionary) -> void:
+        if not info.is_empty():
+            _jobs.close_big())
+    _drawercompose.orders.job_data_changed.connect(_landpanel.request_refresh)
     # The selection drawer's Food/Morale labels are click-to-expand breakdown disclosures.
     _disclosures.wire_label(occupant_detail)
     # Re-cap the drawer whenever its content changes SIZE, whoever changed it — a stepper tick, a
@@ -1277,15 +1307,10 @@ func _ready() -> void:
 func _apply_hud_style() -> void:
     for detail in [tile_detail, occupant_detail]:
         if detail != null:
-            detail.add_theme_color_override("default_color", HudStyle.INK_DIM)
+            detail.add_theme_color_override("default_color", LookStyle.QUIET)
             detail.add_theme_stylebox_override("normal", HudStyle.empty_stylebox())
             detail.add_theme_constant_override("table_h_separation", 16)
             detail.add_theme_constant_override("table_v_separation", 3)
-    # The list ↔ drawer hairline: the palette owns the rule, the node owns its thickness.
-    if subject_divider != null:
-        subject_divider.add_theme_stylebox_override("panel", HudStyle.hairline_stylebox())
-        subject_divider.custom_minimum_size = Vector2(0.0, HudSelectionVocab.SUBJECT_DIVIDER_HEIGHT)
-        subject_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
     if victory_panel != null:
         victory_panel.add_theme_stylebox_override("panel", HudStyle.overlay_card_stylebox())
 
@@ -1322,27 +1347,34 @@ func notify_targeting_click(tile_info: Dictionary) -> void:
 func notify_hex_hovered(tile_info: Dictionary) -> void:
     _targeting.note_hover(tile_info)
 
-## Bottom-CENTRE version overlay showing the client build and the streamed server build,
-## so the running builds can be confirmed at a glance. It lives centre-bottom rather than
-## lower-left because the minimap + zoom rail own the lower-left corner and hid it. Spans the
-## full width with centred text (so it can never collide with the corner clusters) and is
-## mouse-transparent so it never intercepts map clicks.
+## The version overlay showing the client build and the streamed server build, so the running builds
+## can be confirmed at a glance. It stands small and dim at the top right of the room, under the chat tab,
+## where no panel, card or corner stands, and hides where one would. It is mouse-transparent.
 func _setup_build_overlay() -> void:
     _build_label = Label.new()
     _build_label.name = "BuildOverlay"
-    _build_label.anchor_left = 0.0
-    _build_label.anchor_right = 1.0
-    _build_label.anchor_top = 1.0
-    _build_label.anchor_bottom = 1.0
-    _build_label.offset_left = 0.0
-    _build_label.offset_top = -26.0
-    _build_label.offset_right = 0.0
-    _build_label.offset_bottom = -6.0
-    _build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _build_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    _build_label.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 0.65))
+    _build_label.add_theme_font_size_override("font_size", BUILD_LABEL_FONT_SIZE)
+    _build_label.add_theme_color_override("font_color", BUILD_LABEL_COLOR)
     add_child(_build_label)
     _refresh_build_overlay()
+    tile_panel.item_rect_changed.connect(_place_build_label)
+    tile_panel.visibility_changed.connect(_place_build_label)
+    _place_build_label()
+
+func _place_build_label() -> void:
+    if _build_label == null or _layout == null:
+        return
+    var room := _layout.rect(ScreenLayout.ROOM)
+    var wide := _build_label.get_combined_minimum_size()
+    var at := Rect2(room.end.x - right_column_width() - wide.x - BUILD_LABEL_PAD,
+        room.position.y + BUILD_LABEL_TOP, wide.x, wide.y)
+    _build_label.position = at.position
+    # The big view's ✕ stands where the label does.
+    var covered := not _layout.panel_allowed() or _layout.big_open() or at.intersects(_layout.events_rect()) \
+        or at.intersects(_layout.rect(ScreenLayout.CORNER)) \
+        or (tile_panel != null and tile_panel.visible and at.intersects(tile_panel.get_global_rect()))
+    _build_label.visible = not covered
 
 func _refresh_build_overlay() -> void:
     if _build_label != null:
@@ -1513,29 +1545,23 @@ func update_contact_lessons(lessons_variant: Variant) -> void:
 func update_discoveries(discovered_variant: Variant) -> void:
     _topbar.update_discoveries(discovered_variant)
 
-## Render the live map-zoom readout (e.g. "1.6×"). Driven by MapView.zoom_changed
-## via Main, so it reflects the rail buttons, the wheel, and the Q/E keys alike.
-func set_zoom_readout(zoom_factor: float) -> void:
-    if zoom_level_label != null:
-        zoom_level_label.text = "%.1f×" % zoom_factor
+## The corner stands on the layout's glass, so its backing keeps the padding and draws nothing.
+func _clear_corner_backing() -> void:
+    if nav_backing == null:
+        return
+    var clear := StyleBoxEmpty.new()
+    var backing := HudStyle.nav_backing_stylebox()
+    for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+        clear.set_content_margin(side, backing.get_margin(side))
+    nav_backing.add_theme_stylebox_override("panel", clear)
 
-## Wire the bottom-left zoom rail: ＋/－ step the map zoom, ⊡ fits to view. Every
-## button is styled through HudStyle (no raw default-theme buttons); the readout
-## label reads as tabular cyan mono.
-func _connect_zoom_rail() -> void:
-    if nav_backing != null:
-        nav_backing.add_theme_stylebox_override("panel", HudStyle.nav_backing_stylebox())
-    HudStyle.apply_button(zoom_in_button2, "ghost")
-    HudStyle.apply_button(zoom_out_button2, "ghost")
-    HudStyle.apply_button(zoom_fit_button, "ghost")
-    if zoom_level_label != null:
-        zoom_level_label.add_theme_color_override("font_color", HudStyle.SIGNAL)
-    if zoom_in_button2 != null and not zoom_in_button2.is_connected("pressed", Callable(self, "_on_zoom_in_pressed")):
-        zoom_in_button2.pressed.connect(_on_zoom_in_pressed)
-    if zoom_out_button2 != null and not zoom_out_button2.is_connected("pressed", Callable(self, "_on_zoom_out_pressed")):
-        zoom_out_button2.pressed.connect(_on_zoom_out_pressed)
-    if zoom_fit_button != null and not zoom_fit_button.is_connected("pressed", Callable(self, "_on_zoom_fit_pressed")):
-        zoom_fit_button.pressed.connect(_on_zoom_fit_pressed)
+## The small map's box stands from the start, so nothing moves when the map first fills it.
+func _hold_small_map_box() -> void:
+    var margins := Vector2(
+        minimap_container.get_theme_constant("margin_left") + minimap_container.get_theme_constant("margin_right"),
+        minimap_container.get_theme_constant("margin_top") + minimap_container.get_theme_constant("margin_bottom"))
+    minimap_container.custom_minimum_size = margins \
+        + Vector2(SmallMapView.WIDTH, SmallMapView.MAP_TOP + SmallMapView.MAP_SIZE.y)
 
 # ---- The Telling: turn-orb / attention / fork delegators -------------------
 # The cluster lives in `_turnorb` (TurnOrbController, HUD decomposition Phase 1b). These five methods
@@ -1570,15 +1596,6 @@ func note_unanswered_fork() -> void:
 ## buttons left to wire here. Kept as a hook for future static selection controls.
 func _connect_selection_buttons() -> void:
     pass
-
-func _on_zoom_out_pressed() -> void:
-    emit_signal("map_zoom_step", -1)
-
-func _on_zoom_in_pressed() -> void:
-    emit_signal("map_zoom_step", 1)
-
-func _on_zoom_fit_pressed() -> void:
-    emit_signal("map_zoom_fit")
 
 # ---- Early-Game Labor allocation (slice 3b) --------------------------------
 # Source-centric worker allocation for the single player band. The allocation panel
@@ -1661,7 +1678,8 @@ func update_warn_off(section_variant: Variant) -> void:
     _turnorb.set_dealing_attention(_attention.build_dealing_attention())
     _bandpanel.refresh_dealings()
     _asks.sync()
-    _selectioncard.refresh_people_marks()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 ## **ASKS AND ANSWERS** (#844): the ask cards and the answers panel, wired to the dock's own answer handlers.
 func _build_dealing_asks() -> void:
@@ -1851,9 +1869,6 @@ func update_stock_warning(warning: Variant) -> void:
 func note_overlay_channel(key: String) -> void:
     _production.note_channel(key)
 
-## The player picked `key` in the overlay picker (`Main.wire_overlay_pick`).
-func note_overlay_channel_picked(key: String) -> void:
-    _production.on_channel_picked(key)
 
 ## Is the Production overlay on (its tab held, in front or not)?
 func is_production_open() -> bool:
@@ -1917,8 +1932,9 @@ func update_army(units: Variant) -> void:
     _order_of_battle.update_army(units)
     _battles.update_army(units)
     _camp_story.update_army(units)
+    if _landpanel != null:
+        _landpanel.request_refresh()
     _selectioncard.refresh_own_army()
-    _selectioncard.refresh_rows()
 
 ## The snapshot's `army.station_walks`: the turns between a guard's member bands (a whole-section replace).
 ## Reached BY NAME from `Main`.
@@ -1948,7 +1964,8 @@ func update_sighted_armies(list: Variant) -> void:
     if list is Array:
         _band_labor.set_sighted(list)
         _selectioncard.refresh_army(list)
-        _selectioncard.refresh_rows()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 ## The sighted set with each army's `camp_name` -- the band this people knows at its tile, `""` when none.
 ## `Main` hands the same list to the event dock, so every surface names an assembling army's camp alike.
@@ -1985,11 +2002,13 @@ func order_of_battle_has_escape_step() -> bool:
 
 ## A feed row's `Show` on an army event: the unit in the order of battle.
 func show_army_unit(unit_id: int) -> void:
+    close_views()
     _order_of_battle.open_view(unit_id)
 
 ## The event dock's `Show` on a leader's old-age or death line: the place they lead or led, else a pool leader's row on
 ## the Leaders tab. `post` is the line's `post=` token.
 func show_leader_place(post: String, place_id: int, leader_id: int) -> void:
+    close_views()
     match post:
         HudLeaderVocab.EVENT_POST_BAND:
             _bandpanel.focus_band_id(place_id)
@@ -2027,8 +2046,13 @@ func update_equipment_config(config_json: Variant) -> void:
     # The item NAMES ride to the Band panel, whose kit and tool lines name the short items.
     _bandpanel.set_item_display_names(_loadout.item_display_names())
     _drawer.set_item_display_names(_loadout.item_display_names())
+    _landpanel.set_item_names(_loadout.item_display_names())
+    if _jobs != null:
+        _jobs.set_item_names(_loadout.item_display_names())
     _supply.set_item_names(_loadout.item_display_names())
+    _worklist.set_item_names(_loadout.item_display_names())
     _supply.set_item_count_names(_loadout.item_count_names())
+    HudOrdersVocab.set_item_words(_loadout.item_display_names(), _loadout.item_count_names())
     TradeLedger.set_item_names(_loadout.item_display_names())
 
 ## Open / close the OPENING LOADOUT picker. Reached BY NAME from the preview harnesses, which stand
@@ -2105,7 +2129,9 @@ func _refresh_knowledge_readouts() -> void:
 func _push_knowledge_attention(roster: Array) -> void:
     if _turnorb == null:
         return
-    _turnorb.set_knowledge_attention(AttentionController.knowledge_attention(roster))
+    var learned := AttentionController.knowledge_attention(roster)
+    _turnorb.set_knowledge_attention(learned)
+    _eventlog.announce(learned, turn_orb.turn_number())
 
 ## Push the launcher's PIP — how many discoveries the faction has earned and nothing is using.
 ##
@@ -2121,8 +2147,7 @@ func _push_knowledge_attention(roster: Array) -> void:
 func _push_knowledge_pip(roster: Array) -> void:
     if _bandpanel == null or not _bandpanel.has_panel():
         return
-    _bandpanel.set_action_pip(BandCityPanel.ACTION_KNOWLEDGE,
-        KnowledgePanelController.unspent_count_of(roster))
+    _bandpanel.set_knowledge_new(KnowledgePanelController.unspent_count_of(roster))
 
 ## **THE FORECAST QUERY SEAM, for `Main` to wire the transport into.** `Main` owns the command client,
 ## so it injects the sender and pumps `CommandBridge.poll_query_replies` in once a frame; nothing in
@@ -2133,12 +2158,12 @@ func forecast_query() -> ForecastQuery:
 ## Ingests the snapshot forage patches into the per-tile lookup the Current-actions Forage row reads
 ## to cap its worker stepper at max-useful, mirroring MapView's `forage_patch_lookup` ingest. The
 ## per-tile lookup lives on `_band_labor` (`forage_patch_lookup()`).
-## The land row's count and the drawer's door counts, re-read together against the data that just landed.
+## The drawer's door counts and the panel, re-read against the data that just landed.
 func _refresh_tile_crew_counts() -> void:
-    if _selectioncard != null:
-        _selectioncard.refresh_rows()
     if _drawer != null:
         _drawer.refresh_land_crew()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 func update_forage_patches(patches_variant: Variant) -> void:
     _band_labor.set_forage_patches(patches_variant)
@@ -2240,7 +2265,7 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
     var material := species if kind == HudConst.LABOR_KIND_EXTRACT \
         or kind == HudConst.LABOR_KIND_TILE or kind == HudConst.LABOR_KIND_BAND else ""
     # ⛔ **A SHEET THAT OFFERED NO DIAL NAMES NO FLOOR, AND THE COMMAND THEN CARRIES NO TOKEN**
-    # (issue #650). `SourceForecast.FLOOR_UNNAMED` arrives from the deposit sheet's finite arm and from
+    # (issue #650). `SourceForecast.FLOOR_UNNAMED` arrives from a finite working's job and from
     # nowhere else; what an omitted token MEANS is the sim's to answer, and on ground that never renews
     # it answers `STRIP_IT_BARE` rather than the shared default — so substituting the default here is
     # exactly the conservation choice nobody made.
@@ -2254,7 +2279,9 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
         else SourceForecast.FLOOR_MIN
     _band_labor.record_pending_assign(entity, kind, clamped, x, y, herd_id, recorded_floor,
         improvement, kit_id, material, move_with_herd,
-        SourceForecast.leave_kill_for_floor(leave_kill, recorded_floor))
+        SourceForecast.leave_kill_for_floor(leave_kill, recorded_floor),
+        species if kind == SourceForecast.LABOR_KIND_FORAGE else null,
+        take_species if kind == SourceForecast.LABOR_KIND_FORAGE else null)
     _after_pending_change()
     var payload := {
         "faction": int(band.get("faction", HudConst.PLAYER_FACTION_ID)),
@@ -2335,8 +2362,11 @@ func _emit_assign_labor(band: Dictionary, kind: String, workers: int, x: int, y:
 func _on_work_row_improvement_requested(payload: Dictionary) -> void:
     var entity := int(payload.get("pending_entity", -1))
     if entity >= 0:
+        # A staffed row's pending number is the player's Max, never the crew standing on it.
+        var staffed := HudBandLaborState.is_staffed_row(String(payload.get("kind", "")),
+            bool(payload.get("move_with_herd", false)))
         _band_labor.record_pending_assign(entity, String(payload.get("kind", "")),
-            int(payload.get("workers", 0)), int(payload.get("x", -1)), int(payload.get("y", -1)),
+            int(payload.get("max_workers" if staffed else "workers", 0)), int(payload.get("x", -1)), int(payload.get("y", -1)),
             String(payload.get("herd_id", "")), float(payload.get("floor",
                 SourceForecast.DEFAULT_HARVEST_FLOOR)),
             String(payload.get("improvement", "")),
@@ -2348,11 +2378,8 @@ func _on_work_row_improvement_requested(payload: Dictionary) -> void:
             bool(payload.get("move_with_herd", false)),
             bool(payload.get("leave_kill", false)))
         _after_pending_change()
-        # …and an OPEN compose sheet on that source flips OFFERED → DECLARED on the same frame. It
-        # reads the declaration through the overlay (`build_verb`'s `composed` argument), and
-        # `_after_pending_change` re-renders the drawer but not the floating sheet, so a sheet left
-        # open while the player declares from the board would go on offering a rung already queued.
-        _drawercompose.refresh_compose_sheet()
+        # …and an open job on that source reads DECLARED on the same frame.
+        _drawercompose.orders.note_job_data()
     improvement_requested.emit(payload)
 
 # ---- Optimistic pending labor (slice 3b UX) --------------------------------
@@ -2396,10 +2423,8 @@ func _on_queue_row_unqueue_requested(payload: Dictionary) -> void:
             int(payload.get("x", -1)), int(payload.get("y", -1)),
             String(payload.get("herd_id", "")), String(payload.get("material", "")))
         _after_pending_change()
-        # …and an OPEN compose sheet on that source stops reading DECLARED on the same frame, the
-        # mirror of the declaration relay's own refresh: `_after_pending_change` re-renders the drawer
-        # and the panel but never the floating sheet.
-        _drawercompose.refresh_compose_sheet()
+        # …and an open job on that source stops reading DECLARED on the same frame.
+        _drawercompose.orders.note_job_data()
     unqueue_requested.emit(payload)
 
 ## **THE WITHDRAWAL'S ROLLBACK**, for an `unqueue` that never left the client — `drop_pending_assign`'s
@@ -2414,7 +2439,7 @@ func drop_pending_unqueue(payload: Dictionary) -> void:
             int(payload.get("y", -1)), String(payload.get("herd_id", "")),
             String(payload.get("material", "")))):
         _after_pending_change()
-        _drawercompose.refresh_compose_sheet()
+        _drawercompose.orders.note_job_data()
 
 ## **THE OPTIMISTIC WRITE'S UNDO, FOR A COMMAND THAT NEVER WENT.** `_emit_assign_labor` records the
 ## pending entry BEFORE the send, which is right; nothing rolled it back when the send failed, so a
@@ -2430,19 +2455,9 @@ func drop_pending_unqueue(payload: Dictionary) -> void:
 ## write got. Without it the card keeps the number it has just stopped believing, which is the whole
 ## defect one frame later.
 ##
-## **AND THE ROLLBACK REFRESHES EVERYTHING THE WRITE REFRESHED, WHICH IS ONE SURFACE MORE THAN THAT.**
-## `_on_work_row_improvement_requested` — the declaration this same rollback undoes — follows
-## `_after_pending_change()` with an explicit compose-sheet refresh, because that helper re-renders
-## the drawer and the panel but NOT the floating sheet. Dropping the entry without the same call left
-## a sheet open on that source rendering DECLARED for a declaration the server refused, beside a queue
-## row that had already vanished: two surfaces disagreeing about one source, which is the failure this
-## arc keeps paying for.
-##
-## **IT GOES THROUGH `withdraw_declaration` RATHER THAN `refresh_compose_sheet`, and a plain refresh
-## really does leave the sheet saying DECLARED** — the sheet ADOPTS the overlay's rung into its own
-## composition on the frame the `⌃` is pressed, so the refresh alone re-renders a declaration nothing
-## is keeping. That seam withdraws the adoption for THIS source and THIS rung and then re-renders;
-## the whole reason it lives on the controller is that the compose state is the controller's.
+## **`withdraw_declaration` IS PART OF THE ROLLBACK**: a job adopts the overlay's rung into its own
+## composition on the frame the `⌃` is pressed, so a plain redraw would leave it saying DECLARED. That
+## seam withdraws the adoption for this source and rung, then re-renders.
 func drop_pending_assign(payload: Dictionary) -> void:
     var entity := int(payload.get("pending_entity", -1))
     if entity < 0:
@@ -2457,7 +2472,7 @@ func drop_pending_assign(payload: Dictionary) -> void:
             kind, int(payload.get("x", -1)),
             int(payload.get("y", -1)), String(payload.get("herd_id", "")), material)):
         _after_pending_change()
-        _drawercompose.withdraw_declaration(String(payload.get("kind", "")),
+        _drawercompose.orders.withdraw_declaration(String(payload.get("kind", "")),
             int(payload.get("x", -1)), int(payload.get("y", -1)),
             String(payload.get("herd_id", "")), String(payload.get("improvement", "")))
 
@@ -2478,18 +2493,12 @@ func _on_stop_labor_requested(payload: Dictionary) -> void:
                 String(payload.get("herd_id", "")), material)):
             _after_pending_change()
     stop_labor_requested.emit(payload)
-    # A Stop from the tile card or the tribe's Work tab changes what the open store page says (its footer): re-read it.
-    if _supply != null:
-        _supply.refresh_store_page()
+    # A Stop from the tile card or the tribe's Work tab changes what an open job says.
+    _drawercompose.orders.note_job_data()
 
 ## The move twin. The move overlay is one slot per band, so the payload's rollback handle is the whole
 ## identity — see `HudBandLaborState.drop_pending_move`.
 ##
-## **IT DOES NOT REFRESH THE COMPOSE SHEET, AND THAT IS NOT THE ASYMMETRY ABOVE.** A move is written
-## from targeting, and `TargetingController.begin_move_band` CLOSES the sheet before the player is
-## asked to click the map (§15 — a sheet floating over a targeting click is a trap), so no sheet can
-## be open on the source when the send fails. The write path refreshes nothing for the same reason, so
-## the pair still matches; adding a call here would only re-render a sheet nobody can have open.
 func drop_pending_move(payload: Dictionary) -> void:
     var entity := int(payload.get("pending_entity", -1))
     if entity < 0:
@@ -2521,22 +2530,6 @@ func _refresh_disclosure_hosts() -> void:
 
 # ---- THE COMPOSE SHEET: the two reflective delegators -----------------------------------------
 #
-# The sheet itself (lifecycle, drawer actions, compose builders, forecast/gate/picker layer) lives in
-# `DrawerComposeController`. These two methods are probed BY NAME from outside the HUD — Esc
-# precedence in `Main._unhandled_input` and the ui_preview harness — and a `has_method` probe fails
-# SILENTLY, so they must keep resolving on the HUD node itself.
-
-## Is a compose sheet open? `Main._unhandled_input` asks this FIRST on Esc — the sheet is the
-## innermost surface, so it claims the key ahead of targeting-cancel and the pause menu (§15).
-func is_compose_sheet_open() -> bool:
-    return _drawercompose.is_compose_sheet_open()
-
-## Close any open sheet and return to the read state. Idempotent, so every close reason (commit, ✕,
-## catcher click, Esc, selection change, targeting) can call it unconditionally.
-func close_compose_sheet() -> void:
-    _drawercompose.close_compose_sheet()
-
-
 # ⛔ **RETIRED: `quick_assign_hunters(herd_id)`** — the map's double-click convenience, which
 # assigned *"ALL of the player band's currently-idle workers to hunt `herd_id` at the default floor"*.
 #
@@ -2581,42 +2574,46 @@ func set_reserved_inset(id: StringName, edge: int, size: float) -> void:
         _reservations.erase(id)
     else:
         _reservations[id] = {"edge": edge, "size": size}
+    _layout.set_reservation(id, edge, size)
     _recompute_insets()
     _apply_room_rects()
     _refit_floating_cards()
 
-## **A SURFACE THAT COVERS PIXELS WITHOUT TAKING SPACE** — the twin of `set_reserved_inset`, for the
-## one kind of neighbour that one cannot express. The event dock overlays the map by design
-## (`event-dock.md`): the HUD and the map go on laying out underneath it, so it must NOT inset
-## `LayoutRoot` — doing that would push the whole layout down and undo a decision that has nothing to
-## do with whoever is colliding with the bar. But a FREE-FLOATING card is not laid out by a
-## container; it places itself by arithmetic against a rect, and a rect that ignores the bar puts the
-## card's header underneath it (reported in play: a card's title drawn through a
-## top-docked event bar).
-##
-## So the overlay publishes what it covers and only the FREE-FLOATING ROOM shrinks. `size` is the
-## depth covered measured from the screen `edge`, absolute — it already includes any displacement
-## that pushed the surface inboard — and `size <= 0` releases the overlay, which is what a hidden one
-## publishes. Re-registering the same `id` on a different edge MOVES it, exactly as a reservation
-## moves, so a bar that flips top→bottom frees the edge it left.
-func set_overlay_inset(id: StringName, edge: int, size: float) -> void:
-    if size <= 0.0:
-        if not _overlays.has(id):
-            return
-        _overlays.erase(id)
-    else:
-        var held: Dictionary = _overlays.get(id, {})
-        if int(held.get("edge", -1)) == edge and is_equal_approx(float(held.get("size", 0.0)), size):
-            return
-        _overlays[id] = {"edge": edge, "size": size}
-    _recompute_overlays()
-    _apply_room_rects()
-    _refit_floating_cards()
+## The live screen layout: the rects every new surface reads, the glass, and the panel's state.
+func screen_layout() -> ScreenLayoutController:
+    return _layout
+
+func screen_layout_rect(key: String) -> Rect2:
+    return _layout.rect(key)
+
+## The events' drawn depth, and whether they stand on glass. `Main` relays it from the event dock.
+func set_events_extent(height: float, glass: bool) -> void:
+    _layout.set_events(height, glass)
+
+## A sheet holds a half-made order over the whole screen: the map view waits for it.
+func blocks_map_view() -> bool:
+    return is_supply_sheet_open() or is_leader_sheet_open()
+
+## The map view parks the stage screen showing and gives it back, unless a map pick has it aside.
+## A unit's card steps aside too. The big views are only parked (`big_open`), and come back as they were.
+func _on_map_view_changed(open: bool) -> void:
+    _order_of_battle.map_view_controller().set_aside(open)
+    if open:
+        _stage_parked_for_map = _stage.showing_id() != "" and not _stage.is_suspended()
+        if _stage_parked_for_map:
+            _stage.set_suspended(true)
+    elif _stage_parked_for_map:
+        _stage_parked_for_map = false
+        if not _targeting.is_targeting_active():
+            _stage.set_suspended(false)
+
+func _sync_stage_showing() -> void:
+    _layout.set_stage_showing(_stage.showing_id() != "" and not _stage.is_suspended())
 
 ## **A ROOM THAT CHANGED SHAPE UNDER AN OPEN CARD.** A card already open was placed and sized against
 ## the OLD rect, and nothing else will move it: a panel can dock, change edge, collapse or be
-## released, and the event bar can appear, flip edge, grow a row or be hidden with `R`, at any time —
-## none of which is a snapshot. So BOTH writers of `FloatingRoom` end here, and that symmetry is the
+## released, and the events can appear, grow a row or be hidden with `R`, at any time — none of which
+## is a snapshot. So BOTH writers of the room end here, and that symmetry is the
 ## point: the reserved half was missing it, so a card left open while the Band/City panel docked
 ## stayed fitted to a room that no longer existed and was sliced mid-row by the panel.
 ##
@@ -2629,49 +2626,76 @@ func _refit_floating_cards() -> void:
     if _loadout != null:
         _loadout.refit_room()
 
-## Write the two rects every other surface measures itself against: `LayoutRoot`, which the docked
-## reservations inset and the HUD lays out inside, and `FloatingRoom`, which is that rect pulled
-## further off any OVERLAY. One writer, so the two can never be inset from different registries.
+## `LayoutRoot` is what the docked reservations inset and the HUD lays out inside; it also stands beside the
+## list over the map.
 func _apply_room_rects() -> void:
     if layout_root != null:
-        layout_root.offset_left = _inset_left
+        layout_root.offset_left = maxf(_inset_left, _layout.rect(ScreenLayout.ROOM).position.x)
         layout_root.offset_top = _inset_top
         layout_root.offset_right = -_inset_right
         layout_root.offset_bottom = -_inset_bottom
-    if floating_room != null:
-        # `max`, not `+`: both terms are depths from the SAME screen edge, so a reserved strip and an
-        # overlay drawn inboard of it overlap rather than stack, and summing them would hold clear a
-        # band twice the size of anything on screen.
-        floating_room.offset_left = maxf(_inset_left, _overlay_left)
-        floating_room.offset_top = maxf(_inset_top, _overlay_top)
-        floating_room.offset_right = -maxf(_inset_right, _overlay_right)
-        floating_room.offset_bottom = -maxf(_inset_bottom, _overlay_bottom)
-    if _targeting != null and layout_root != null and floating_room != null:
-        # The targeting banner starts where the floating room does, i.e. below the event bar.
-        _targeting.set_banner_top_extra(floating_room.offset_top - layout_root.offset_top)
 
-## The RIGHT dock's own bottom clearance, in pixels — how far above `ContentRow`'s bottom edge the
-## right column's CARDS must stop. `Main` pushes it; `size <= 0` releases it.
-##
-## **`set_reserved_inset` above cannot express this, which is the whole reason this exists.** That one
-## offsets `LayoutRoot` on a whole EDGE, so a bottom reservation shortens both lateral columns across
-## the entire window — and on a bottom band dock exactly one of them has to yield. The band card's
-## parked chrome (minimap + zoom rail + turn orb) sits at the strip's TRAILING end, flush to the
-## screen, which is the same corner the right dock's cards occupy; the LEFT column has nothing in that
-## strip and must keep running to the window's bottom edge, that being the clipping the conditional
-## inset was written to fix.
-##
-## **It is a MARGIN on the dock's own `MarginContainer`, not a height on the region.** The region is a
-## cell of `ContentRow` and the row writes its rect every layout pass, so a height written here would
-## be overwritten; the margin is the container's own declared padding, and shortening `RightScroll`
-## through it is what keeps the cards inside — the scroll then scrolls rather than overflowing, so no
-## card can draw into the strip however tall its content grows. `right_dock_region`'s RECT is
-## untouched, so `lateral_column_widths()` and `right_column_width()` answer exactly as before and no
-## clearance can feed back into the yield rule that produced it.
-func set_right_column_bottom_clearance(size: float) -> void:
+## Fan a new layout out to what reads it: `FloatingRoom` takes the clear rect, the dock columns step
+## clear of the events and the corner, and `Main` hears it for the map and the events.
+func _apply_screen_layout() -> void:
+    var canvas := get_viewport().get_visible_rect().size
+    var clear := _layout.rect(ScreenLayout.CLEAR)
+    if floating_room != null:
+        floating_room.offset_left = clear.position.x
+        floating_room.offset_top = clear.position.y
+        floating_room.offset_right = clear.end.x - canvas.x
+        floating_room.offset_bottom = clear.end.y - canvas.y
+    if _targeting != null and floating_room != null:
+        # The targeting banner starts where the floating room does, i.e. below the events.
+        _targeting.set_banner_top_extra(floating_room.offset_top - _inset_top)
+    _apply_room_rects()
+    _apply_left_column_top_clearance()
+    _apply_right_dock_margin()
+    _place_build_label()
+    _place_telling()
+    _refit_floating_cards()
+    if _loadout != null:
+        _loadout.set_map_covered(_layout.big_open())
+    screen_layout_changed.emit()
+
+## The Telling steps aside under the map view and every big view, and in the small layout under a stage screen
+## too (a larger one has room beside it). What is being written or read aloud goes on.
+func _place_telling() -> void:
+    if _telling == null:
+        return
+    _telling.visible = not _layout.map_view_open() and not _layout.big_open() \
+        and not (_layout.is_small() and _layout.stage_showing())
+    _telling.place.call_deferred()
+
+## Where the Telling keeps to: the small layout's own place is the room's top right corner, and the open
+## surface stands left of the turn corner wherever they would meet.
+func _telling_stand() -> Dictionary:
+    var corner_rect := _layout.rect(ScreenLayout.CORNER)
+    if corner_rect.has_area():
+        corner_rect = corner_rect.merge(turn_orb.orb_rect())
+    return {"small": _layout.is_small(), "top": _layout.rect(ScreenLayout.ROOM).position.y, "corner": corner_rect}
+
+## The left column's detail card starts at the layout's `sheet` top: under the events, or over them when
+## the room is short, and always under a band panel docked over the top edge.
+func _apply_left_column_top_clearance() -> void:
+    if left_dock_region == null:
+        return
+    var head := _layout.rect(ScreenLayout.SHEET).position.y
+    var clearance := maxf(head - _inset_top, 0.0)
+    if _left_dock_margin_top == RIGHT_DOCK_MARGIN_UNCAPTURED:
+        _left_dock_margin_top = left_dock_region.get_theme_constant(LEFT_DOCK_MARGIN_TOP)
+    left_dock_region.add_theme_constant_override(LEFT_DOCK_MARGIN_TOP,
+        _left_dock_margin_top + int(roundf(clearance)))
+
+## The right column stops above the small map and orb.
+func _apply_right_dock_margin() -> void:
     if right_dock_region == null:
         return
-    var clearance: float = maxf(size, 0.0)
+    var clearance := 0.0
+    var stand := _layout.rect(ScreenLayout.CORNER)
+    if stand.size.y > 0.0:
+        var foot := get_viewport().get_visible_rect().size.y - _inset_bottom
+        clearance = maxf(clearance, foot - stand.position.y)
     if _right_dock_margin_bottom == RIGHT_DOCK_MARGIN_UNCAPTURED:
         # Captured ONCE, before the first override: a theme constant read back after an override
         # answers the override, so the scene's authored margin has to be taken while it is still the
@@ -2683,11 +2707,6 @@ func set_right_column_bottom_clearance(size: float) -> void:
     right_dock_region.add_theme_constant_override(RIGHT_DOCK_MARGIN_BOTTOM,
         _right_dock_margin_bottom + int(roundf(clearance)))
     _refit_right_dock()
-
-## What the right column is currently holding clear at its bottom. Read by the harnesses, which have no
-## `Main` to ask.
-func right_column_bottom_clearance() -> float:
-    return _right_column_bottom_clearance
 
 ## Sum the registered reservations into the four per-edge totals.
 func _recompute_insets() -> void:
@@ -2707,30 +2726,14 @@ func _recompute_insets() -> void:
             SIDE_BOTTOM:
                 _inset_bottom += size
 
-## Reduce the registered overlays to the deepest one per edge. See `_overlay_left` for why this is a
-## maximum where `_recompute_insets` is a sum.
-func _recompute_overlays() -> void:
-    _overlay_left = 0.0
-    _overlay_right = 0.0
-    _overlay_top = 0.0
-    _overlay_bottom = 0.0
-    for overlay in _overlays.values():
-        var size: float = float(overlay["size"])
-        match int(overlay["edge"]):
-            SIDE_LEFT:
-                _overlay_left = maxf(_overlay_left, size)
-            SIDE_TOP:
-                _overlay_top = maxf(_overlay_top, size)
-            SIDE_RIGHT:
-                _overlay_right = maxf(_overlay_right, size)
-            SIDE_BOTTOM:
-                _overlay_bottom = maxf(_overlay_bottom, size)
-
 ## WORLD BOUNDARY (`Main._reset_per_world_state`): the snapshot about to be applied describes a
 ## DIFFERENT world, so every HUD cache keyed to the old one is dropped. Coordinator ONLY — each
 ## module resets ITSELF; nothing but delegation belongs here.
 func reset_world_state() -> void:
     _topbar.reset_world_state()
+    _needs.reset()
+    _wards.reset_world_state()
+    _eventlog.reset_world_state()
     _leaders.reset_world_state()
     # The dealings, goodwill and treaties belong to ONE world: their ids and band handles restart in the
     # next, and a held "awaits your answer" row would name a band that no longer exists.
@@ -2777,13 +2780,14 @@ func reset_world_state() -> void:
     # Whatever the controllers left held or waiting on the stage belongs to the world that is gone.
     _stage.reset()
     _warn_places.reset()
+    # The selection names a hex of the world being replaced: it goes, with the panel and the card.
+    close_land_panel()
 
 ## **A BATTLE IS A STOP OF THE HEX'S CLICK CYCLE** (`.claude/rules/client/hud-modules.md` -> "One battle panel"): the map's
 ## select-then-cycle reached the battle `id` on the selected hex (or its "Battle this turn" row was pressed). The land card
 ## stays, the battle row is lit and the battle's panel comes back to the stage with its verdict showing -- it never replays.
 ## `reapply_selection` never reaches here, so a refresh does not reopen what the player put away.
 func show_battle_selection(id: int) -> void:
-    close_compose_sheet()
     _bandpanel.note_selection_occupant({})
     var row := {"id": id, "title": ""}
     for held in _selectioncard.battles_here():
@@ -2794,18 +2798,12 @@ func show_battle_selection(id: int) -> void:
     _on_selection_subject_changed()
 
 func show_tile_selection(tile_info: Dictionary) -> void:
-    # A selection change invalidates the subject being composed (§15) — and a pending band verb's
-    # sheet, unless the new tile is its band's. A targeting click never lands here: MapView hands it to
-    # `notify_targeting_click` instead of selecting.
-    close_compose_sheet()
     _bandpanel.note_selection_tile(tile_info)
     _selection.select_tile(tile_info.duplicate(true) if tile_info is Dictionary else {})
     _render_selection_panel(_selection.tile_info(), {}, {})
     _open_gates_card_at(_selection.tile_info())
 
 func show_unit_selection(unit_data: Dictionary) -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     var tile_info: Dictionary = {}
     var tile_variant: Variant = unit_data.get("tile_info", {})
     if tile_variant is Dictionary:
@@ -2824,8 +2822,6 @@ func show_unit_selection(unit_data: Dictionary) -> void:
     _open_gates_card_at(tile_info)
 
 func show_herd_selection(herd_data: Dictionary) -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     var tile_info: Dictionary = {}
     var tile_variant: Variant = herd_data.get("tile_info", {})
     if tile_variant is Dictionary and not (tile_variant as Dictionary).is_empty():
@@ -2857,8 +2853,12 @@ func _open_gates_card_at(tile_info: Dictionary) -> void:
     _camp_story.open_gates_at(int(tile_info.get("x", -1)), int(tile_info.get("y", -1)))
 
 ## **"SEE THEIR ARMY ›"** on the warning and at-the-gates cards: put the map's selection on the army's hex, then light
-## the SAME read-only enemy-army card the tile card's army row opens.
+## the SAME selection the panel's army name makes.
 func show_sighted_army(army: Dictionary) -> void:
+    # The army is shown on the map, and the panel gives way to a stage screen: the asking card goes to
+    # the orb's list first.
+    if _stage.showing_id() != "":
+        _stage.not_now(_stage.showing_id())
     alert_focus_requested.emit(int(army.get("x", 0)), int(army.get("y", 0)))
     _bandpanel.note_selection_occupant({})
     _selectioncard.show_sighted_army(army)
@@ -2883,8 +2883,6 @@ func _show_own_army_at(hex: Vector2i) -> void:
 ## `SelectionCardController.render` takes the selection straight back to the first band and the
 ## cycle's land stop is invisible.
 func show_land_selection() -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     _bandpanel.note_selection_occupant({})
     _selectioncard.select_land_subject()
     _render_selection_panel(_selection.tile_info(), {}, {})
@@ -2977,18 +2975,18 @@ func _render_selection_panel(_tile_info: Dictionary, _unit_data: Dictionary, _he
     # No tint context is reset here any more: it is no longer a member that outlives a render. Each
     # host below (the drawer, the panel's vitals label) constructs its own `DetailFormat.Context`
     # immediately before it renders, so there is nothing stale for this orchestrator to clear.
-    # The identity/list half — roster assembly, tile-card header + chips, auto-select, subject list —
+    # Roster assembly and auto-select
     # lives in the controller (HUD decomposition Phase 2b); the DRAWER stays here (Phase 2c).
     _selectioncard.render(_selection.tile_info())
     _drawer.render_subject_drawer(from_selection)
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
-## The controller changed the lit subject via a roster/land CLICK. Re-render BOTH halves: close the
-## compose sheet (a selection change invalidates the subject being composed, §15) then re-run the whole
+## The controller changed the lit subject via a roster/land CLICK: re-run the whole
 ## panel (which resets the tint context, re-renders the list accent, and re-renders the drawer for the
 ## new subject). The auto-pick does NOT route here — it emits only `roster_occupant_selected`, since it
 ## runs mid-`render`.
 func _on_selection_subject_changed() -> void:
-    close_compose_sheet()
     _render_selection_panel(_selection.tile_info(), {}, {})
 
 ## Hide the whole selection card (no tile, no occupant). One place, so the drawer's three
@@ -2997,60 +2995,141 @@ func _hide_selection_card() -> void:
     if tile_panel != null:
         tile_panel.visible = false
     _hide_drawer_blocks()
+    if _landpanel != null:
+        _landpanel.refresh()
+
+# ---- the land panel and its detail card ----------------------------------------------------------
+
+## The left card opened to be read. No door of the player's does this: the heading opens the big view
+## (`JobController.open_about`), and the card stands for a verb's form only.
+func set_detail_card_open(open: bool) -> void:
+    if _landpanel != null:
+        _landpanel.set_card_open(open)
+
+func is_detail_card_open() -> bool:
+    return _landpanel != null and _landpanel.is_card_open()
+
+func close_detail_card() -> void:
+    if _landpanel != null:
+        _landpanel.close_form()
+
+func is_job_open() -> bool:
+    return _jobs != null and _jobs.is_open()
+
+func close_job() -> void:
+    if _jobs == null:
+        return
+    # A picked herd's job is the pick itself, and a job off the list stands on a hex the player never
+    # opened: Esc lets both go.
+    if _jobs.is_picked_herd() or _jobs.is_from_list():
+        close_land_panel()
+        return
+    _jobs.close()
+
+## The list moved to another subject: the job closes as `close_job` does it.
+func _close_left_job() -> void:
+    if is_job_open():
+        _jobs.close_big()
+        close_job()
+
+func is_job_big_open() -> bool:
+    return _jobs != null and _jobs.is_big_open()
+
+func close_job_big() -> void:
+    if _jobs != null:
+        _jobs.close_big()
+
+func is_land_panel_open() -> bool:
+    return _landpanel != null and _landpanel.is_panel_open()
+
+func close_land_panel() -> void:
+    if _landpanel != null:
+        _landpanel.close_panel()
+
+## Let go of the selected hex: no tile, no occupant, nothing shown; the map drops its outline.
+func release_selection() -> void:
+    _selection.clear()
+    _landpanel.forget_layout()
+    _bandpanel.note_selection_tile({})
+    _bandpanel.note_selection_occupant({})
+    _hide_selection_card()
+    selection_release_requested.emit()
 
 func _hide_drawer_blocks() -> void:
     if allocation_panel != null:
         allocation_panel.visible = false
-    if herd_assign_controls != null:
-        herd_assign_controls.visible = false
 
 # ---- THE BAND/CITY PANEL: the three reflective delegators -------------------------------------
 #
 # The panel itself (its handle, the three zone builders, the zone state, the cycler + snapshot
 # refresh) lives in `BandPanelController`. These three methods are reached BY NAME from
 # `Main._wire_band_city_panel` — `has_method` probes, and the latter two are then bound to
-# `BandCityPanel`'s `cycle_requested` / `subject_activated` signals as `Callable(hud, "…")`. A failed
+# `BandCityPanel`'s `cycle_requested` signals as `Callable(hud, "…")`. A failed
 # probe fails SILENTLY, so they must keep resolving on the HUD node itself.
 
-## Injected by Main: the dockable Band/City panel a player band's detail renders into. It goes to the
-## dock-row controller too — that one parks the bottom-bar chrome into the panel's single trailing rail
-## on a horizontal dock (issue #324).
+## Injected by Main: the list over the map, which a player band's detail renders into.
 ## The map's terrain-label lookup `(x, y) -> String`, for naming a band order's site. `Main` probes
 ## this BY NAME, so it stays a thin delegator.
 func set_terrain_label_lookup(lookup: Callable) -> void:
     _bandorders.set_terrain_label_lookup(lookup)
 
+func set_terrain_id_lookup(lookup: Callable) -> void:
+    _bandorders.set_terrain_id_lookup(lookup)
+
 func set_band_city_panel(panel: BandCityPanel) -> void:
     _bandpanel.set_panel(panel)
-    if _dockrow != null:
-        _dockrow.set_panel(panel)
+    if _list != null and is_instance_valid(_list) and _list != panel:
+        _list.bind_layout(null)
+    _list = panel
+    if panel != null:
+        panel.bind_layout(_layout)
+    if _worklist != null:
+        _worklist.bind(panel)
+    if _wards != null:
+        _wards.bind(panel)
 
-## Reflow the bottom-bar chrome into the Band/City panel's row on a horizontal dock (issue #324).
-## `Main` probes this BY NAME, so it stays a thin delegator on `HudLayer`.
-func reflow_dock_row(edge: int, size: float) -> void:
-    if _dockrow != null:
-        _dockrow.apply(edge, size)
+func _open_new_knowledge() -> void:
+    close_views()
+    _knowledge.open_on_filter(HudKnowledgeVocab.FILTER_NEW)
 
-## WILL the bottom-bar chrome vacate the row for a panel reserving `size` on `edge`? Asked by
-## `Main.band_dock_overlays_hud` before it decides whether the HUD may keep a BOTTOM dock's strip: the
-## strip is only free of HUD furniture once the chrome has moved into the card's rail. A thin delegator
-## for the same reason `reflow_dock_row` is one — `Main` probes it by name.
-func bottom_chrome_parks_for(edge: int, size: float) -> bool:
-    return _dockrow != null and _dockrow.parks_for(edge, size)
+func _close_listing_views() -> void:
+    _wards.close()
+    _eventlog.close()
 
-## …and how wide a rail it will ask that card for (0 when it parks nothing). The band card's own
-## affordability test has to subtract the chrome column BEFORE the chrome has been pushed, so it takes
-## the width from here rather than from whatever the panel was last told.
-func bottom_chrome_rail_width(edge: int, size: float) -> float:
-    return 0.0 if _dockrow == null else _dockrow.rail_width_for(edge, size)
+## The player picked something else: a hex, a band, a place jumped to.
+func close_views() -> void:
+    _close_listing_views()
+    _needs.close_view()
+
+## Put away a job or a verb's form before a listing takes the big view.
+func _clear_for_listing() -> void:
+    _make_way()
+    _jobs.close()
+    _bandpanel.close_verb_form()
+
+## Injected by `Main`: All events reads what this holds.
+func set_event_dock(dock: EventDockPanel) -> void:
+    _eventlog.bind(dock)
+
+func is_listing_open() -> bool:
+    return _wards != null and (_wards.is_open() or _eventlog.is_open()
+        or _needs.is_view_open() or _needs.is_panel_open())
+
+func close_listing() -> void:
+    _wards.close()
+    _eventlog.close()
+    _needs.close_view()
+    _needs.close_panel()
+
+## The people we promised the place an approval would work, `""` for none.
+func _promised_people(payload: Dictionary, band: Dictionary) -> String:
+    var source := PromiseGate.proposal_source(payload, band)
+    var people := -1 if source.is_empty() else promised_to(source)
+    return "" if people < 0 else FactionMark.faction_name(people)
 
 ## Walk to the next/prev player band (the panel cycler's ◀/▶).
 func cycle_panel_band(delta: int) -> void:
     _bandpanel.cycle_band(delta)
-
-## Jump to the panel band on the map (the panel header's "jump to my band" affordance).
-func focus_panel_band() -> void:
-    _bandpanel.focus_band()
 
 ## The `entity` an unresolvable band resolves to, named beside its only reader rather than written as
 ## a bare `-1`: it is the whole of `show_band_work_tab`'s unknown-band case, and it has to sit below
@@ -3080,12 +3159,11 @@ func show_source_place(token: String) -> void:
 ## the tab switch — the half that is always right — still happens. A pressed link doing nothing at all
 ## is the failure that rule exists to prevent.
 func show_band_work_tab(band_id: int) -> void:
+    close_views()
     var band := _band_labor.player_band_by_band_id(band_id)
     _bandpanel.show_work_tab(int(band.get("entity", NO_BAND_ENTITY)))
 
 func clear_selection() -> void:
-    # A selection change invalidates the subject being composed (§15).
-    close_compose_sheet()
     _selection.select_land()
     # The occupant cleared, so the verb's band is no longer the selection and its sheet goes. No tile
     # at all closes the card, which is closing the selection.
@@ -3231,27 +3309,21 @@ func update_band_alerts(populations_variant: Variant) -> void:
     # Keep the on-screen allocation panel / assign controls live as the band's staffing
     # changes turn to turn (the coordinator re-renders occupant/tile cards separately, but
     # a herd/tile selection reads _band_labor.player_band(), which only just refreshed here).
-    _drawercompose.refresh_drawer_actions()
-    # An OPEN compose sheet re-renders IN PLACE against the fresh subject — it must not close on a
-    # snapshot, or it would be unusable under autoplay (§15). It closes only if its subject is gone.
-    _drawercompose.refresh_compose_sheet()
+    _drawercompose.orders.note_job_data()
+    if _landpanel != null:
+        _landpanel.request_refresh()
 
 ## HOW WIDE THE HUD'S OWN FURNITURE IS ON EACH SIDE, inside whatever strip the docks have already
 ## reserved. A horizontal panel that spans the HUD's width draws over these — the event dock's bar
 ## does exactly that, reported live as a bar sitting on top of the `Turn N` / `Units` / `Pop`
 ## readouts — so it asks here and stops short of them.
 ##
-## **BOTH ARE AUTHORED, NOT MEASURED, and that is the whole point.** They read
-## `custom_minimum_size.x` off the scene's own regions, which no content can move: `PanelDock`
-## zeroes the dock stacks' horizontal minimum on construction, so a card cannot widen its column,
-## and the top-bar readout block carries an authored minimum of its own for the same reason. A bar
-## whose edge tracked a MEASURED width would jump every time the player selected a tile and the
-## selection card appeared, or the metrics string gained a digit — the same flicker rule that keeps
-## `BandCityPanel`'s reservation content-independent, and worse here, because an event arrives every
-## turn. `ui_preview` asserts the live rects never exceed these, so a scene edit that outgrows them
-## fails loudly instead of the bar quietly overlapping again.
+## **AUTHORED, NOT MEASURED**: a bar whose edge tracked a measured width would jump as cards came and
+## went. `ui_preview` asserts the live rects never exceed these.
 func left_column_width() -> float:
-    return left_dock_region.custom_minimum_size.x if left_dock_region != null else 0.0
+    # The left column holds only the detail card, which floats over the map on request: nothing else is
+    # pushed for it.
+    return 0.0
 
 ## The right side is ONE region now — the right dock. It was the wider authored minimum of a PAIR, the
 ## dock and the top-bar readout block above it (in Ray's report the readouts were the wider); the block
@@ -3260,195 +3332,6 @@ func right_column_width() -> float:
     if right_dock_region == null or not right_dock_region.visible:
         return 0.0
     return right_dock_region.custom_minimum_size.x
-
-## **THE WIDEST THE RIGHT-HAND COLUMN CAN EVER GET, and the ONE bound a rule may reason FORWARD from.**
-##
-## `right_column_width()` above is what the scene RESERVES; `lateral_column_widths()` below is what the
-## column currently OCCUPIES; and where a live readout outgrows its authored minimum the two disagree.
-## That gap is not cosmetic, because two different consumers ask the two different questions about the
-## same column: `Main.band_dock_overlays_hud` decides whether the HUD keeps its bottom strip from the
-## authored pair (it must — a live read there would depend on the rule's own output, the cycle
-## `348e5c09` sabotage-verified), and the card is then placed against the live pair. Every pixel of
-## daylight is a band of window widths in which the HUD keeps its strip believing the card can afford
-## the wide shell while the card, paying the larger bound, collapses to the narrow tabbed shell — the
-## exact trade that rule exists to REFUSE. Measured with a 344 authored minimum against a 419 live
-## readout: a stable, reproducible 75px band (logical widths 2215-2289) in which every bottom dock
-## rendered the tabbed shell over a HUD that had kept its columns.
-##
-## So the rule reads a CEILING instead: a constant no live content can exceed, which keeps the answer
-## acyclic and jitter-free (both properties the live pair lacks) while making it CONSERVATIVE — where
-## it says the card can afford the bounds, the card really can, with the ceiling's own slack to spare.
-##
-## **IT IS DERIVED FROM THE SCENE'S OWN AUTHORED WIDTHS, WHICH IS WHY IT CAN BE EXACT.** It was `561.0`
-## for a long time, and that number measured a surface that no longer exists: the top-bar KNOWLEDGE
-## STRIP's first row (`⚒ Your people know:` plus two in-progress tracks with meters and percents), the
-## widest line the retired readouts could produce. `TurnBlock`, `TopBar` and all eight of their Labels
-## are gone from `HudLayer.tscn` (issue #450), so nothing in the client renders that line, and 561
-## carried ~209px of headroom that measured nothing at all.
-##
-## **What the column IS now is the RIGHT DOCK alone, and it stacks in exactly three terms:**
-##
-## | term | what it is |
-## |---|---|
-## | `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` | the width the dock's authored minimum gives a card in `RightStack` |
-## | `RIGHT_DOCK_SCROLLBAR_SPAN` | `RightScroll`'s vertical scrollbar, which its own minimum width includes while the stack overflows |
-## | `RIGHT_DOCK_MARGIN_SPAN` | `RightDock`'s authored horizontal margins, `margin_left` 8 + `margin_right` 16 |
-##
-## `PanelDock._configure_scroll` disables HORIZONTAL scrolling on `RightScroll` and zeroes the stack's
-## horizontal minimum, so the scroll's minimum width is its widest visible CARD's minimum plus its
-## scrollbar, and the region is that plus its margins. The first and third terms are also exactly the
-## `344` authored on `RightDock.custom_minimum_size.x` — i.e. the reservation is this derivation
-## MINUS the scrollbar, which is the whole of the gap between `right_column_width()` and this.
-##
-## **THE COLUMN IS CONTENT-DERIVED ABOVE THAT FLOOR, AND THE SWEEP SAYS WHERE THE CONTENT STOPS.**
-## `lateral_column_widths().y` read **344** in every one of `band_panel_preview`'s 84 states and every
-## one of `ui_preview`'s 274, at every viewport those harnesses stage (1280→2560 logical) and at
-## `ui_scale` 1.0 and 1.35 alike — the scrollbar is absent until the stack overflows. Staged at the
-## widest content the dock can hold (the Victory card beside a Terrain Types legend long enough to
-## reach that card's own height cap) it reads **352**, which is this derivation exactly.
-##
-## **THAT LEGEND CARD AND THE TELLING CARD HAVE SINCE LEFT THE DOCK**, and the derivation is
-## unaffected: a card leaving can only lower the widest-visible-card term. The Telling's 320 minimum
-## was the binding one; what holds it now is `RightDock.custom_minimum_size.x` less its margins, which
-## every card there fills. A dock with no card showing is hidden and takes no width at all, and this
-## ceiling stays a constant so that no rule reading it depends on what is showing.
-##
-## **A HARNESS SWEEP BOUNDS THE FIXTURES, NOT THE SNAPSHOT — so the content paths were probed
-## individually, and all but one are structurally bounded.** A legend row's label is a plain `Label`
-## whose minimum IS its text width, which looks like an unbounded path and is not: `LegendScroll`
-## leaves horizontal scrolling on `AUTO`, so a row's width never reaches the card. The Victory card's
-## `RichTextLabel` sets no `fit_content`, so its minimum ignores its text. Probed with pathological
-## content — 11 rows of 75-character terrain names, and a 120-character unbroken victory string — the
-## column did not move off 352.
-##
-## **THE ONE PATH THAT COULD EXCEED IT WAS A CARD TITLE, AND IT IS NOW BOUNDED AT THE CARD.**
-## `PanelCard._header` was a `RichTextLabel` with `fit_content = true` and `AUTOWRAP_OFF`, which
-## reports its full unwrapped text width as a minimum on BOTH axes with no per-axis switch — so a
-## title was a hard minimum on its card and widened the whole column. Probed against the widest
-## staging: a 58-character legend title took the column to **489**, i.e. 137px past this ceiling, and
-## a margin cannot bound a string (an unexplained pad is exactly what 561 became). The header is a
-## `Label` now, with `clip_text` and `OVERRUN_TRIM_ELLIPSIS`, so it reports a ~zero width minimum and
-## trims instead; the same probe reads **352** after. **Nothing the player can see was traded for
-## that**: every title the client can actually author was swept through the real card — the legend's
-## `Terrain Types` / `Terrain Tags` / `Provinces` / `No Overlay` plus all thirteen overlay-channel
-## labels the native decoder ships, the longest being `Forage (Human Food Capacity)` — and the widest
-## leaves the legend card at **253**, 67px BELOW 320, so the ellipsis never
-## engages on a real title and the title term contributes nothing to this derivation at all.
-##
-## **THE DANGEROUS DIRECTION IS DOWN.** Too high only makes `affords_wide_shell_with_bounds`
-## conservative — it refuses the wide shell in windows where the card would have fitted, costing layout
-## quality. Too low means a column that renders wider than the bound gets DRAWN THROUGH by the card.
-## So when a right-dock card is authored wider than 320, the fix is to raise
-## `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH`, not to pad this. (A long TITLE is no longer one of the ways
-## that happens — see above — so the only thing that can move this number is an authored minimum.)
-##
-## **NOTHING CHARGES IT TODAY, so the retune moved no behaviour.** Its one consumer is
-## `Main.band_dock_overlays_hud`, which reaches `affords_wide_shell_with_bounds` only on a **BOTTOM**
-## dock (a top dock answers `true` before that line, every other edge `false`) — and
-## `BandCityPanel._trailing_bound_for` charges a bottom dock NO trailing bound, so the number is passed
-## in and discarded. The fork is `wide_shell_min_width() + rail span + the LEADING ceiling` and does not
-## contain this term at all.
-##
-## **The guard that can see an overrun does not depend on the value**:
-## `band_panel_preview._assert_ceilings_cover_the_widest_right_column` stages the dock at its widest and
-## asserts the ceiling still covers what the column occupies, so a card that outgrew it fails the run
-## rather than silently re-opening the band the day something charges this again. It reads `352 / 352`
-## now, where against 561 it passed with 209px of slack and tested nothing.
-const RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH := 320.0
-const RIGHT_DOCK_SCROLLBAR_SPAN := 8.0
-const RIGHT_DOCK_MARGIN_SPAN := 24.0
-const RIGHT_COLUMN_CEILING := RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH \
-    + RIGHT_DOCK_SCROLLBAR_SPAN + RIGHT_DOCK_MARGIN_SPAN
-
-## The `maxf` cannot bind while the derivation above holds — the constant is the reservation PLUS the
-## scrollbar, so it is the larger of the two by construction. It stays as the floor guard for the case
-## that breaks that: a scene edit that raises `RightDock.custom_minimum_size.x` without raising
-## `RIGHT_DOCK_WIDEST_CARD_MIN_WIDTH` with it, where a ceiling under its own reservation would be the
-## dangerous direction.
-func right_column_ceiling() -> float:
-    return maxf(right_column_width(), RIGHT_COLUMN_CEILING)
-
-## …and the leading column's ceiling, which needs no constant of its own: the left dock's cards are
-## authored to its own `custom_minimum_size.x` and measure exactly that live, so the reservation IS the
-## ceiling there. It exists as a named pair with `right_column_ceiling` so the rule reads one concept
-## on both ends, and so a left column that ever outgrows its minimum has an obvious home rather than a
-## call site to rewrite.
-func left_column_ceiling() -> float:
-    return left_column_width()
-
-## The room the two HUD side columns actually occupy, as `(leading, trailing)` — what a panel sharing
-## the HUD's strip must keep clear of (issue #377, `Main._update_band_panel_lateral_bounds`).
-##
-## **It takes the LIVE rect where that exceeds the authored minimum, unlike `left_column_width` /
-## `right_column_width` above, and the difference is deliberate.** Those two bound the EVENT DOCK's edge,
-## which must not move every turn — so they are authored, and a column that draws wider than its minimum
-## merely overlaps a little. This bound decides whether a CARD is drawn THROUGH a column, where being a
-## little wrong is not cosmetic.
-##
-## **A RULE MUST NOT REASON FORWARD FROM THIS.** It is a measurement of the moment, so it disagrees
-## with `right_column_width` whenever a live line exceeds its reservation — and a decision that reads
-## one while the card is placed against the other is wrong across a whole band of window widths (see
-## `right_column_ceiling`, which exists for exactly that caller and bounds this from above).
-##
-## **The case that made it live is gone, and the rule is not.** It was the top-bar readouts: measured at
-## 1920 they rendered 419px against a 344px authored minimum, because `Units: 0 | Logistics: 0.00 |
-## Sentiment: 0.00` is simply longer than the minimum allows for, so an authored bound put the card
-## straight through them. That block is retired (issue #450) and the surviving regions are the two
-## DOCKS, whose stacks have their horizontal minimum zeroed by `PanelDock` — so today the live read
-## rarely exceeds the authored one. Keep it live anyway: a card is what this bounds, a dock card that
-## outgrows its column is the same failure one surface along, and the band card re-lays-out per
-## snapshot regardless so tracking the live width costs it nothing.
-func lateral_column_widths() -> Vector2:
-    var lead: float = left_column_width()
-    if left_dock_region != null:
-        lead = maxf(lead, left_dock_region.get_global_rect().size.x)
-    var trail: float = right_column_width()
-    if right_dock_region != null and right_dock_region.visible:
-        trail = maxf(trail, right_dock_region.get_global_rect().size.x)
-    return Vector2(lead, trail)
-
-## **HOW FAR DOWN THE WINDOW THE LEFT COLUMN ACTUALLY *DRAWS*** — the bottom edge of its painted cards,
-## in global coordinates. `NOTHING_PAINTED` where the column is empty.
-##
-## ⛔ **NEVER `left_dock_region`, WHOSE RECT SPANS THE WHOLE ROW WHETHER OR NOT ANYTHING IS PAINTED IN
-## IT**, and that distinction is a defect this client has already had once, one column over:
-## `348e5c09` bounded the chrome rail against the right column's reserved REGION rather than against its
-## drawn content and left a visible band of dead map beside it.
-## `lateral_column_widths` above answers *how WIDE is the column*, which the region is the honest source
-## for; this answers *is the column THERE, at this height*, which it is not — measured on a 1920x1080
-## bottom dock, the region runs 0→1080 while the one card in it (`TilePanel`, the only card
-## `left_dock.add` ever registers) stops at **224**, with the strip's top edge at 662. Charging a
-## 360px column at the row's height on that evidence reserves clearance against nothing.
-##
-## **CLIPPED TO `LeftScroll`, because a card taller than the box hangs out of the bottom of it** and
-## what the player sees is the clip. That is `band_panel_preview._right_dock_content_reach`'s rule for
-## the other column, and the two must answer the same kind of question or the pair of bounds means two
-## different things.
-##
-## **IT IS A LIVE READ, AND THE COLUMN IS ALLOWED TO GROW INTO THE STRIP** — the left column keeps its
-## full height on a bottom dock by design (`set_right_column_bottom_clearance`: only the RIGHT column
-## yields, because a bottom inset on `LayoutRoot` would shorten both and that is the clipping the
-## conditional inset exists to fix). So this is not a worst case to be assumed away; it is the question
-## asked per push, and a tile card that really does descend into the strip charges the bound again.
-func left_column_content_reach() -> float:
-    if left_stack == null or left_dock_scroll == null:
-        return NOTHING_PAINTED
-    var clip := left_dock_scroll.get_global_rect()
-    var bottom := NOTHING_PAINTED
-    for child in left_stack.get_children():
-        var card := child as Control
-        if card == null or not card.visible:
-            continue
-        var drawn := card.get_global_rect().intersection(clip)
-        if drawn.size.x <= 0.0 or drawn.size.y <= 0.0:
-            continue
-        bottom = maxf(bottom, drawn.end.y)
-    return bottom
-
-## What `left_column_content_reach` answers for a column with nothing painted in it. `-INF` rather than
-## `0`: a global y of 0 is the TOP of the window, which every strip is below, so a zero sentinel would
-## read as *the column reaches everywhere* — the wrong direction for a bound.
-const NOTHING_PAINTED := -INF
 
 ## A CLIENT-SIDE note — today only the turn orb's unanswered fork. It used to land in the left-dock
 ## command feed; it is a System-channel event on the event dock now, which is `Main`'s panel, so the
@@ -3603,7 +3486,7 @@ func show_tooltip(info: Dictionary) -> void:
     if hex_rect.size == Vector2.ZERO:
         var mouse := hover_viewport.get_mouse_position()
         hex_rect = Rect2(mouse, Vector2.ZERO)
-    hex_card.place(hex_rect, hover_viewport.get_visible_rect().size,
+    hex_card.place(hex_rect, _layout.rect(ScreenLayout.CLEAR),
         info.get(HudHexCardVocab.INFO_AVOID_RECT, Rect2()))
 
 ## What the hex card says, for harnesses that read it in place of the old tooltip's one Label.
@@ -3622,6 +3505,17 @@ func band_labor_state() -> HudBandLaborState:
 
 ## Returns the minimap container for embedding the minimap panel.
 ## Returns null if container not found.
+## The player's bands at a real danger line (`WorkTrouble`), by entity: the small map's diamonds.
+func endangered_wards() -> Array:
+    var wards: Array = []
+    for band in _worklist.bands_read(_band_labor.player_bands()):
+        for rule: int in WorkTrouble.DANGER_RULES:
+            if WorkTrouble.holds(rule, band):
+                wards.append(band.entity)
+                break
+    return wards
+
+## Returns the minimap container for embedding the minimap panel.
+## Returns null if container not found.
 func get_minimap_container() -> Control:
     return minimap_container
-

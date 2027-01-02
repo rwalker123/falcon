@@ -81,7 +81,6 @@ func _show_faction(roster: Array) -> void:
 	h._push_bands(roster)
 	if not h._hud._bandpanel._panel_is_faction:
 		h._hud.cycle_panel_band(BandCityPanel.CYCLE_PREV)
-	h._panel.set_dock(SIDE_LEFT)
 	h._panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
 
@@ -94,7 +93,6 @@ func _leave_faction() -> void:
 func _show(band: Dictionary) -> void:
 	_leave_faction()
 	h._push_bands([band, _kin_band()])
-	h._panel.set_dock(SIDE_LEFT)
 	h._panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	# The band selected on its own hex, as the live game has it - a popover click re-renders the hosts
 	# off the SELECTION, which would otherwise still name the band an earlier chapter left lit.
@@ -240,13 +238,12 @@ func run(harness) -> void:
 		"breeding_members": [_member(SUBJECT_ENTITY, 4, 30), _member(KIN_BAND_ENTITY, 2, 400)],
 		"breeding_peoples": []})
 	h._push_bands([splitting, _kin_band()])
-	h._panel.set_dock(SIDE_LEFT)
 	h._panel.set_active_tab(&"parties")
 	await h._open_split_sheet(SPLIT_HALF_WORKERS)
 	await h._settle()
 	await h._save("family_limit_split")
 	var sheet := _workers_tooltip()
-	h._assert_band_panel("family limit: the Workers tooltip states the lines each half holds (`4 → 2`; %s)"
+	h._assert_band_panel("family limit: the picture's tooltip states the lines each half holds (`4 → 2`; %s)"
 			% sheet.replace("\n", " | "),
 		sheet.contains("families 4 → 2") and sheet.contains("2 families"))
 	h._assert_band_panel("family limit: …the family-limit line prices both halves (`200 · home 400`)",
@@ -278,25 +275,25 @@ func run(harness) -> void:
 	FactionNames.reset()
 	await h._pin_canvas(start_canvas)
 
-## The split sheet's readouts ride the tooltip on its `Workers` key label (a Label tooltip is only
-## live with a non-ignore mouse filter, which is asserted along with the text).
+## The split form's readouts ride the tooltip on its parties' pictures (a tooltip is only live with a
+## non-ignore mouse filter, which is how the control is found).
 func _workers_tooltip() -> String:
-	var label := _find_workers_label(h._sheet_root())
-	if label == null:
-		h._fail("family limit: the split sheet has no `%s` key label" % HudComposeVocab.SPLIT_STEPPER_LABEL)
-		return ""
-	h._assert_band_panel("family limit: the Workers label can show its tooltip",
-		label.mouse_filter == Control.MOUSE_FILTER_STOP)
-	return label.tooltip_text
+	var tip := _live_tooltip(h._sheet_root())
+	if tip == "":
+		h._fail("family limit: the split form has no picture whose tooltip states the new band")
+	return tip
 
-func _find_workers_label(node: Node) -> Label:
-	if node is Label and (node as Label).text == HudComposeVocab.SPLIT_STEPPER_LABEL:
-		return node as Label
+func _live_tooltip(node: Node) -> String:
+	var control := node as Control
+	if control != null and control.is_visible_in_tree() \
+			and control.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+			and control.tooltip_text.contains("The new band: "):
+		return control.tooltip_text
 	for child in node.get_children():
-		var found := _find_workers_label(child)
-		if found != null:
+		var found := _live_tooltip(child)
+		if found != "":
 			return found
-	return null
+	return ""
 
 ## Every visible Label's text on the sheet (tooltips are not text, so this is what is DRAWN).
 func _sheet_visible_labels() -> String:

@@ -1,8 +1,8 @@
 class_name HudWorkTrailsVocab
 
-## Copy for the selected band's WORK OVERLAY — the work bar's chips and tooltips, the attention mark's
+## Copy for the selected band's WORK OVERLAY — the band panel's groups and tooltips, the attention mark's
 ## sentences and the eye button (`docs/plan_work_trails.md`). The overlay's geometry and tuning live with
-## the scripts that draw it (`WorkOverlayModel`, `WorkTrailsLayer`, `BandOverlayRenderer`, `WorkBar`).
+## the scripts that draw it (`WorkOverlayModel`, `WorkTrailsLayer`, `BandOverlayRenderer`, `BandGroupsModel`).
 
 # ---- the kinds of work (the token ring's segments and the bar's chips) ----------------------------
 ## Ids of the kinds that are not a material. A material's kind id IS the material's own id, so a config
@@ -28,8 +28,6 @@ const KIND_LABELS := {
 }
 
 # ---- the chip -------------------------------------------------------------------------------------
-## The hands, as a number.
-const CHIP_HANDS_FORMAT := "%d"
 ## Build's rate slot states how many builds are going, in the singular where there is one.
 const CHIP_BUILDS_ONE := "1 build"
 const CHIP_BUILDS_FORMAT := "%d builds"
@@ -37,9 +35,6 @@ const CHIP_BUILDS_FORMAT := "%d builds"
 const CHIP_RATE_FORMAT := "+%s %s"
 ## The food chip's figure is the larder's NET a turn, signed with a real minus when it falls: `−0.72 food`.
 const CHIP_RATE_NEGATIVE_FORMAT := "−%s %s"
-## The band's total hands, on the bar's left.
-const BAR_HANDS_FORMAT := "%d hands"
-const BAR_HANDS_ONE := "1 hand"
 
 ## The chip's hover sentence: `Food · 276 of 302 hands · +98 food, +9 fodder a turn · 26 more wanted`.
 const TOOLTIP_SEPARATOR := " · "

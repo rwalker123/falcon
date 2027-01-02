@@ -389,7 +389,7 @@ client is still trying, because after a server restart it is.
 
 A staffed row's count is the player's **Max** (`assign_labor`'s count slot, `0` = no Max), so a count of
 zero no longer removes it. `stop_labor <faction> <band> <source>` does. The client reaches it from a source
-sheet's `Stop working here` (`DrawerComposeController._emit_stop_labor` → `stop_labor_requested` →
+sheet's `Stop working here` (`JobOrders.emit_stop_labor` → `stop_labor_requested` →
 `HudLayer._on_stop_labor_requested` → `Main._on_hud_stop_labor`
 → `Main.format_stop_labor`).
 
@@ -406,7 +406,7 @@ sheet's `Stop working here` (`DrawerComposeController._emit_stop_labor` → `sto
   in the material slot on tile/band kinds) before relaying, because `reconcile_pending` only retires
   EARLIER-turn entries and an assign made earlier in the same turn would re-add the stopped row through
   `effective_worker_map` until the turn advanced. Other pending edits on the band survive.
-  The tile row's emitter (`DrawerComposeController._emit_tile_stop`) carries them too, with `kind` `tile`
+  The tile row's emitter (`JobOrders.emit_tile_stop`) carries them too, with `kind` `tile`
   and its `branch`; without them that branch of the handler is unreachable and a tile row assigned and
   stopped in one turn lingers. `band_panel_preview` asserts the tile case beside forage.
 - **A chief's order refuses the hand commands on its material** (#860): while a band's stone order is

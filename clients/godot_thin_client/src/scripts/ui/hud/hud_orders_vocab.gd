@@ -55,26 +55,11 @@ const ORDER_ICONS := {KIND_FOOD: "🍖", KIND_FODDER: "🌾"}
 ## `hud/stone.png`); `order_icon`'s glyph is the fallback on a null texture, and an order with no entry
 ## here keeps its glyph. Fodder is not here: it wears the crop-role FODDER mark (`ORDER_CROP_ROLE_MARKS`).
 const ORDER_MARKS := {KIND_FOOD: "food", "wood": "wood", "stone": "stone"}
-## Orders whose mark is a `CropRoleSprites` role rather than a `HudSprites` mark: the Fodder order draws
-## the tile card's bound bale, which already means "feed for animals" on this same dark panel.
-const ORDER_CROP_ROLE_MARKS := {KIND_FODDER: FoodIcons.CROP_ROLE_FODDER}
 const ORDER_NAME_META := &"band_order_name"
-const ORDER_LINE_META := &"band_order_line"
-const ORDER_STATE_META := &"band_order_state"
 const ORDER_CREW_BAR_META := &"band_order_crew_bar"
-const ORDER_SUMMARY_META := &"band_order_summary"
-const ORDER_ALSO_META := &"band_order_also"
-const ORDER_GROUP_META := &"band_orders_group"
 const ORDER_PRIORITY_META := &"band_order_priority"
-## The order line's ways in to its sheet, and the kit clause that opens the bench (playtest: the sheet was
-## findable only from a name that did not look clickable).
-const ORDER_DETAIL_META := &"band_order_detail"
-const ORDER_OPEN_META := &"band_order_open"
-const ORDER_KIT_META := &"band_order_kit"
-const OPEN_CHEVRON := "›"
 const OPEN_TIP_FORMAT := "Set %s %s order"                     # "Set Orrin's food order"
 const COUNCIL_POSSESSIVE_LOWER := "the elders'"
-const OPEN_CHEVRON_FONT_SIZE := 16
 ## `· short 3 hoes, 2 spears`: appended in amber to the state; pressing it opens the crafting bench.
 const KIT_CLAUSE_FORMAT := "· short %s"
 const KIT_ITEM_FORMAT := "%d %s"
@@ -89,16 +74,15 @@ const TURNS_ONE := "%d turn"
 const TURNS_MANY := "%d turns"
 const HANDS_ONE := "%d hand"
 const HANDS_MANY := "%d hands"
-const PRIORITY_CHIP_FORMAT := "Priority: %s"
 
 const STATE_FALLING_HOLD_FORMAT := "Falling — %s short of keeping up"
-const STATE_FALLING_SUPPLY_FORMAT := "Falling %s a turn — %s"
+const STATE_FALLING_SUPPLY_FORMAT := "Falling — %s a turn more %s"
 ## Why the supply is short, per order kind: the words after the dash. A material is the stands'.
 const SUPPLY_SHORT_WORDS := {
-    KIND_FOOD: "the land gives too little",
-    KIND_FODDER: "the patches give too little",
+    KIND_FOOD: "eaten than the land gives",
+    KIND_FODDER: "eaten than the patches give",
 }
-const SUPPLY_SHORT_MATERIAL_WORDS := "the stands regrow too little"
+const SUPPLY_SHORT_MATERIAL_WORDS := "used than the stands regrow"
 const STATE_HOLDING_FORMAT := "Holding — no hands to refill (%d wanted)"
 const STATE_SLOW_FORMAT := "Refilling slowly — %s short"
 ## WHAT HOLDS A REFILL UP (`limit` on the wire): "" nothing named, "hands" the band is short of workers,
@@ -108,6 +92,10 @@ const LIMIT_ITEM_KEY := "limit_item"
 const LAND_GIVES_KEY := "land_gives"
 const LIMIT_NONE := ""
 const LIMIT_HANDS := "hands"
+const OUT_OF_REACH := "goal out of reach"
+const OUT_OF_REACH_HELP := "Its goal takes more hands than there are. A smaller Keep in store, or a higher Priority, would help."
+const REFILLING := "Refilling"
+const NOT_FILLING := "Not filling"
 const LIMIT_KIT := "kit"
 const LIMIT_LAND := "land"
 const LIMIT_COUNT_KEY := "limit_count"
@@ -130,11 +118,8 @@ const LIMIT_TIP_HANDS := "The band has no more hands to send."
 const LIMIT_TIP_KIT_FORMAT := "Hands are free, but the band has no more %s to give them."
 const LIMIT_TIP_LAND := "More hands would not bring in more: the sites in reach give no more than this."
 const STATE_AT_TARGET := "At target"
-## The goal the order works toward is the Stores tab's (#1075): the state names it and the value links there.
-const ORDER_GOAL_LINK_META := &"band_order_goal_link"
 const STATE_HOLD_LEAD := "Holding at"
 const STATE_REFILL_LEAD := "Refilling · back to"
-const GOAL_LINK_TIP := "Set the goal on the Stores tab"
 const STATE_REFILL_ETA_FORMAT := "Refilling · back to %s in ≈%s"
 const STATE_REFILL_FORMAT := "Refilling · back to %s"
 const TONE_PLAIN := &"plain"
@@ -142,23 +127,12 @@ const TONE_OK := &"ok"
 const TONE_WARN := &"warn"
 const TONE_BAD := &"bad"
 
-## The crew bar: keeps up / refills / short, and the key under the group.
-const CREW_KEEPS := "keeps up"
-const CREW_REFILLS := "refills"
-const CREW_SHORT := "short"
 const CREW_TIP_FORMAT := "%d keep up with what the band uses · %d refill"
-const CREW_TIP_SHORT_FORMAT := " · %d short"
-const CREW_BAR_WIDTH := 54.0
-## A short hand is drawn at this fraction of the warn colour, so a gap reads as missing and not as a
-## working crew.
-const CREW_SHORT_ALPHA := 0.45
 
 ## The summary is `56 / 80` and the workers' mark, then an alert mark only while an order waits or falls (#1077). The number's hover
 ## names where the working-age hands are; the alert's hover says which orders and why.
 const SUMMARY_NUMBER_FORMAT := "%d / %d"
 const SUMMARY_ICON_PEOPLE := "hud:workers"
-const SUMMARY_ICON_ALERT := "symbol:warn"
-const SUMMARY_ICON_SIDE := 14.0
 const SUMMARY_TIP_ORDERS_FORMAT := "%d on %s orders"
 const SUMMARY_TIP_YOURS_FORMAT := "%d on yours"
 const SUMMARY_TIP_IDLE_FORMAT := "%d idle"
@@ -178,7 +152,6 @@ const SUMMARY_WAIT_ONE := "waits"
 const SUMMARY_WAIT_MANY := "wait"
 const SUMMARY_ARE_ONE := "is"
 const SUMMARY_ARE_MANY := "are"
-const ORDER_SUMMARY_ALERT_META := &"band_order_alert"
 const NAMES_AND := " and "
 const NAMES_SEPARATOR := ", "
 
@@ -187,52 +160,21 @@ const NAMES_SEPARATOR := ", "
 ## The shown orders in the order they matter: Food, Fodder, then the materials in wire order.
 const ORDER_RANK := {KIND_FOOD: 0, KIND_FODDER: 1}
 const MATERIAL_RANK := 2
-const RESERVE_ONE_FORMAT := "+%d site in reserve"
-const RESERVE_MANY_FORMAT := "+%d sites in reserve"
-const ORDER_CARET_META := &"band_order_caret"
-const ORDER_RESERVE_META := &"band_order_reserve"
-const CARET_OPEN_TIP := "Hide the sites under this order"
-const CARET_CLOSED_TIP := "Show the sites under this order"
-const RESERVE_OPEN_TIP := "Hide the reserve sites"
-const RESERVE_CLOSED_TIP := "Show the reserve sites"
-const CARET_WIDTH := 16.0
-const CARET_HEIGHT := 18.0
-const CARET_TRIANGLE_SIDE := 7.0
-const RESERVE_INDENT := 22
-
-const ALSO_FORMAT := "↳ Also +%s %s from %s"
-const ALSO_UNDER_FORMAT := "listed under %s"
-const ALSO_AMOUNT_FORMAT := "%.2f"
-const ALSO_FODDER_WORD := "fodder"
-const ALSO_FOOD_WORD := "food"
 
 # ---- Also coming in: what no order asks for -----------------------------------------------------
 
 const BY_PRODUCTS: Array[String] = ["hide", "bone", "fibre"]
 const BY_PRODUCT_NAMES := {"hide": "Hide", "bone": "Bone", "fibre": "Fibre"}
 const BY_PRODUCT_ICONS := {"hide": "🦌", "bone": "🦴", "fibre": "🧵"}
-## The `HudSprites` mark each by-product line draws (`hud/hide.png`, `hud/bone.png`, `hud/fibre.png`);
-## `BY_PRODUCT_ICONS` is the fallback on a null texture.
-const BY_PRODUCT_MARKS := {"hide": "hide", "bone": "bone", "fibre": "fibre"}
-## The by-product mark's art box: these lines are a size smaller than the order lines above them.
-const BY_PRODUCT_ICON_ART_PX := 16.0
 const BY_PRODUCT_SOURCE := {"hide": "hunting", "bone": "hunting", "fibre": "gathering"}
 const BY_PRODUCT_ON_HAND_FORMAT := "%s · %s on hand"
-const BY_PRODUCT_GAIN_FORMAT := "+%.1f a turn from %s"
-const BY_PRODUCT_META := &"band_order_by_product"
+const BY_PRODUCT_GAIN_FORMAT := "+%.1f a turn, from %s"
 
-# ---- The sheets ---------------------------------------------------------------------------------
+# ---- An order's job -----------------------------------------------------------------------------
 
-const CHIEF_BOX_TAG := "Chief's order"
-const CHIEF_KEEPS_MATERIAL_FORMAT := "%s %s on hand"           # "Orrin keeps stone on hand"
-const CHIEF_KEEPS_FOOD_FORMAT := "%s the band fed"             # "Orrin keeps the band fed"
-const CHIEF_KEEPS_FODDER_FORMAT := "%s the herds fed"
-const PRIORITY_LABEL := "Priority"
 const KEEP_MIN := 1
 
 const CREW_NOUNS := {"stone": "diggers", "wood": "foresters"}
-const CREW_BOX_FOOD := "Food sources"
-const CREW_BOX_FODDER := "Fodder land"
 const SENDS_FORMAT := "%s %d %s this turn"                      # "Orrin sends 5 diggers this turn"
 const SENDS_TO_FORMAT := "%s %d to %s this turn"                # "Orrin sends 14 to food this turn"
 const AT_TARGET_NOBODY_FORMAT := "At target — nobody %s this turn"
@@ -244,48 +186,35 @@ const REFILL_ONE := "%d refills"
 const REFILL_MANY := "%d refill"
 const SITE_NAME_FORMAT := "%s (%d, %d)"
 const SITE_COORDS_FORMAT := "(%d, %d)"
-const LEAVES_STANDS := "He leaves every stand to grow back."
+const LEAVES_STANDS_FORMAT := "%s leaves every stand to grow back."
 const LEAVES_STANDS_COUNCIL := "They leave every stand to grow back."
 const STANDS_SHORT_FORMAT := "⚠ Stands in reach regrow %.1f wood a turn — %s uses %.1f."
 const AT_TARGET_DIGGERS_FORMAT := "Diggers go back to work the turn stone drops below %d."
 const STOCK_FINITE_FORMAT := "%d of %d %s left in this rock. %s does not come back."
 const STOCK_RENEWS_FORMAT := "%d of %d %s standing here. %s grows back."
 
-const NEXT_TURN_LABEL := "Next turn"
 const NEXT_TURN_NOTHING_FORMAT := "Nothing %s while the pile is full."
 const NEXT_TURN_BACK_FORMAT := "Back to %s in ≈%s."
-const NEXT_TURN_FALLS_FORMAT := "%s falls %.2f a turn."
+const NEXT_TURN_FALLS_FORMAT := "%s in store falls %.2f a turn, %s."
+## What the fall in store is counted after: the take less what was eaten or used.
+const FALLS_AFTER_WORDS := {KIND_FOOD: "after eating", KIND_FODDER: "after the herds eat"}
+const FALLS_AFTER_MATERIAL_WORDS := "after what is used"
 const AFTER_EATING_FORMAT := "%s after eating"
 
-const CREW_IT_YOURSELF := "Crew it yourself"
-## The tile sheet's per-stand strip (a chief's stand, a player's stand, an empty site) and the order
-## sheet's whole-kind release.
-const CREW_STAND_YOURSELF := "Crew this stand yourself"
 const STRIP_STAND_FORMAT := "%s this stand for "
 const OFFER_STAND_FORMAT := "%s could %s this stand for you"
-const NO_ROW_NOTE_FORMAT := "%s keeps %s — what you %s here counts toward his order."
+const NO_ROW_NOTE_FORMAT := "%s keeps %s — what you %s here counts toward that order."
 const NO_ROW_NOTE_COUNCIL_FORMAT := "%s keep %s — what you %s here counts toward their order."
-const CREW_ALL_FORMAT := "Crew all %s yourself"
 const CREW_ALL_TIP_FORMAT := "Takes %s %d %s %s back to you"
 const STAND_SINGULAR := "stand"
 const STAND_PLURAL := "stands"
 const CHIEF_STAND_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew this stand yourself to take it back."
 ## What the player does on a stand of each material, in the infinitive ("what you cut here").
 const PLAYER_VERBS := {"wood": "cut", "stone": "dig"}
-## The header portrait's tooltip: `Dara, chief of Moonhollow` / `The elders of Moonhollow`.
-const PORTRAIT_TIP_FORMAT := "%s, chief of %s"
-const COUNCIL_PORTRAIT_TIP_FORMAT := "The elders of %s"
-## The portrait beside the orders group's header: one to two lines of header text tall.
-const GROUP_PORTRAIT_SIZE := 28.0
-const GROUP_HEADER_SEPARATION := 6
-const GROUP_PORTRAIT_META := &"band_order_group_portrait"
-const HAND_IT_FORMAT := "Hand it to %s"
-## A released order's state line on the Work tab: the player crews it, and the link hands it back.
-const CREWED_BY_YOU := "You crew it — "
-const ORDER_HAND_BACK_META := &"band_order_hand_back"
-const ORDER_RELEASED_META := &"band_order_released"
 const DONE := "Done"
 const OFFER_MATERIAL_FORMAT := "%s could keep %s on hand for you."
+const OFFER_FOOD_FORMAT := "%s could keep the band fed for you."
+const OFFER_FODDER_FORMAT := "%s could keep the herds fed for you."
 const OFFER_ROW_FORMAT := "%s could %s this for the %s order."
 const STRIP_ROW_FORMAT := "%s this for "
 const STRIP_ROW_LINK_FORMAT := "the %s order"
@@ -300,46 +229,31 @@ const ROW_VERBS := {
 
 const FOOD_EATS_FORMAT := "%s eats %.1f food a turn."
 const FODDER_EATS_FORMAT := "The herds eat %.1f fodder a turn beyond their range."
+const FODDER_EATS_NONE := "Nothing eats fodder now."
 const FODDER_NO_HERDS_FORMAT := "No tamed or penned herd eats fodder yet. The order starts the turn %s keeps one."
 const WHAT_EATS_IT := "What eats it"
 const PEN_FODDER_FORMAT := "%.1f fodder a turn"
 const PEN_SPLIT_TIP_FORMAT := "Range covers %d%% of what this herd eats; fodder covers the rest."
-const PEN_SPLIT_KEY := "Green is what each herd's range covers; the rest is fodder."
 const PEN_NAME_FORMAT := "%s (%d, %d)"
-const PEN_BAR_HEIGHT := 6.0
 
-const SRC_BEST := "Best"
-const SRC_LEARNING := "Learning"
-const SRC_FLOOR_YOURS_FORMAT := "%d%% left · yours"
 const ROW_HARVEST_FORMAT := "Harvest (%d, %d)"
 const SRC_TAKE_FORMAT := "+%.2f"
 const EASE_BEST_FORMAT := "Every row works at Best and never overdraws."
-const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Learning."
+const EASE_LEARNING_FORMAT := "Above %d turns, every row eases to Gently."
 const CUT_BEST_FORMAT := "%s every meadow at Best and never overdraws."
 const NO_ROWS := "Nobody is sent while the order is met."
-const BYPRODUCT_FORMAT := "Also brings in hide +%.1f and bone +%.1f a turn."
 ## The Next turn total's split: the chief's possessive, his crews' figure, the player's.
 const TAKE_SPLIT_TOOLTIP_FORMAT := "%s crews: +%.2f\nYour crews: +%.2f"
 
-const CHIEF_ROW_DISABLED_TIP_FORMAT := "%s this while the order runs it. Press Crew it yourself to take it back."
-
-## The widths/heights a sheet section is drawn at.
-const PORTRAIT_SMALL := 32.0
+## Widths and spacing.
 const SECTION_SEPARATION := 6
 const BOX_PADDING := 8
-const SRC_ROW_SEPARATION := 8
 const SRC_NAME_MIN_WIDTH := 120.0
-const GROUP_PADDING := 8
 const GROUP_SEPARATION := 4
 const ORDER_ICON_WIDTH := 18.0
-## The order mark's art box: the whole icon column, since the log and the block are wider than tall.
-const ORDER_ICON_ART_PX := ORDER_ICON_WIDTH
 const LINE_FONT_SIZE := 12
 const SMALL_FONT_SIZE := 10
-const STATE_FONT_SIZE := 11
 const NAME_FONT_SIZE := 13
-const ALSO_FONT_SIZE := 11
-const KEY_SWATCH := 8.0
 
 # ---- Reading the wire ---------------------------------------------------------------------------
 
@@ -431,10 +345,6 @@ static func possessive(band: Dictionary) -> String:
 static func possessive_lower(band: Dictionary) -> String:
     return COUNCIL_POSSESSIVE_LOWER if is_council(band) else possessive(band)
 
-## `Set Orrin's food order`: the tooltip on every way in to the order's sheet.
-static func open_tip(band: Dictionary, kind: String) -> String:
-    return OPEN_TIP_FORMAT % [possessive_lower(band), order_name(kind).to_lower()]
-
 ## **WHAT ONE ROW IS SHORT OF**, off its `kit_toe` lines: `{on-screen item name: count short}`. The count is
 ## `required - filled` rounded UP (a sub-unit gap is a unit still to make), the name the roster's display name
 ## lower-cased -- never the id. A line the roster has no name for is skipped, like the row's own warning.
@@ -453,6 +363,22 @@ static func row_kit_short(toe: Array, item_names: Dictionary) -> Dictionary:
         short[item] = int(short.get(item, 0)) + maxi(ceili(required - filled), 0)
     return short
 
+## `{lower-cased display name: {one, many}}`, from the roster's own singular and plural.
+static var _item_words: Dictionary = {}
+
+static func set_item_words(display_names: Dictionary, count_names: Dictionary) -> void:
+    _item_words = {}
+    for id in count_names:
+        var name := String(display_names.get(id, "")).strip_edges().to_lower()
+        if name != "":
+            _item_words[name] = count_names[id]
+
+## The item `count` of which are meant: `1 axe`, `3 sleds`. A name the roster gives no words for stands.
+static func counted_item(name: String, count: int) -> String:
+    var words: Dictionary = _item_words.get(name, {})
+    var key: String = HudStoresVocab.COUNT_NAME_ONE if count == 1 else HudStoresVocab.COUNT_NAME_MANY
+    return String(words.get(key, name)).to_lower()
+
 ## `3 hoes, 2 spears`: items sorted by the count short, descending (ties by name).
 static func kit_items_text(short: Dictionary) -> String:
     var names: Array = short.keys()
@@ -462,28 +388,10 @@ static func kit_items_text(short: Dictionary) -> String:
         return a < b)
     var parts: Array[String] = []
     for item in names:
-        parts.append(KIT_ITEM_FORMAT % [int(short[item]), item])
+        var count := int(short[item])
+        parts.append(KIT_ITEM_FORMAT % [count, counted_item(item, count)])
     return KIT_ITEM_SEPARATOR.join(PackedStringArray(parts))
 
-## **THE ORDER LINE'S KIT CLAUSE** from `entries` (`{name, short}` per chief row of the order):
-## `{clause: "· short 3 hoes", tip: one line per short row}`, or `{}` where nothing is short.
-## `skip_item` (a lower-cased roster name) is left out: the state line names it already.
-static func kit_clause(entries: Array, skip_item: String = "") -> Dictionary:
-    var total: Dictionary = {}
-    var lines: Array[String] = []
-    for entry_variant in entries:
-        var entry: Dictionary = entry_variant
-        var short: Dictionary = (entry.get("short", {}) as Dictionary).duplicate()
-        short.erase(skip_item)   # the state line already names this one
-        if short.is_empty():
-            continue
-        for item in short:
-            total[item] = int(total.get(item, 0)) + int(short[item])
-        lines.append(KIT_TIP_ROW_FORMAT % [String(entry.get("name", "")), kit_items_text(short)])
-    if total.is_empty():
-        return {}
-    lines.append(KIT_TIP_BENCH_LINE)
-    return {"clause": KIT_CLAUSE_FORMAT % kit_items_text(total), "tip": "\n".join(PackedStringArray(lines))}
 
 static func group_title(band: Dictionary) -> String:
     return COUNCIL_GROUP_TITLE if is_council(band) else GROUP_TITLE_FORMAT % who(band)
@@ -493,16 +401,8 @@ static func order_name(kind: String) -> String:
         return String(ORDER_NAMES[kind])
     return kind.capitalize()
 
-static func order_mark(kind: String) -> String:
-    return String(ORDER_MARKS.get(kind, ""))
 
-static func order_icon(kind: String) -> String:
-    if ORDER_ICONS.has(kind):
-        return String(ORDER_ICONS[kind])
-    return FoodIcons.for_material(kind)
 
-static func priority_face(level: String) -> String:
-    return String(HudWorkVocab.WORK_PRIORITY_FACES.get(HudWorkVocab.work_priority_of(level), "Normal"))
 
 static func hands(count: int) -> String:
     return (HANDS_ONE if count == 1 else HANDS_MANY) % count
@@ -522,10 +422,6 @@ static func have_text(order: Dictionary) -> String:
         return turns(int(floorf(on_hand)))
     return "%.1f on hand" % on_hand
 
-## A released order's detail, no target (nothing is being worked toward it): `· 12 turns` / `· 12.4 on hand`.
-static func released_line_text(order: Dictionary) -> String:
-    return LINE_RELEASED_FORMAT % have_text(order)
-
 ## `· 12 turns` / `· 12.4 on hand` -- the goal is not on this line any more, it is the state's link (Stores owns it).
 static func line_text(order: Dictionary) -> String:
     if is_turns_kind(String(order.get("kind", ""))):
@@ -543,23 +439,6 @@ static func with_goal(band: Dictionary, order: Dictionary) -> Dictionary:
     var goaled := order.duplicate()
     goaled["target"] = int(row["goal_value"])
     return goaled
-
-static func goal_text(band: Dictionary, order: Dictionary) -> String:
-    var row := HudStoresVocab.row_of(band, String(order.get("kind", "")))
-    if not row.is_empty() and int(row.get("goal_value", 0)) > 0:
-        var value := int(row["goal_value"])
-        return turns(value) if is_turns_kind(String(order.get("kind", ""))) else str(value)
-    return target_text(order)
-
-## Split a refill / at-target state into `{lead, tail}` around the goal value, or `{}` for any other state (a warning
-## state names no goal): `Refilling · back to` + goal + ` in ≈3 turns`, `Holding at` + goal.
-static func goal_state_parts(order: Dictionary, state_text: String) -> Dictionary:
-    if state_text == STATE_AT_TARGET:
-        return {"lead": STATE_HOLD_LEAD, "tail": ""}
-    if state_text.begins_with(STATE_REFILL_LEAD):
-        var rest := state_text.trim_prefix(STATE_REFILL_LEAD + " " + target_text(order))
-        return {"lead": STATE_REFILL_LEAD, "tail": rest}
-    return {}
 
 ## Whole turns until the order is back at its target, rounded up, or `-1` when the take does not
 ## outrun the draw (so there is no honest figure).
@@ -631,6 +510,19 @@ static func limit_tip(order: Dictionary, item_names: Dictionary) -> String:
 ## 5. on hand has reached the target: At target;
 ## 6. else green Refilling.
 static func state_of(order: Dictionary, item_names: Dictionary = {}) -> Dictionary:
+    var said := _state_of_supply(order, item_names)
+    # Nobody at it: nothing is filling.
+    var text := String(said.get("text", ""))
+    if crew_of(order) <= 0 and text.begins_with(REFILLING):
+        var why := text.find(" — ")
+        said["text"] = NOT_FILLING if why < 0 or text.begins_with(STATE_REFILL_LEAD) else NOT_FILLING + text.substr(why)
+    return said
+
+## Short of more hands than there are to give.
+static func hands_out_of_reach(short: int, working: int) -> bool:
+    return working > 0 and short > working
+
+static func _state_of_supply(order: Dictionary, item_names: Dictionary) -> Dictionary:
     var kind := String(order.get("kind", ""))
     var draw := float(order.get("draw", 0.0))
     var sustainable := float(order.get("sustainable", 0.0))
@@ -711,69 +603,6 @@ static func join_names(names: Array) -> String:
         return "" if names.is_empty() else String(names[0])
     var head := NAMES_SEPARATOR.join(names.slice(0, names.size() - 1))
     return head + NAMES_AND + String(names[names.size() - 1])
-
-## The summary as data: `{cells, tip, alert, alert_tone, takes, total}`. `cells` is the `56 / 80` pair (`StoreCellIcons` cell shape);
-## `tip` splits the working-age hands (`56 on the elders' orders, 24 on yours, 3 idle`, a part of 0 dropped); `alert` is the hover of
-## the warning mark, `""` while no order waits or falls (`alert_tone` is its colour's tone). **`yours`** is the working-age hands on
-## neither the orders nor idle nor a part the panel names itself (`roles`, `homeward`: its own `Roles` and `Walking home`), so the
-## parts always sum to the working-age count and nothing but the player's own work is called theirs.
-static func summary_of(band: Dictionary, orders: Array, item_names: Dictionary = {}, idle: int = 0, named: Dictionary = {}) -> Dictionary:
-    var takes := 0
-    var falling: Array = []
-    var waiting: Array = []
-    var falling_reasons: Array = []
-    var waiting_reasons: Array = []
-    for order in chief_orders(orders):
-        takes += crew_of(order)
-        var order_label := order_name(String(order.get("kind", "")))
-        var phrase := limit_phrase(order, item_names)
-        if is_falling(order) and float(order.get("sustainable", 0.0)) >= float(order.get("draw", 0.0)):
-            falling.append(order_label)
-            falling_reasons.append(phrase)
-        if hold_short(order) > 0 or refill_short(order) > 0 or is_limit_held(order):
-            waiting.append(order_label)
-            waiting_reasons.append(phrase)
-    var total := int(band.get("working_age", 0))
-    # THE PARTS PARTITION `working_age`. The orders' crews are the server's declared heads and the idle / named counts are the panel's
-    # own tally of the roster, so over-allocated data would sum past the band: the trusted tallies (idle, then the named parts) keep
-    # their hands and the orders' declared crew gives way, so the hover never adds up to more people than the band has.
-    var left := total
-    var idle_part := mini(idle, left)
-    left -= idle_part
-    var named_parts: Dictionary = {}
-    for word in named:
-        var named_part := mini(int(named[word]), left)
-        named_parts[word] = named_part
-        left -= named_part
-    takes = mini(takes, left)
-    left -= takes
-    var yours := left
-    var parts: Array[String] = []
-    if takes > 0:
-        parts.append(SUMMARY_TIP_ORDERS_FORMAT % [takes, possessive_lower(band)])
-    if yours > 0:
-        parts.append(SUMMARY_TIP_YOURS_FORMAT % yours)
-    for word in named_parts:
-        if int(named_parts[word]) > 0:
-            var part_word := String(word).to_lower()
-            parts.append((SUMMARY_TIP_JOB_PART_FORMAT if part_word in SUMMARY_TIP_JOB_PARTS \
-                else SUMMARY_TIP_PART_FORMAT) % [int(named_parts[word]), part_word])
-    if idle_part > 0:
-        parts.append(SUMMARY_TIP_IDLE_FORMAT % idle_part)
-    var alert := ""
-    var tone := TONE_PLAIN
-    if not falling.is_empty():
-        alert = _summary_warning(falling, falling_reasons, SUMMARY_DOWN_HANDS_FORMAT,
-            SUMMARY_DOWN_REASON_FORMAT, SUMMARY_DOWN_FORMAT, SUMMARY_ARE_ONE, SUMMARY_ARE_MANY)
-        tone = TONE_BAD
-    elif not waiting.is_empty():
-        alert = _summary_warning(waiting, waiting_reasons, SUMMARY_WAIT_HANDS_FORMAT,
-            SUMMARY_WAIT_REASON_FORMAT, SUMMARY_WAIT_FORMAT, SUMMARY_WAIT_ONE, SUMMARY_WAIT_MANY)
-        tone = TONE_WARN
-    var cells := [{"slot": "orders", "text": SUMMARY_NUMBER_FORMAT % [takes, total], "icon": SUMMARY_ICON_PEOPLE,
-        "ink": HudStyle.INK_DIM, "tip": SUMMARY_TIP_JOIN.join(parts)}]
-    return {"cells": cells, "tip": SUMMARY_TIP_JOIN.join(parts), "alert": alert, "alert_tone": tone, "takes": takes, "total": total,
-        "parts": takes + yours + idle_part + _sum_of(named_parts)}
 
 ## The sum of a `{word: count}` dictionary's counts.
 static func _sum_of(counts: Dictionary) -> int:

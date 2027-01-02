@@ -4,9 +4,9 @@ There is no research queue. Your people learn by **doing**.
 
 ## What your people know
 
-Open **▲ What your people know** from a band's action bar. The screen has a list of tabs down the left, the picked tab in the middle, and a reading panel on the right. It stays the same size however you move around it.
+Press **Knowledge** at the foot of the band panel to see what your people know. The screen has a list of tabs down the left, the picked tab in the middle, and a reading panel on the right. It stays the same size however you move around it.
 
-When there is less room, as on a 1920×1080 screen with the band panel down one side, the reading takes the middle's place. The link at its top, such as **‹ Food**, brings the list back. So does **Esc**, or pressing any tab or pill.
+When there is less room, as on a 1920×1080 screen, the reading takes the middle's place. The link at its top, such as **‹ Food**, brings the list back. So does **Esc**, or pressing any tab or pill.
 
 **Pills.** Across the top, three pills count what your people **know**, what they are **learning**, and what is **ready to use**. Press one to see all of those across every area, grouped by area, closest to finished first. Press it again, or **✕ Clear**, or any tab, to go back. A pill with nothing behind it is dimmed.
 

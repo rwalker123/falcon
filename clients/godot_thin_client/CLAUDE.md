@@ -143,32 +143,33 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | Rule file | Covers | Loads when you touch |
 |---|---|---|
 | `hud-modules.md` | `Hud.gd` + every `ui/hud/` module and vocabulary leaf | `Hud.gd`, `ui/hud/**` |
-| `labor-ui.md` | The compose sheet, labor allocation, source forecasts, arrivals | `ComposeSheet.gd`, `ComposeState.gd`, `SourceForecast.gd` |
-| `selection-card.md` | ONE card, ONE list, ONE drawer; the land as a subject | `SelectionCardController.gd`, `SubjectDrawerController.gd` |
+| `labor-ui.md` | Labor allocation, what a job reads and sends, source forecasts, arrivals | `JobReads*.gd`, `JobOrders.gd`, `ComposeState.gd`, `SourceForecast.gd` |
+| `selection-card.md` | What is picked on a hex, the lines the big view reads, the left card's verb form | `SelectionCardController.gd`, `SubjectDrawerController.gd` |
 | `band-readouts.md` | Demographics, food, morale, wellbeing, habitability, climate | `BandDetailLines.gd`, `FactionReadouts.gd`, `BandFoodStatus.gd` |
 | `herd-readouts.md` | Fog gate, herd ecology, husbandry, corral, the pen | `PenStatus.gd`, `FaunaPanel.gd` |
 | `land-readouts.md` | Forage, "what grows here", the crop picker, pasture, the meters | `hud_flora_vocab.gd`, `FoodIcons.gd` |
-| `turn-orb.md` | Band alerts and the attention model | `AttentionController.gd`, `TurnOrbController.gd` |
+| `turn-orb.md` | The turn orb, `Needs you` and the attention model | `AttentionController.gd`, `TurnOrbController.gd`, `Turn*.gd`, `Need*.gd` |
 | `targeting.md` | Move-band and the band verbs' map picks (scout tile) | `TargetingController.gd` |
-| `band-city-panel.md` | The 4-edge dockable command centre | `BandCityPanel.gd`, `BandPanelController.gd` |
-| `event-dock.md` | The notification bar: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud_event_vocab.gd` |
+| `band-city-panel.md` | The Band/City panel: the list fixed on the left, its pages and header, the work list and the panels its rows open, All wards | `BandCityPanel.gd`, `BandPanelController.gd`, `WorkList*.gd`, `Places*.gd`, `Wards*.gd` |
+| `event-dock.md` | The event rows and All events: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud/EventLog*.gd`, `hud_event_vocab.gd` |
 | `production-overlay.md` | The Production overlay: the one menu a map channel brings, one switch and the launchers that ask for it, the bench verbs, and the rule that the sim resolves the refusal | `ui/production/**`, `hud_production_vocab.gd`, `hud_crafting_vocab.gd` |
 | `knowledge-panel.md` | The knowledge screen: what your people know, the derived "nothing is using it", and the action-bar launcher | `KnowledgePanel.gd`, `KnowledgeRoster.gd`, `hud_knowledge_vocab.gd` |
 | `starting-loadout.md` | The per-band outfitting picker: the grant that mints, the take that moves gear off the home band, and the window the SIM closes | `StartingLoadoutPanel.gd`, `StartingLoadoutController.gd`, `hud_loadout_vocab.gd` |
+| `land-panel.md` | The new look: the screen layout owner, the glass, the Alegreya type and widgets, the paintings | `ScreenLayout.gd`, `LookStyle.gd`, `GlassLayer.gd`, `hud_painting_vocab.gd`, `assets/paintings/**` |
 | `panel-framework.md` | Docked `PanelCard`s, `DockScrollFit`, `AutoSizingPanel` | `PanelCard.gd`, `PanelDock.gd` |
 | `terrain-blend-shader.md` | The per-pixel biome-blend shader: blend, shore, canopy, peaks, rivers, roads | `*.gdshader`, `TerrainRenderer.gd` |
 | `terrain-textures.md` | Atlas assets, `terrain_config.json`, loading, the 2D pipeline | `TerrainTextureManager.gd` |
-| `map-renderers.md` | `MapView`'s renderer decomposition and the 2D minimap | `MapView.gd`, `Minimap*.gd`, `*Renderer.gd` |
+| `map-renderers.md` | `MapView`'s renderer decomposition, the small map and the map view | `MapView.gd`, `Minimap*.gd`, `ui/map_view/`, `*Renderer.gd` |
 | `fog-of-war.md` | Fog of war is server-owned: preference → command → snapshot → render | `MapView.gd`, `Main.gd`, `MenuShell.gd`, `ClientSettings.gd` |
 | `interface-scale.md` | The Options interface-scale slider: the UI scales, the map counter-scales to hold still | `ui_scaler.gd`, `ClientSettings.gd`, `MenuShell.gd`, `MapView.gd` |
 | `keyboard-arbiter.md` | Who owns the keyboard: the registry of every gameplay key, the three-owner arbiter, exact matching, and the focus release it depends on | `KeyboardArbiter.gd`, `TextEntryFocus.gd`, `MapView.gd`, `Main.gd`, `MenuShell.gd` |
 | `map-markers.md` | The layered hex-icon stack UX | `BandMarkerRenderer.gd`, `SecondaryMarkerRenderer.gd` |
 | `living-land.md` | What a hex holds drawn into the hex instead of as icons: plants, animals, wood, stone, fields, pens and camps, and the one question that decides icon or land | `LivingLandLayer.gd`, `LivingLandMarks.gd`, `native/src/living_land/**`, `assets/living_land/**` |
-| `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the tile card's road readout, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
-| `extraction-workings.md` | The workings on the ground: the tile card's per-material rows, the two compose sheets, the deposit ladder, the Work tab's GROUNDWORK site rows | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
-| `band-orders.md` | The chief's standing orders: the Work tab's orders group, the stone / wood / Food / Fodder sheets, the hunt and gather sheets' chief strips, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersView.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
+| `roads.md` | The roads in the ground: the rung ladder painted INTO the terrain composite, the land's road rows and the road's job, the `roadwork` pool | `hud_route_vocab.gd`, `terrain_blend.gdshader`, `TerrainRenderer.gd`, `dict/routes.rs` |
+| `extraction-workings.md` | The workings on the ground: the land's per-material rows, a working's job, the deposit ladder, the Wood and Stone rows of the work list | `hud_deposit_vocab.gd`, `dict/deposits.rs`, `ui_preview/chapters/workings.gd` |
+| `band-orders.md` | The chief's standing orders: the orders on the work list, what an order runs, the stone / wood / Food / Fodder jobs' doors, who works a hunt or gather row, and the `band_order` command | `BandOrdersController.gd`, `BandOrdersSheets.gd`, `hud_orders_vocab.gd` |
 | `tribe-panel.md` | The tribe on screen: the tribe in place of its bands in the switcher and pickers, drill-in to a member, the tribe page's levy and scouting, its shared works, and the tribe leader's proposal row | `TribeRoster.gd`, `TribePage.gd`, `TribePicker.gd`, `hud_tribe_vocab.gd` |
-| `warn-off.md` | Warning another people off a source: the section and its model, the Shared sites screen and the map's places view, the tile card's name marks, the Tell them to leave and Pay to stay sheets, the answers, soldiers sent at a source, the break-your-word gate, hostility | `WarnOffState.gd`, `WarnOffPlaces.gd`, `WarnPlacesPanel.gd`, `PlacesLayer.gd`, `WarnOffController.gd`, `hud_warn_vocab.gd`, `chapters/warn_off.gd` |
+| `warn-off.md` | Warning another people off a source: the section and its model, the Shared sites screen and the map's places view, the people's names on the panel heading, the Tell them to leave and Pay to stay sheets, the answers, soldiers sent at a source, the break-your-word gate, hostility | `WarnOffState.gd`, `WarnOffPlaces.gd`, `WarnPlacesPanel.gd`, `PlacesLayer.gd`, `WarnOffController.gd`, `hud_warn_vocab.gd`, `chapters/warn_off.gd` |
 | `leaders.md` | The leader screens: the leader block and NEXT LEADER bar, the picker and assign panel with their fill strip, the faction page's Leaders tab, and the `assign_leader` command | `LeaderController.gd`, `LeaderRules.gd`, `LeaderSheet.gd`, `hud_leader_vocab.gd` |
 | `overlay-channels.md` | Selected-band/herd overlays, annotations, worked-source marks | `BandOverlayRenderer.gd`, `AnnotationRenderer.gd` |
 | `save-load-menu.md` | The save/load menu: the query-worker seam, the panes and their four list states, the load handoff, the config-drift notice | `SaveSlots.gd`, `ConfigDriftNotice.gd`, `MenuShell.gd`, `LandingScreen.gd` |
@@ -191,6 +192,7 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `harness-headless-guards.md` | The `--headless` decode/field/alias guards | `decode_guard.gd` + the five other `tools/*_guard.gd`/`.tscn` pairs it lists (NOT `command_guard.gd` — that is `harness-band-panel.md`) |
 | `harness-live-seat.md` | `live_seat_probe` — the ONE test harness that needs a running server: the seated link, one faction-bearing command, one turn | `live_seat_probe.gd`, `live_seat_probe.tscn` |
 | `harness-site-shots.md` | `site_shots` — retakes the website's two game screenshots from a live server | `site_shots.gd`, `site_shots.tscn`, `scripts/site/refresh_shots.sh` |
+| `harness-look.md` | `look_preview` and `look_shots` — the new look over a real map, without and with a live server | `look_preview.gd`, `look_shots.gd`, `scripts/look_shots.sh` |
 | `turn-profiling.md` | Where an applied snapshot's time goes (the client costs ~10× the sim), the `TurnProfile` contract and its flag | `TurnProfile.gd`, `Main.gd`, `SnapshotLoader.gd`, `MapView.gd`, `bridge/decoder.rs` |
 | `native-extension.md` | The GDExtension module map | `native/src/**` |
 | `scripting-capability.md` | The scripting capability model | `src/scripts/scripting/**` |
@@ -216,7 +218,7 @@ the top of this file for the test.
 - Toggle: `I` hides/shows inspector, `V` shows/hides
   Victory. The Victory card ships **hidden** (persisted to `user://narrative.cfg` `[hud_panels]`), so
   by default the right dock is empty, hidden and takes no width. **The right dock's `L` Terrain Types legend is
-  retired** — the map's legend rides the minimap's own picker now
+  retired** — the map's key stands in the map view and on the small map
   (`.claude/rules/client/overlay-channels.md`)
 
 ### Data Flow
@@ -246,7 +248,7 @@ scale applied to the window, not a font system — see `.claude/rules/client/int
 
 ## Build overlay
 
-The bottom-centre `build  cli <x> · srv <y>` overlay (`Hud._refresh_build_overlay`) confirms the
+The `build  cli <x> · srv <y>` overlay at the foot of the map, past the left column (`Hud._refresh_build_overlay`), confirms the
 running client+server builds at a glance. **The `cli` value is a git STAMP, not a hand-bumped
 constant** — mirroring the server's `CORE_SIM_BUILD_ID` (`core_sim/build.rs`). GDScript has no
 compile step, so `scripts/run_stack.sh` writes the stamp (`<commit-date>-<short-hash>`, plus
@@ -269,7 +271,8 @@ shown build can never go stale.
 | `Q/E` | Zoom |
 | Mouse wheel | Zoom at cursor |
 | Right/middle drag | Pan |
-| `C` | Fit map to view |
+| `M` | Open/close the map view (refused while choosing a target) |
+| `C` | Fit the view (closes the map view) |
 | `H` | Toggle hex grid lines |
 | `F` | Toggle fog of war (server-owned — see `.claude/rules/client/fog-of-war.md`) |
 | `T` | Toggle terrain textures |
@@ -281,7 +284,8 @@ shown build can never go stale.
 | `R` | Show/hide the **event dock** (the notification bar; **shown by default**, persisted) |
 | `B` | Open/close the **order of battle** (a panel-stage work screen) (see `.claude/rules/client/hud-modules.md`) |
 | `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
-| `Esc` | Cancel an armed Workbench tile pick, else close the compose sheet, else close the Supply sheet, else close the leader sheet, else cancel targeting, else close a band verb's sheet, else close the Band panel's work inspector, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else open/close the pause menu (`Main.escape_claimant`) |
+| `Page Up` / `Page Down` | Turn the pages of an open big view |
+| `Esc` | Cancel an armed Workbench tile pick, else close the Supply sheet, else close the leader sheet, else close the map view, else cancel targeting, else close a band verb's form, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else close All wards, All events, `Needs you` or a need's panel, else close a job's big view, then the job, else the detail card, else close the hex's panel, else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
 holds focus, or while the pause menu is open. `Esc` is the exception, since it is how the player gets

@@ -30,6 +30,17 @@ extends Node
 ## `_instantiate_chapters` can name it, print the `FAIL` token and exit non-zero before a single
 ## frame is written. The compile check the `preload`s gave is not lost — every chapter is still
 ## loaded and instantiated, just up front and with the failure reported rather than fatal.
+const JOB_READOUTS := preload("res://tools/ui_preview/job_readouts.gd")
+## What `_walk_job_figures` has seen.
+var _job_kinds_walked := {}
+var _job_figures_unwritten := {}
+## What `_watch_pages` has seen: the frames it read with a big view up, the jobs they were of, and every
+## control drawn from a page not turned to, with the state saved before it.
+var _page_frames := 0
+var _page_subjects := {}
+var _page_strays := {}
+var _last_saved := ""
+
 const CHAPTERS := [
 	"res://tools/ui_preview/chapters/band_expedition.gd",
 	"res://tools/ui_preview/chapters/land_readouts.gd",
@@ -42,6 +53,9 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/hunt.gd",
 	"res://tools/ui_preview/chapters/tile_panel.gd",
 	"res://tools/ui_preview/chapters/turn_orb.gd",
+	"res://tools/ui_preview/chapters/needs_panel.gd",
+	"res://tools/ui_preview/chapters/needs_view.gd",
+	"res://tools/ui_preview/chapters/needs_fixes.gd",
 	"res://tools/ui_preview/chapters/docks_legend.gd",
 	"res://tools/ui_preview/chapters/telling.gd",
 	"res://tools/ui_preview/chapters/compose_rungs.gd",
@@ -68,6 +82,9 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/band_orders.gd",
 	"res://tools/ui_preview/chapters/tribe_panel.gd",
 	"res://tools/ui_preview/chapters/city_panel.gd",
+	"res://tools/ui_preview/chapters/all_wards.gd",
+	"res://tools/ui_preview/chapters/all_events.gd",
+	"res://tools/ui_preview/chapters/view_rules.gd",
 	"res://tools/ui_preview/chapters/settlement_progress.gd",
 	"res://tools/ui_preview/chapters/symbol_fonts.gd",
 	"res://tools/ui_preview/chapters/battles.gd",
@@ -99,6 +116,28 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/send_modes.gd",
 	"res://tools/ui_preview/chapters/stage_fit.gd",
 	"res://tools/ui_preview/chapters/logistics_militia.gd",
+	"res://tools/ui_preview/chapters/screen_layout.gd",
+	"res://tools/ui_preview/chapters/land_panel.gd",
+	"res://tools/ui_preview/chapters/job_hunt.gd",
+	"res://tools/ui_preview/chapters/job_gather.gd",
+	"res://tools/ui_preview/chapters/job_kind.gd",
+	"res://tools/ui_preview/chapters/job_store.gd",
+	"res://tools/ui_preview/chapters/job_road.gd",
+	"res://tools/ui_preview/chapters/job_about.gd",
+	"res://tools/ui_preview/chapters/look_words.gd",
+	"res://tools/ui_preview/chapters/picture_panels.gd",
+	"res://tools/ui_preview/chapters/band_groups.gd",
+	"res://tools/ui_preview/chapters/party_forms.gd",
+	"res://tools/ui_preview/chapters/big_pages.gd",
+	"res://tools/ui_preview/chapters/buildings.gd",
+	"res://tools/ui_preview/chapters/holding.gd",
+	"res://tools/ui_preview/chapters/step_control.gd",
+	"res://tools/ui_preview/chapters/build_rule.gd",
+	"res://tools/ui_preview/chapters/work_list.gd",
+	"res://tools/ui_preview/chapters/work_page.gd",
+	"res://tools/ui_preview/chapters/list_walk.gd",
+	"res://tools/ui_preview/chapters/list_frame.gd",
+	"res://tools/ui_preview/chapters/small_map.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in
@@ -240,11 +279,6 @@ const HEADLESS_DISPLAY_DRIVER := "headless"
 # One manual step longer than any tween in the client, so `_settle`'s flush always reaches the end
 # state (and fires the finished-callback) in a single `custom_step`.
 const TWEEN_FLUSH_SECONDS := 3600.0
-# Phase to seed the turn orb's calm breath at, as a fraction of `TurnOrb.PULSE_PERIOD`. The breath is
-# `0.5 - 0.5 * cos(t)`, which is ZERO — its faintest, smallest instant — at phase 0, so freezing the
-# clock there would render the pulse at the bottom of its range in all ~180 frames. A quarter period
-# puts `cos` at 0, i.e. the breath's MIDPOINT, which is what an unfrozen frame averaged.
-const TURN_ORB_PULSE_MIDPOINT_FRACTION := 0.25
 # Park the OS cursor over empty canvas before rendering. The HUD drops its hovered-hex record (and
 # with it the targeting banner's hunt forecast) whenever the pointer sits over an interactive HUD
 # control — see Hud._suppress_tooltip_over_ui. Wherever the cursor happened to be when the harness
@@ -266,11 +300,6 @@ var _failures := 0
 ## `CHAPTER_EXPECTED_CHECKPOINTS` for why the engine can offer nothing better.
 var _checkpoint_count: int = 0
 
-## Every compose spine captured this run, keyed by the sheet it came from (see `_record_compose_spine`).
-## A DICT rather than two fields because the parity assertion is about the RELATION between them, and a
-## missing capture must fail loudly rather than compare an empty array against another empty one.
-var _compose_spines := {}
-
 ## The drawn-down hay meadow staged by `floor_chart_drawn_down`, HELD for the herd-Allee chapter to
 ## read its plant curve against — the one frame-to-frame handoff that crosses a chapter boundary.
 ##
@@ -285,6 +314,11 @@ var _floor_chart_drawn_patch := {}
 ## The harness's ONE gate into the HUD for a source fixture: everything goes through `ForageFx.floorify`
 ## first, so no state can accidentally hand the panel a retired per-stance table (which would render
 ## as a silent zero rather than as a failure).
+## **THE DETAIL CARD IS SHOWN ON REQUEST** (the land panel is what a selection shows). A chapter that reads
+## the card's rows or presses its doors opens it here; `land_panel.gd` closes it to walk the panel alone.
+func _open_detail_card() -> void:
+	_hud.set_detail_card_open(true)
+
 func _show_herd(herd: Dictionary) -> void:
 	_hud.show_herd_selection(ForageFx.floorify(herd))
 
@@ -443,6 +477,7 @@ func _ready() -> void:
 	#     so `_settle` drives live tweens to their END state — see `_flush_tweens`.
 	# `_settle` waits on `process_frame`, which still fires at time_scale 0.
 	Engine.time_scale = 0.0
+	RenderingServer.frame_pre_draw.connect(_watch_pages)
 	_pin_canvas(get_window())
 	DirAccess.make_dir_absolute(OUT_DIR)
 
@@ -482,6 +517,8 @@ func _ready() -> void:
 	# THE THIRD prefs file, same two reasons: the event dock persists its edge, row count, detail
 	# floor and channels, and the `event_dock_*` states walk all four.
 	EventDockPanel.config_path_override = PREVIEW_EVENT_PREFS_PATH
+	# All wards saves its sort; its scratch file is the dock's own.
+	WardsController.config_path_override = PREVIEW_EVENT_PREFS_PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PREVIEW_EVENT_PREFS_PATH))
 	# PIN THE INTERFACE SCALE, the fourth determinism source and the same one `map_preview` records
 	# for the speed sliders: `ClientSettings` is an autoload that has already read the developer's real
@@ -510,11 +547,9 @@ func _ready() -> void:
 	await _stabilize_canvas()
 	Input.warp_mouse(MOUSE_PARK_POSITION)
 
-	# Seed the turn orb's calm breath at its MIDPOINT. `_pulse_time` only ever advances by `delta`,
-	# which is 0 with the clock frozen, so whatever is set here is the phase every frame renders at —
-	# and phase 0 is the breath's trough (alpha 0.30 / radius 44 of a 0.30..0.85 / 44..47 range), i.e.
-	# a deterministic frame whose subject has faded to its faintest. Set once; nothing resets it.
-	_hud.turn_orb._pulse_time = TurnOrb.PULSE_PERIOD * TURN_ORB_PULSE_MIDPOINT_FRACTION
+	# The walk reads the detail card's rows and doors, so it is opened here; it stays open from hex to hex.
+	LandPanel.cross_fade = false
+	_open_detail_card()
 
 	# The Tile-card Climate band is driven by the sim's PUBLISHED cut points, which the live
 	# client adopts from the snapshot's overlays (MapSection.climateBands) via MapView. This
@@ -606,6 +641,8 @@ func _ready() -> void:
 	for chapter in chapters:
 		_note_progress()
 		var checkpoints_before := _checkpoint_count
+		# A chapter before may have reset the world, which closes the card; each one starts with it on request.
+		_open_detail_card()
 		await chapter.run(self)
 		_assert_chapter_completed(chapter, _checkpoint_count - checkpoints_before)
 
@@ -630,6 +667,11 @@ func _ready() -> void:
 	_assert_hud("every herd fixture keeps the herders_needed pair consistent (%d herd dicts carrying it)"
 		% _herd_pair_scans, _herd_pair_violations == 0)
 
+	_assert_hud("every job's panel figures are in its big view, with no Work-tab mark (walked %s; missing %s)"
+		% [str(_job_kinds_walked.keys()), str(_job_figures_unwritten.keys())], _job_figures_unwritten.is_empty())
+	_assert_hud("no frame of a big view draws anything of a page not turned to (%d frames, %s; %s)"
+		% [_page_frames, str(_page_subjects.keys()), str(_page_strays.keys().slice(0, 12))],
+		_page_strays.is_empty() and (_page_frames > 0 or _is_headless()))
 	_finish()
 
 
@@ -754,10 +796,12 @@ func _save(name: String) -> void:
 	# frame that could not be captured is already its own reported failure; charging the chapter for it
 	# as well would report one fault twice and, under `--headless`, would fail every chapter at once.
 	_checkpoint_count += 1
+	_walk_job_figures()
 	# Check the herd fixtures RENDERING IN THIS FRAME, so a half-set field pair fails against the state
 	# it silently mis-renders rather than against nothing at all.
 	_guard_frame_herd_fields(name)
 	var image: Image = await _capture(name)
+	_last_saved = name
 	if image == null:
 		return
 	var err := image.save_png("%s/%s.png" % [OUT_DIR, name])
@@ -766,144 +810,74 @@ func _save(name: String) -> void:
 	else:
 		print("ui_preview: saved ", name, ".png")
 
-## Walk the open reasons popover to its `Advance ▸` footer button (last body row's child).
-func _turn_orb_advance_button() -> Button:
-	var pop := _hud.turn_orb._popover
-	if pop == null or pop.get_child_count() == 0:
-		return null
-	var body := pop.get_child(0)
-	if body.get_child_count() == 0:
-		return null
-	var footer := body.get_child(body.get_child_count() - 1)
-	if footer.get_child_count() == 0:
-		return null
-	var btn := footer.get_child(0)
-	return btn as Button
+## Every frame about to be drawn with a job's big view up: nothing of a page not turned to is on it.
+func _watch_pages() -> void:
+	if _hud == null or _hud._jobs == null or _hud._jobs.view == null:
+		return
+	var view: BigView = _hud._jobs.view
+	if not view.is_visible_in_tree():
+		return
+	_page_frames += 1
+	var subject: String = _hud._jobs.subject_key()
+	_page_subjects[subject.get_slice(":", 0)] = true
+	for stray: String in JOB_READOUTS.strays(view):
+		_page_strays["%s after `%s`: %s" % [subject, _last_saved, stray]] = true
 
+## On every frame with a job's big view open: each of the panel's figures is in it.
+func _walk_job_figures() -> void:
+	var jobs = _hud._jobs
+	if jobs == null or not jobs.is_big_open() or jobs.is_about() or not jobs.view.visible:
+		return
+	var kind: String = jobs.subject_key().get_slice(":", 0)
+	_job_kinds_walked[kind] = true
+	for line: String in JOB_READOUTS.lines(jobs.view):
+		if line.contains("⚠") or line.contains("Fix:"):
+			_job_figures_unwritten["%s says `%s`" % [kind, line]] = true
+	for miss: String in JOB_READOUTS.unwritten(jobs.model(), jobs.view):
+		_job_figures_unwritten["%s %s" % [kind, miss]] = true
 
-## Open the COMPOSE SHEET on a source and render its compose block there.
-##
-## Part 2 of docs/plan_tile_panel_layout.md moved `%ForageAssignControls` / `%HerdAssignControls` out
-## of the drawer into a floating sheet, so a state that exists to judge the picker/stepper/forecast/
-## gate-reasons has to OPEN it — the drawer now shows only the standing summary + `Assign … ▸`.
-## These two calls replace the direct `_hud._build_*_assign_controls(...)` the states used before;
-## the builders still run, just against the sheet's content container.
-##
-## **IT GOES THROUGH `ForageFx.floorify`, LIKE ITS HERD TWIN.** Most states pass a FRESH fixture here rather
-## than the object `_show_tile` already converted, so the sheet was being built from a dict the
-## adapter had never seen. That was invisible while the adapter only rewrote ceilings — the fixture
-## builders seed those themselves — and stopped being invisible the moment the adapter also had to
-## seed the growth terms: every compose sheet opened this way lost its chart.
-func _compose_forage(tile_info: Dictionary) -> void:
+## Open the patch's JOB with its big view. Answers that view.
+func _job_patch(tile_info: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET) -> BigView:
 	var priced := ForageFx.floorify(tile_info, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	ForecastFx.note_forage_tile(priced)
-	_hud._drawercompose.open_forage_compose(priced)
-
-## Open the herd compose sheet, optionally DIALING IN a count and/or policy.
-##
-## `count` / `policy` are applied AFTER the first open, and that ordering is the whole point:
-## opening the compose on a DIFFERENT herd re-seeds both off the band's standing staffing
-## (`DrawerComposeController._build_herd_assign_controls`'s `source_changed` branch → `seed_hunt`),
-## so a `set_hunt_max`/`set_hunt_policy` made BEFORE the first open is silently thrown away —
-## the bug that rendered the documented 6-hunter local-hunt frames with 1 hunter (#357). The
-## second open re-renders with `hunt_key` unchanged, so `source_changed` is false and the dialed
-## values survive into the render (still subject to the stepper's own cap clamp, as in the game).
-## Omit both to render whatever the re-seed produces — which is what the raid states deliberately want.
-## `improvement` is the SECOND AXIS (issue #442) — a build verb is no longer a value of `policy`, so a
-## frame that used to dial `policy: "tame"` dials this instead, and may dial a STANCE beside it. The
-## re-open contract is unchanged: dial after the first open, then re-open so the render sees it.
-func _compose_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
-		floor: float = ForageFx.COMPOSE_FLOOR_UNSET, improvement: String = "") -> void:
-	# The compose sheet is where the pair actually BITES (`_forecast_worker_cap`'s floor), and a herd
-	# can be composed without ever being the selected subject — so check the argument here too, not
-	# only through the per-frame scan in `_save`.
-	_guard_herd_fields(herd, "compose_herd")
-	ForageFx.floorify(herd)
-	_hud._drawercompose.open_herd_compose(herd)
-	if count == Spine.COMPOSE_COUNT_UNSET and floor == ForageFx.COMPOSE_FLOOR_UNSET and improvement == "":
-		return
+	_hud._drawercompose.orders.open_patch_job(priced)
 	if count != Spine.COMPOSE_COUNT_UNSET:
-		_hud._compose.set_hunt_max(count)
-	if floor != ForageFx.COMPOSE_FLOOR_UNSET:
-		_hud._compose.set_hunt_floor(floor)
-	if improvement != "":
-		_hud._compose.set_hunt_improvement(improvement)
-	_hud._drawercompose.open_herd_compose(herd)
+		_hud._compose.set_forage_max(count)
+		_hud._drawercompose.orders.open_patch_job(priced)
+	_hud._jobs.open_big()
+	return _hud._jobs.view
+
+
+## Close the open job and stand the detail card back up, which opening a job closes.
+func _close_job() -> void:
+	_hud._jobs.close()
+	_hud.set_detail_card_open(true)
+
+
+## Open the herd's JOB with a count, floor and improvement dialled after the first open, and the big view
+## opened on it. Answers that view.
+func _job_herd(herd: Dictionary, count: int = Spine.COMPOSE_COUNT_UNSET,
+		floor: float = ForageFx.COMPOSE_FLOOR_UNSET, improvement: String = "") -> BigView:
+	_guard_herd_fields(herd, "job_herd")
+	ForageFx.floorify(herd)
+	var herd_id := String(herd["id"])
+	_hud._drawercompose.orders.open_herd_job(herd_id)
+	if count != Spine.COMPOSE_COUNT_UNSET or floor != ForageFx.COMPOSE_FLOOR_UNSET or improvement != "":
+		if count != Spine.COMPOSE_COUNT_UNSET:
+			_hud._compose.set_hunt_max(count)
+		if floor != ForageFx.COMPOSE_FLOOR_UNSET:
+			_hud._compose.set_hunt_floor(floor)
+		if improvement != "":
+			_hud._compose.set_hunt_improvement(improvement)
+		_hud._drawercompose.orders.open_herd_job(herd_id)
+	_hud._jobs.open_big()
+	return _hud._jobs.view
 
 
 ## The LAND card's Foraging DOOR (the row that opens the forage sheet), found through the rendered
 ## markup of `%TileDetail` -- `""` where the row is no door. See `ui_preview/door_query.gd`.
 func _forage_door_meta() -> String:
 	return DoorQ.meta_for(_hud, HudFloraVocab.FORAGING_KEY)
-
-
-## **A RUNNING BUILD CANNOT BE WITHDRAWN FROM THE SHEET, AND `unqueue` IS THE GRAMMAR THAT COULD**
-## — the successor to `_assert_abandon_emits` (which unchecked a running box and read the retired
-## `Main.format_abandon_improvement`) and then to the crew-zero form.
-##
-## **THE CREW-ZERO FORM WAS THE DEFECT, NOT THE FIX** (`docs/plan_standing_upkeep.md` §2.5).
-## `cultivate <f> <x> <y> 0` *set* the declaration with nobody on it, so the source went on reading as
-## building, permanently, with no undo — and the trailing token is a PARSE ERROR now.
-##
-## **SO THIS PROBE MAKES TWO CLAIMS, and the pair is what it is for.**
-##
-## (1) **THE SHEET'S COMMIT SENDS `assign_labor` AND NOTHING ELSE** (§4.7a ①). It used to send the
-## improvement verb second; the declaration is the Work board's `⌃` now, so the press must produce no
-## `improvement_requested` and no `unqueue_requested` **on any state** — and this frame stages the
-## sharpest one, a RUNNING build, where the verb is DERIVED from the meter and so answers itself
-## whatever the composition says. Withdrawing work already banked is `abandon`, command-line only.
-##
-func _assert_walk_away_emits(kind: String, improvement: String, want_line: String,
-		payload: Dictionary) -> void:
-	var sheet := _hud._drawercompose._compose_sheet
-	var control := ForageFx.find_improvement_control(sheet, improvement)
-	# By STATE, not by type — every state of this control is a `Label` since §4.7a ①.
-	_assert_hud("a running %s build renders the RUNNING state" % kind,
-		control != null and String(control.get_meta(ForageFx.IMPROVEMENT_STATE_META, ""))
-			== ForageFx.IMPROVEMENT_STATE_RUNNING)
-	var captured: Array[Dictionary] = []
-	var sink := func(p: Dictionary) -> void: captured.append(p)
-	_hud.improvement_requested.connect(sink)
-	_hud.unqueue_requested.connect(sink)
-	# Clear the composition and re-render, so the commit closure is built against it. On a RUNNING
-	# build the derivation puts the verb straight back, which is exactly the claim below.
-	if kind == SourceForecast.LABOR_KIND_FORAGE:
-		_hud._compose.set_forage_improvement(SourceForecast.IMPROVEMENT_NONE)
-	else:
-		_hud._compose.set_hunt_improvement(SourceForecast.IMPROVEMENT_NONE)
-	_hud._drawercompose.refresh_compose_sheet()
-	await _settle()
-	# By META, not by face: the forage commit's verb follows the patch's rung (`Forage` on wild ground,
-	# `Tend` on a managed one), so a text match would encode an assumption about the fixture's rung that
-	# has nothing to do with what this probe is testing.
-	var commit := Q.compose_commit_button(sheet)
-	if commit == null:
-		_hud.improvement_requested.disconnect(sink)
-		_hud.unqueue_requested.disconnect(sink)
-		_assert_hud("walk away (%s): the sheet's commit button" % kind, false)
-		return
-	commit.pressed.emit()
-	_hud.improvement_requested.disconnect(sink)
-	_hud.unqueue_requested.disconnect(sink)
-	_assert_hud("the %s sheet's commit sends no improvement order at all — the `⌃` declares" % kind,
-		captured.is_empty())
-	var line := String(MAIN_SCRIPT.format_unqueue(payload).get("line", ""))
-	print("ui_preview: walk away %s -> %s" % [kind, line])
-	_assert_hud("withdrawing a %s declaration would transmit `%s`" % [kind, want_line],
-		line == want_line)
-	# Committing also fired `assign_labor`, whose OPTIMISTIC pending entry would tint every later
-	# frame's rows amber. Drop it — the probe is about the command, not about the overlay.
-	_hud._band_labor._pending_labor.clear()
-
-
-## Capture the open sheet's spine under `key`, and assert the shared HEAD on the spot so a failure
-## names the sheet that broke rather than only the pair. An EMPTY spine fails too — a sheet that never
-## opened would otherwise make the parity comparison vacuously true.
-func _record_compose_spine(key: String) -> void:
-	var spine := Spine.compose_spine(_hud._drawercompose._compose_sheet)
-	_compose_spines[key] = spine
-	_assert_hud("the %s compose sheet opens band → stance → crew (spine %s)" % [key, str(spine)],
-		spine.slice(0, Spine.COMPOSE_SPINE_HEAD.size()) == Spine.COMPOSE_SPINE_HEAD)
 
 
 # ---- the run's assertion sink + the input-chain stand-in ----------------------------------------
@@ -921,8 +895,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## **THE ONE ASSERTION SINK, and therefore one of the two places the run's own work is counted.**
-## Every claim in every chapter — including the ones made through `_assert_compose_sheet_fits` and its
-## siblings, which call this — lands here, so no chapter can make a claim that escapes the completion
+## Every claim in every chapter lands here, so no chapter can make a claim that escapes the completion
 ## guard's tally. Its other half is `_save`, which counts the frames.
 func _assert_hud(label: String, ok: bool) -> void:
 	_checkpoint_count += 1
@@ -1048,100 +1021,3 @@ func _assert_turn_orb(label: String, ok: bool) -> void:
 		print("ui_preview: PASS turn-orb — ", label)
 	else:
 		_fail("turn-orb — %s" % label)
-
-
-## **NO ROW OF AN OPEN COMPOSE SHEET MAY DEMAND MORE THAN THE CARD'S USABLE WIDTH.** The card is an
-## `AutoSizingPanel`, i.e. a plain `Control`: a child's minimum width never reaches it, so a row wider
-## than the card does not push the card open — it renders past the card's own rect, and whichever
-## clip or edge it meets first cuts it off. That is what a screenshot showed and an assertion did not:
-## the local-hunt sheet's three intent presets demanded 384px inside a card declared 340, and the
-## widest rows (the 3-up preset grid, the full-width commit button) were the ones sliced.
-##
-## The check is a MEASUREMENT against the card's real width, not against the nominal `CARD_WIDTH` —
-## the fix is that the card GROWS, so pinning the constant would fail every sheet that legitimately
-## did. Usable = the card's fitted width less the panel stylebox's left+right margins and the scroll
-## gutter, i.e. exactly the room `_fit_width` promised the rows.
-##
-## The HEADER row is measured with the body's: it sits outside the scroll and carries the subject's
-## name, so a long species is content the card must be wide enough for too.
-func _assert_compose_sheet_fits(state: String) -> void:
-	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
-	if sheet == null or not sheet.visible:
-		_assert_hud("%s has an open compose sheet to measure" % state, false)
-		return
-	var style := HudStyle.card_stylebox()
-	var gutter := sheet._scroll.get_v_scroll_bar().get_combined_minimum_size().x
-	var usable: float = sheet._card.size.x - style.content_margin_left - style.content_margin_right \
-		- gutter
-	var rows: Array[Control] = [sheet._header_row]
-	for child in sheet._body.get_children():
-		if child is Control:
-			rows.append(child as Control)
-	var worst: float = 0.0
-	var worst_row := ""
-	for row in rows:
-		var demand := row.get_combined_minimum_size().x
-		if demand > worst:
-			worst = demand
-			worst_row = "%s %s" % [row.get_class(), Q.widest_control_face(row)]
-	_assert_hud("%s: the widest compose row fits the card (%.0f demanded, %.0f usable of a %.0f card) — %s"
-		% [state, worst, usable, sheet._card.size.x, worst_row],
-		worst <= usable + Spine.COMPOSE_FIT_SLACK)
-	_assert_compose_sheet_card_holds_its_content(state)
-	_assert_compose_sheet_rows_inside_scroll(state)
-
-
-## **EVERY ROW OF THE BODY MUST LIE INSIDE THE SCROLL'S VISIBLE RECT.** The scroll clips its content to
-## its own rect, so a row whose right edge sits past the scroll's right edge is drawn cut off (the
-## commit button lost its right border). Measured in GLOBAL space, rows against the scroll.
-func _assert_compose_sheet_rows_inside_scroll(state: String) -> void:
-	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
-	var view: Rect2 = sheet._scroll.get_global_rect().grow_individual(
-		-ComposeSheet.BODY_CLIP_INSET, 0.0, -ComposeSheet.BODY_CLIP_INSET, 0.0)
-	var worst_over: float = 0.0
-	var worst_row := ""
-	for child in sheet._body.get_children():
-		if not (child is Control) or not (child as Control).visible:
-			continue
-		var rect: Rect2 = (child as Control).get_global_rect()
-		var over: float = maxf(view.position.x - rect.position.x, rect.end.x - view.end.x)
-		if over > worst_over:
-			worst_over = over
-			worst_row = "%s %s" % [child.get_class(), Q.widest_control_face(child)]
-	_assert_hud("%s: every compose body row lies inside the scroll (%.2fpx over; scroll %s, body %s) %s"
-		% [state, worst_over, view, sheet._body.get_global_rect(), worst_row],
-		worst_over <= 0.0)
-
-
-## **THE CARD MUST BE AT LEAST AS TALL AS THE PANEL IT DRAWS — the height twin of the rule above, and
-## it failed the same way.** `refit` composed the card's chrome from `_header`, the title label, where
-## the header ROW is a title beside a taller ✕ button (41 against 20 at the shipped faces). So the card
-## was fitted 21px short of what its content demands, and — because an `AutoSizingPanel` is a plain
-## `Control` while the `PanelContainer` inside it is a real `Container` — the panel silently grew 9px
-## out the bottom of the card (the 12px `CARD_EXTRA_PADDING` absorbing the rest). Nothing clipped in a
-## roomy window; what broke was the card's own rect, which is what `_place_card` clamps against the
-## viewport and what `fit_to_content` compares to decide whether the sheet must scroll. On a short
-## window the sheet therefore ran past the bottom of the screen with the scroll still DISABLED, and the
-## commit button was sliced — reported from play on `Hunt Here`.
-##
-## **THE PANEL'S OWN MINIMUM IS THE HONEST THING TO MEASURE, and re-deriving the chrome would not be.**
-## Godot aggregates it from the real children, so it is an independent answer; an assertion written out
-## of the same header + separation + margin expression `refit` computes would agree with `refit` by
-## construction and pass with the bug fully restored.
-##
-## It holds in BOTH regimes rather than needing a viewport-clamped branch: where the sheet is genuinely
-## taller than the room beneath it, `fit_to_content` turns the internal scroll on, and a scrolling
-## `ScrollContainer` stops propagating its child's height — so the panel's minimum collapses and the
-## card contains it again. A card clamped short with the scroll still off is exactly the failure.
-func _assert_compose_sheet_card_holds_its_content(state: String) -> void:
-	var sheet: ComposeSheet = _hud._drawercompose._compose_sheet
-	# FAIL rather than skip: this is a regression guard, so a silent `return` is indistinguishable
-	# from a pass — and a sheet or panel that has gone missing IS the refactor it exists to catch.
-	if sheet == null or sheet._panel == null:
-		_assert_hud("%s has a compose panel to measure" % state, false)
-		return
-	var demanded: float = sheet._panel.get_combined_minimum_size().y
-	_assert_hud("%s: the compose card is as tall as the panel it draws (%.0f demanded, %.0f card, scroll %s)"
-		% [state, demanded, sheet._card.size.y,
-			"on" if sheet._scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED else "off"],
-		sheet._card.size.y >= demanded - Spine.COMPOSE_FIT_SLACK)

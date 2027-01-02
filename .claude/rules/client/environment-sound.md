@@ -107,7 +107,7 @@ Zoom scales everything: nearly silent with the whole map in view, full from `ZOO
 | Freesound 91560 (polymorpheva): seals | CC0 |
 | Freesound 157162 (inchadney): grouse | CC Attribution 4.0 |
 | Freesound 757773 (naturenotesuk): red deer | CC Attribution 4.0 |
-| Wikimedia Commons: elephant (Info-farmer), geese (US Fish and Wildlife Service) | CC0; public domain |
+| Wikimedia Commons: elephant (Info-farmer) | CC0 |
 
 They are downloaded into `target/sound_samples` and are not checked in. Freesound and OpenGameArt do not
 allow automated tools: a recording from either is downloaded by a person, and the part used is checked in under
@@ -117,8 +117,7 @@ A new source needs a licence that allows sale inside a game: CC0, public domain 
 NonCommercial. **An Attribution recording needs its row in `manual/14_credits.md` in the same PR**, naming the
 title, the person, the page, the licence and that it was changed. Freesound's page gives the exact text to use.
 
-The mammoth is an elephant slowed down, the aurochs a cow slowed down, wild fowl borrow the geese and ibex
-the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is modern crowds, layered
+The mammoth is an elephant slowed down, the aurochs a cow slowed down, ibex borrow the goat (`CALL_FILES`). The two invented species are slowed too: steppe runners a sheep, marsh grazers a goat. The talk is modern crowds, layered
 and dulled so no word can be made out: keep `voices` that way.
 
 `at_work` lays out single strokes with a person's uneven rhythm, for a recording too short to loop whole. The crafts

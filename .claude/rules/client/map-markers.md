@@ -37,7 +37,7 @@ are grouped near the top of `MapView.gd`, after the FoW/height consts.)
   When `settlement_stage_icon` is empty
   (pre-stage / missing snapshot — rare) the token draws a small **neutral non-circular** fallback
   marker (gray square, `BAND_FALLBACK_MARKER_*`) instead of the glyph, never a disc. The stage
-  label (`settlement_stage_label`) surfaces as the Occupants roster row's hover tooltip.
+  label (`settlement_stage_label`) surfaces as the bottom panel's name hover.
   Multiple bands on one hex fan up-right: up to `BAND_STACK_MAX_CARDS` (3) cards,
   back cards **darkened** (glyph multiplied by `BAND_STACK_BEHIND_TINT` so they recede/shadow),
   the **active** band (the one whose `entity == selected_unit_id`, else the first) drawn
@@ -120,7 +120,7 @@ marker into the chip).
 holding a worked rock and a worked log: *"remove the wood and stone text, it is obvious from the icon
 what it is."* A working's rate reads `+0.40 ♻`, the shape the forage rate beside it already had.
 
-**THE CONDITION MOVED FROM THE HEX'S MARKER TO THE ROW'S ICON** (issue #650): the rate is the work bar's chip
+**THE CONDITION MOVED FROM THE HEX'S MARKER TO THE ROW'S ICON** (issue #650): the rate is the band panel's group
 now, and the row model draws the material's mark itself, through the same
 `SecondaryMarkerRenderer.face_for_material` the marker goes through. So the test is *does this row
 render a face at all* rather than `secondary_slot_of(key) >= 0` — which is why the noun stays only
@@ -138,7 +138,7 @@ nothing about `hide`.
 > the argument's own vocabulary rather than borrowing a `true` from a different question.
 
 **THE KEY IS THE `(tile, material)` PAIR** (`working_key`, `MapView.secondary_working_key`), the same
-identity `HudBandLaborState.extract_assignment_of` and the tile card's rows use: a hex cutting timber
+identity `HudBandLaborState.extract_assignment_of` and the land's rows use: a hex cutting timber
 AND quarrying rock is TWO markers, and a tile-only key would collapse them. Within one hex the
 working keys are **sorted** before they are appended — the crew walk yields them in the snapshot's
 BAND order, so two bands cutting the same hex's two materials would swap corners the moment those
@@ -218,7 +218,7 @@ A band's map token names itself: `_draw_band_name_pill` puts the band's own name
 `×N`/`+N` badges, anchored where the faction bar sits and returning the same `Rect2` so the over-cap
 chip's anchoring code never learns which shape it got. The name is read straight off the marker's
 `id`, which `MapView`'s marker loop stamps from `HudFormat.band_name`, so the map, the Occupants
-drawer and the turn orb's rows always say the same thing about the same band. **Nothing here derives
+drawer and the needs always say the same thing about the same band. **Nothing here derives
 or invents a name**; a band without one gets no pill.
 
 **THE PILL REPLACES THE BAR — it is not text drawn on it**, and that is the correction to the
@@ -547,7 +547,7 @@ dot at upper-right, which is why upper-left is where the disc goes.
 **THE STAGE A BAND WEARS IS ITS TRIBE'S (#176).** `HudFormat.settlement_stage_view(unit)` returns
 `{id, icon, label}`: the tribe's `tribe_settlement_stage_*` (label suffixed with the member count from
 `tribe_member_names`, `Village · 3 bands`) when the band is in a tribe, else its own
-`settlement_stage_*`. The map token, the selection card's roster row and the Band panel header all read
+`settlement_stage_*`. The map token, the bottom panel's names and the Band panel header all read
 it, so one band wears one mark everywhere.
 
 ## A WORKED PATCH OFF A GATHERING SITE wears the food marker (#979)
@@ -614,7 +614,7 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **LOD** by hex radius, the existing thresholds: far (below `ICON_MIN_DETAIL_RADIUS`) frame and strength bar
   only; mid adds the function icon, modifiers and level mark; near (`BAND_NAME_PILL_MIN_RADIUS`) adds the
   name, or "N turns ago" on a last-seen army. **No soldier count is drawn on the map**: every soldier mark states a SIZE
-  (the level mark, `HudArmyVocab.LEVEL_MARKS`) and a READINESS colour; exact figures are in the tile panel, the drawer card and
+  (the level mark, `HudArmyVocab.LEVEL_MARKS`) and a READINESS colour; exact figures are in the bottom panel, its big view and
   the order of battle. A deck's count badge counts its cards (units plus the camp).
 - **Strength bar.** MY unit's bar is `warriors / soldiers_want` clamped to 0..1 (`ArmyTree.staffing_share`; a want of 0 is
   full), filled in the unit's Readiness tier colour (`ArmyTree.readiness_tier([unit])`: `HudStyle.HEALTHY` Fresh / `WARN` Worn /
@@ -679,7 +679,7 @@ another subclass and touches neither the renderer nor the hex-click code.
 - **The home guard is a plated row ABOVE its band's token** (`BandMarkerRenderer._draw_home_guard_badge`; only for a camp whose hex holds no unit: in a deck the deck's plate states it when the camp is on top): a small
   shield filled with the readiness of the own units standing at that camp (`ArmyTree.home_guard`: leaf units whose
   station is that band and which are not walking, `ArmyTree.stands_at`, whatever their home band; status `home`; one standing no soldiers still counts while it WANTS some, so an emptied guard (its Readiness 0) draws a Battered shield, and a unit with neither wanted nor standing is no guard. `units_on_tile` keeps it too (`ArmyTree.is_emptied_guard`), so the tile panel lists it as its name and 0), no faction rim, then the size mark of the unit holding
-  everything at home there (`common_ancestor`, the Armies row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
+  everything at home there (`common_ancestor`, the army row's rule; one Ten is `•••`, a Hundred whose two Tens are home is
   `I`). The row is centred on the token with its bottom `BAND_HOME_GUARD_ROW_CLEAR_FACTOR` (1.25) token radii above the
   token's centre plus `BAND_HOME_GUARD_ROW_GAP`, which clears the food dot (upper right, top at 1.18 radii) and the anchor
   badge (upper left, within the token's box); the name pill is below the token and the secondary slots are at the hex's
@@ -687,7 +687,7 @@ another subclass and touches neither the renderer nor the hex-click code.
   diagonal, which a long `XXXXX` plate can reach. Below `ICON_MIN_DETAIL_RADIUS` there is no plate and no mark: only the
   rimless shield, so the colour fills it. There is no home symbol (`KIND_HOME`, `HOME_ANCHOR`, `HOME_SCALE` are gone): a unit
   sent out leaves the row and is a field symbol, a unit back home rejoins it, from status alone. Own bands only — another
-  people's home-guard figures are not sent to the client. Not a selection stop (the tile panel's Armies row lists the
+  people's home-guard figures are not sent to the client. Not a selection stop (the bottom panel's army name lists the
   unit). Probe: `MapView.home_guard_badges()` (`rect`, `mark`, `readiness`, `fill`, `has_plate`).
 - **The plated mark is ONE helper, `PlatedMark`** (`ui/PlatedMark.gd`, `draw_above`), used by the camp row and by the size
   mark above every unit symbol (own and sighted). **It reads as PART OF THE ICON**: a translucent dark fill

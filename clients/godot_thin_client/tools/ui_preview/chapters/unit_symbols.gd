@@ -5,6 +5,7 @@ extends RefCounted
 ## `Attack` while the army is in sight and without it once it is last-seen. A hex with exactly one unit and no band
 ## selects that unit's row on its own. The map's symbols are `map_preview`'s (`map_unit_symbols_*`).
 
+const Q := preload("res://tools/ui_preview/node_query.gd")
 const EXPECTED_CHECKPOINTS := 11
 
 const ArmyFx := preload("res://tools/ui_preview/fixtures_army.gd")
@@ -63,7 +64,7 @@ func run(harness) -> void:
 	# Another people's army in sight: a read-only card with Attack.
 	h._hud.show_tile_selection(_tile(ENEMY_TILE))
 	await h._settle()
-	var attack := _find_button(h._hud, "ArmyAttackButton")
+	var attack := Q.panel_verb(h._hud, [HudLandPanelVocab.ACT_ATTACK])
 	h._assert_hud("unit hex: an army in sight shows its card with Attack", attack != null and attack.is_visible_in_tree())
 	h._assert_hud("unit hex: the card does not open the order of battle", not oob.is_open())
 	await h._save("unit_hex_enemy")
@@ -75,8 +76,8 @@ func run(harness) -> void:
 	# A last-seen army: the card says how long ago, and offers no Attack.
 	h._hud.show_tile_selection(_tile(GHOST_TILE))
 	await h._settle()
-	h._assert_hud("unit hex: a last-seen army offers no Attack", _find_button(h._hud, "ArmyAttackButton") == null
-		or not _find_button(h._hud, "ArmyAttackButton").is_visible_in_tree())
+	h._assert_hud("unit hex: a last-seen army offers no Attack",
+		Q.panel_verb(h._hud, [HudLandPanelVocab.ACT_ATTACK]) == null)
 	var ghost_status := HudArmyVocab.enemy_status(_sighted()[1], TURN, "")
 	h._assert_hud("unit hex: the card says last seen turn %d, %d turns ago" % [TURN - GHOST_AGO, GHOST_AGO],
 		String(ghost_status["text"]) == HudArmyVocab.ENEMY_STATUS_LAST_SEEN

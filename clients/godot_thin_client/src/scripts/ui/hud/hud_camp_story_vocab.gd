@@ -264,7 +264,7 @@ const HOLD_SUB_MILITIA_FORMAT := "Up to %d militia stand."
 const HOLD_SUB_NO_ONE := "No one stands to defend it."
 ## The gates card's own controls: the card's ✕ (the stage's "‹ Not now"), Confirm, and the link to your own force.
 const NOT_NOW_GLYPH := "✕"
-const NOT_NOW_TOOLTIP := "Not now. It waits on the turn orb until you answer."
+const NOT_NOW_TOOLTIP := "Not now. It waits in Needs you until you answer."
 const CONFIRM_TEXT := "Confirm"
 const CONFIRM_TOOLTIP := "Send this answer."
 const CONFIRM_NEEDS_PICK_TOOLTIP := "Pick an answer first."

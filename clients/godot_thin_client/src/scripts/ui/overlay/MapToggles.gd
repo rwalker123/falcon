@@ -3,9 +3,8 @@ extends RefCounted
 
 ## **THE MAP-LAYER TOGGLES — a registry, one row per switchable map layer** (issue #624).
 ##
-## The `☰` button on the minimap's border (`OverlayPicker`) opens a `MAP LAYERS` popover with one
-## checkbox per row here; `ClientSettings` persists each row's state under its `key`; the renderer
-## that owns the layer asks `ClientSettings.is_map_toggle_on(key)`. **Neither the popover nor the
+## The map view's panel (`MapViewPanel`) lists one switch per row here, in this order; `ClientSettings` persists each row's state under its `key`; the renderer
+## that owns the layer asks `ClientSettings.is_map_toggle_on(key)`. **Neither the panel nor the
 ## settings store names a toggle** — adding a layer is a row here plus the renderer's own check.
 ##
 ## A toggle is NOT an overlay channel. A channel is a RASTER that replaces the tile fill, and exactly
@@ -15,7 +14,7 @@ extends RefCounted
 ## Row fields:
 ##   `key`     — the stable id: the `ClientSettings` key and what a renderer asks for. Never renamed,
 ##               or every player's saved choice for it is orphaned.
-##   `label`   — the checkbox's text.
+##   `label`   — the switch's words.
 ##   `tooltip` — what the layer shows, on hover.
 ##   `default` — the state before the player has ever touched it (and after Restore Defaults).
 
@@ -35,8 +34,29 @@ const LIVING_MOTION := "living_motion"
 const LIVING_COUNTS := "living_counts"
 ## A name on everything it draws. **N** steps through this row and the one above (`next_labels`).
 const LIVING_NAMES := "living_names"
+## Where your people work: the outlines on worked hexes and the trails to them.
+const WORK_OVERLAY := "work_overlay"
 
 const ROWS: Array[Dictionary] = [
+	{
+		KEY: LIVING_COUNTS,
+		LABEL: "Worker counts",
+		TOOLTIP: "How many people are working each place on the land. N steps through counts and names",
+		DEFAULT: true,
+	},
+	{
+		KEY: TRADE_NETWORK,
+		LABEL: "Trade lines",
+		TOOLTIP: "Lines between your camps that are in reach of each other, a ring on each camp that gave (warm) or "
+			+ "took (cool) food by delivery this turn, and an arrow for each trade shipment",
+		DEFAULT: true,
+	},
+	{
+		KEY: LIVING_NAMES,
+		LABEL: "Plant and herd names",
+		TOOLTIP: "Name the plants, animals, wood and stone on the land. N steps through counts and names",
+		DEFAULT: false,
+	},
 	{
 		KEY: LIVING_LAND,
 		LABEL: "Living land",
@@ -50,22 +70,9 @@ const ROWS: Array[Dictionary] = [
 		DEFAULT: true,
 	},
 	{
-		KEY: LIVING_COUNTS,
-		LABEL: "Worker counts (N)",
-		TOOLTIP: "How many people are working each place on the land",
-		DEFAULT: true,
-	},
-	{
-		KEY: LIVING_NAMES,
-		LABEL: "Names (N)",
-		TOOLTIP: "Name the plants, animals, wood and stone on the land",
-		DEFAULT: false,
-	},
-	{
-		KEY: TRADE_NETWORK,
-		LABEL: "Trade network",
-		TOOLTIP: "Lines between your camps that are in reach of each other, a ring on each camp that gave (warm) or "
-			+ "took (cool) food by delivery this turn, and an arrow for each trade shipment",
+		KEY: WORK_OVERLAY,
+		LABEL: "Work",
+		TOOLTIP: "Show where your people work: the outlines on worked hexes and the trails to them",
 		DEFAULT: true,
 	},
 ]

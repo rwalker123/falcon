@@ -57,9 +57,10 @@ returning who should receive Escape: someone hit this exact problem and solved i
 ## The registry — every gameplay key in ONE table
 
 `KeyboardArbiter.REGISTRY` is one row per gameplay key: its `id`, its **class**, how it is read
-(`kind`), its keycode, and the `site` that consumes it. Nineteen rows in four classes —
+(`kind`), its keycode, and the `site` that consumes it. One row each, in five classes —
 `CLASS_MAP_MOTION` (W/A/S/D, Q·E), `CLASS_MAP_VIEW` (C fit, H grid, T textures, O ocean motion), `CLASS_PANEL_TOGGLE`
-(I V R F B, the backquote Workbench and the debug-only F1 playtest report), `CLASS_ESCAPE`.
+(I V R F B, the backquote Workbench and the debug-only F1 playtest report), `CLASS_PAGE` (Page Up, Page Down: the open big view's
+pages, through `page_direction`), `CLASS_ESCAPE`.
 
 **It is the roster a test can walk, and that is its whole point.** Nothing could enumerate the
 hotkeys before — they were literals in two files — which is precisely why no test could have caught
@@ -112,7 +113,7 @@ is rebuilt on every keystroke — have no reliable lifecycle hooks to hang a sta
 predicate cannot go out of balance, because it is recomputed from the world every frame; and being
 pure is what lets the whole policy be enumerated without standing up a scene.
 
-**Targeting, the compose sheet and the work inspector are NOT owners.** They permit map motion
+**Targeting and a job are NOT owners.** They permit map motion
 because you pan while choosing a target. That is reasonable and was left alone.
 
 **The modal-menu flag is PUSHED, not discovered.** The overlay is `Main`'s `$PauseLayer`, so

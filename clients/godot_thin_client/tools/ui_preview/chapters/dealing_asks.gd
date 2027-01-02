@@ -10,6 +10,7 @@ extends RefCounted
 
 const EXPECTED_CHECKPOINTS := 196
 
+const Probe := preload("res://tools/ui_preview/needs_probe.gd")
 const BandFx := preload("res://tools/ui_preview/fixtures_band.gd")
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
 const FixtureHerd := preload("res://tools/ui_preview/fixtures_herd.gd")
@@ -18,7 +19,8 @@ const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TURN := 70
 const PANEL_RESERVER := &"band_panel"
 const NARROW_RESERVER := &"ask_narrow_probe"
-const NARROW_LEFT_RESERVE := 640.0
+## Includes the left column's width, which a stage screen does not have taken from it.
+const NARROW_LEFT_RESERVE := 1000.0
 const CHAPTER_CANVAS := Vector2i(1920, 1080)
 const ULTRAWIDE := Vector2i(3840, 1050)
 const ULTRAWIDE_SETTLE_FRAMES := 4
@@ -62,14 +64,9 @@ func run(harness) -> void:
 	h._canvas_size = CHAPTER_CANVAS
 	await h._settle()
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, panel.current_reservation_size(), false)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
 	var prior_turn: int = h._hud._band_labor.current_turn()
@@ -103,7 +100,6 @@ func run(harness) -> void:
 	FactionNames.reset()
 	h._hud.set_band_city_panel(null)
 	panel.queue_free()
-	MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, SIDE_LEFT, 0.0, false)
 	await h.get_tree().process_frame
 	h._hud.update_overlay(prior_turn, {})
 	h._hud.update_band_alerts([BandFx.band_fixture()])
@@ -187,7 +183,7 @@ func _orb() -> TurnOrb:
 
 
 func _ask_rows() -> Array:
-	return _orb()._entries.filter(func(e: Variant) -> bool:
+	return Probe.rows(h._hud).filter(func(e: Variant) -> bool:
 		return e is Dictionary and String(e.get("kind", "")) == HudAskVocab.ATTENTION_KIND)
 
 
@@ -207,7 +203,7 @@ func _assert_goods_icons(frame: String, id: int) -> void:
 		drawn and first_is_food)
 
 
-## `Show on map` is the map picture beside the place, and every answer is a picture on one row, its words on the hover.
+## `Show on map` is the map picture beside the place, and every answer shows its words, on one row.
 func _assert_card_link(frame: String, id: int) -> void:
 	var link := _card(id).find_child(HudAskVocab.NODE_PLACE_LINK, true, false) as Button
 	if link != null:
@@ -216,8 +212,8 @@ func _assert_card_link(frame: String, id: int) -> void:
 	var box := _card(id).find_child(HudAskVocab.NODE_ACTIONS, true, false)
 	var drawn := box is HBoxContainer and box.get_child_count() > 0
 	for child in box.get_children():
-		drawn = drawn and (child as Button).icon != null and (child as Button).text == "" and (child as Button).tooltip_text != ""
-	h._assert_hud("%s: the answers are pictures on one row" % frame, drawn)
+		drawn = drawn and (child as Button).icon == null and (child as Button).text != ""
+	h._assert_hud("%s: the answers show their words on one row" % frame, drawn)
 
 
 ## Is this button a picture whose hover opens with `words`?
@@ -265,22 +261,22 @@ func _last_command() -> Dictionary:
 func _every_kind() -> void:
 	_real_places()
 	var cases := [
-		["demand", _ask(FIRST_ID, "demand"), ["leave", "pay", "refuse"], "want you to leave"],
+		["demand", _ask(FIRST_ID, "demand"), ["leave", "pay", "refuse"], "wants you to leave"],
 		["stay_offer", _ask(FIRST_ID + 1, "stay_offer", {"pay_goods": _goods(PAY_FOOD), "stay_turns": STAY_TURNS, "source": _herd_source()}),
-			["accept", "counter", "refuse"], "offer to pay to stay"],
-		["peace", _ask(FIRST_ID + 2, "peace", {"goods_sent": _empty_goods()}), ["accept", "refuse"], "offer peace"],
+			["accept", "counter", "refuse"], "offers to pay to stay"],
+		["peace", _ask(FIRST_ID + 2, "peace", {"goods_sent": _empty_goods()}), ["accept", "refuse"], "offers peace"],
 		["treaty", _ask(FIRST_ID + 3, "treaty_proposal", {"treaty": {"road_rights": true, "hospitality": true, "bundles": []}}),
-			["accept", "counter", "refuse"], "propose a treaty"],
+			["accept", "counter", "refuse"], "proposes a treaty"],
 		["offer", _ask(FIRST_ID + 4, "offer", {"goods_sent": _goods(PAY_FOOD), "terms": "open"}), ["accept", "refuse"],
-			"offer a trade"],
+			"offers a trade"],
 		["gift", _ask(FIRST_ID + 5, "offer", {"goods_sent": _goods(PAY_FOOD), "terms": HudDealingsVocab.TERMS_GIFT}),
-			["accept", "refuse"], "offer a gift"],
+			["accept", "refuse"], "offers a gift"],
 		["proposal", _ask(FIRST_ID + 6, "proposal", {"goods_sent": _goods(PAY_FOOD), "goods_asked": _goods(PAY_FOOD)}),
-			["accept", "counter", "refuse"], "propose a trade"],
+			["accept", "counter", "refuse"], "proposes a trade"],
 		["counter", _ask(FIRST_ID + 7, "counter", {"goods_sent": _goods(PAY_FOOD), "goods_asked": _goods(PAY_FOOD)}),
-			["accept", "counter", "refuse"], "want a different trade"],
+			["accept", "counter", "refuse"], "wants a different trade"],
 		["reply", _ask(FIRST_ID + 8, "reply", {"goods_sent": _goods(PAY_FOOD), "goods_asked": _goods(PAY_FOOD)}),
-			["accept", "refuse"], "name a return"],
+			["accept", "refuse"], "names a return"],
 	]
 	for case in cases:
 		var dealing: Dictionary = case[1]
@@ -332,7 +328,7 @@ func _every_kind() -> void:
 	_press(FIRST_ID + 4, "accept")
 	h._assert_hud("offer: Accept opens the answer sheet and puts the card aside",
 		not _stage().is_open(HudStageVocab.ask_surface(FIRST_ID + 4)))
-	h._assert_hud("offer: the row still holds the turn", h._hud.asks().holds(FIRST_ID + 4) and _orb().has_blocking_entry())
+	h._assert_hud("offer: the row still holds the turn", h._hud.asks().holds(FIRST_ID + 4) and Probe.blocks(h._hud))
 	_push([])
 	await h._settle()
 
@@ -345,16 +341,16 @@ func _hold_and_rows() -> void:
 	var rows := _ask_rows()
 	h._assert_hud("hold: one row per ask (%d)" % rows.size(), rows.size() == 1)
 	h._assert_hud("hold: with turns to go the row warns and does not block",
-		String(rows[0]["severity"]) == HudAttentionVocab.ATTENTION_SEVERITY_WARN and not _orb().has_blocking_entry())
+		String(rows[0]["severity"]) == HudAttentionVocab.ATTENTION_SEVERITY_WARN and not Probe.blocks(h._hud))
 	_push([_ask(FIRST_ID, "demand", {"turns_left": LAST_TURN})])
 	await h._settle()
 	rows = _ask_rows()
 	h._assert_hud("hold: on its last turn the row is critical and blocking",
 		String(rows[0]["severity"]) == HudAttentionVocab.ATTENTION_SEVERITY_CRITICAL and bool(rows[0].get("blocking", false)))
-	h._assert_hud("hold: End Turn is held (the orb's advance is blocked: '%s')" % _orb()._advance_block_label(),
-		_orb().has_blocking_entry() and _orb()._advance_block_label() != "")
+	h._assert_hud("hold: End Turn is held (the orb reads '%s')" % h._hud.turn_orb.word(),
+		Probe.blocks(h._hud) and h._hud.turn_orb.word() == "Answer")
 	h._assert_hud("hold: the generic dealing row is gone, so there is exactly one row for the ask",
-		_orb()._entries.filter(func(e: Variant) -> bool:
+		Probe.rows(h._hud).filter(func(e: Variant) -> bool:
 			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING).is_empty())
 	var two := [_ask(FIRST_ID, "demand"), _ask(FIRST_ID + 1, "peace", {"goods_sent": _empty_goods()})]
 	_push(two)
@@ -371,15 +367,12 @@ func _hold_and_rows() -> void:
 	_push(many)
 	await h._settle()
 	var capped := _ask_rows()
-	h._assert_hud("overflow: %d rows, the last standing for the rest (%d)" % [HudAskVocab.ATTENTION_MAX_ROWS + 1, capped.size()],
-		capped.size() == HudAskVocab.ATTENTION_MAX_ROWS + 1)
-	var overflow := capped.filter(func(e: Dictionary) -> bool:
-		return String(e["label"]) == HudAskVocab.ATTENTION_OVERFLOW_LABEL_FORMAT % 2)
-	h._assert_hud("overflow: it blocks because an ask it stands for does, and says how many",
-		overflow.size() == 1 and bool(overflow[0].get("blocking", false)))
+	h._assert_hud("many: one row each, none folded away (%d)" % capped.size(), capped.size() == many.size())
+	h._assert_hud("many: the one on its last turn blocks, alone",
+		capped.filter(func(e: Dictionary) -> bool: return bool(e.get("blocking", false))).size() == 1)
 	_push([])
 	await h._settle()
-	h._assert_hud("hold: with every ask answered nothing holds the turn", not _orb().has_blocking_entry() and _ask_rows().is_empty())
+	h._assert_hud("hold: with every ask answered nothing holds the turn", not Probe.blocks(h._hud) and _ask_rows().is_empty())
 
 
 # ---- put aside, brought back, with the Peoples tab open ------------------------------------------------------------------------
@@ -393,7 +386,7 @@ func _put_aside_and_back(panel: BandCityPanel) -> void:
 	_card(id).closed.emit()
 	await h._settle()
 	h._assert_hud("aside: the card is off the stage", not _stage().is_open(HudStageVocab.ask_surface(id)))
-	h._assert_hud("aside: its row still holds the turn", _orb().has_blocking_entry() and _ask_rows().size() == 1)
+	h._assert_hud("aside: its row still holds the turn", Probe.blocks(h._hud) and _ask_rows().size() == 1)
 	_push([dealing])
 	await h._settle()
 	h._assert_hud("aside: a later frame does not reopen it", not _stage().is_open(HudStageVocab.ask_surface(id)))
@@ -439,7 +432,7 @@ func _own_bands_stay_quiet() -> void:
 	await h._settle()
 	h._assert_hud("own bands: no card for an offer between our bands", not h._hud.asks().holds(FIRST_ID + 4) and _stage().is_empty())
 	h._assert_hud("own bands: the quiet Trade row stays and holds nothing",
-		not _orb().has_blocking_entry() and _orb()._entries.any(func(e: Variant) -> bool:
+		not Probe.blocks(h._hud) and Probe.rows(h._hud).any(func(e: Variant) -> bool:
 			return String(e.get("kind", "")) == HudDealingsVocab.ATTENTION_KIND_DEALING))
 	_push([])
 	await h._settle()
@@ -504,7 +497,7 @@ func _pay_and_place() -> void:
 func _wide_and_narrow() -> void:
 	var id := FIRST_ID + 7
 	_push([_ask(id, "stay_offer", {"pay_goods": _goods(PAY_FOOD), "stay_turns": STAY_TURNS})])
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, NARROW_LEFT_RESERVE)
 	await h._settle()
 	var region: Rect2 = h._hud.stage().region().get_global_rect()
 	var rect := _card(id).get_global_rect()
@@ -512,7 +505,7 @@ func _wide_and_narrow() -> void:
 		rect.position.x >= region.position.x - HEIGHT_TOLERANCE and rect.end.x <= region.end.x + HEIGHT_TOLERANCE
 		and rect.end.y <= region.end.y + HEIGHT_TOLERANCE)
 	await h._save("ask_narrow")
-	MAIN_SCRIPT.push_hud_strip(h._hud, NARROW_RESERVER, SIDE_LEFT, 0.0, false)
+	h._hud.set_reserved_inset(NARROW_RESERVER, SIDE_LEFT, 0.0)
 	h.get_window().borderless = true
 	h.get_window().size = ULTRAWIDE
 	for _frame in ULTRAWIDE_SETTLE_FRAMES:
@@ -621,7 +614,7 @@ func _reply_words() -> void:
 
 
 func _answered_has_replies() -> bool:
-	return _orb()._answered.any(func(e: Variant) -> bool: return String(e.get("label", "")) == HudStageVocab.TITLE_REPLIES)
+	return Probe.answered(h._hud).any(func(e: Variant) -> bool: return String(e.get("label", "")) == HudStageVocab.TITLE_REPLIES)
 
 
 func _reply_timing() -> void:

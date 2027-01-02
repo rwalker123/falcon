@@ -7,9 +7,8 @@ class_name MapInspectorPanel
 ##
 ## Snapshot-driven (in _tab_panels): apply_update() consumes grid / campaign_profiles /
 ## campaign_label / faction_inventory. Collaborators: set_command_hooks + set_command_connected
-## (command seam) and set_map_view (rivers toggle). The nested "Map Overlays" section is
-## gone from this tab: the overlay-channel picker lives on the minimap's top border now
-## (docs/plan_knowledge_screen.md §6).
+## (command seam) and set_map_view (rivers toggle, developer overlays). The player's overlays are
+## picked on the map view; the developer channels (`OverlayChannels.DEVELOPER_KEYS`) only here.
 ##
 ## Follows the tab-panel contract established by PowerPanel (see
 ## clients/godot_thin_client/CLAUDE.md).
@@ -33,6 +32,11 @@ const MAP_SIZE_DEFAULT_DIMENSIONS := Vector2i(80, 52)
 @onready var scenario_regen_toggle: CheckButton = $MapVBox/ScenarioSection/ScenarioActions/RegenerateToggle
 @onready var highlight_rivers_toggle: CheckButton = $MapVBox/HydrologySection/HighlightRiversToggle
 
+const DEVELOPER_HEADING := "Developer overlays"
+const DEVELOPER_NONE := "None"
+
+var _developer_picker: OptionButton = null
+var _developer_keys: Array[String] = []
 var _faction_inventory_state: Array = []
 var _map_size_key: String = MAP_SIZE_DEFAULT_KEY
 var _map_dimensions: Vector2i = MAP_SIZE_DEFAULT_DIMENSIONS
@@ -55,10 +59,50 @@ func _ready() -> void:
 	_initialize_scenario_controls()
 	if highlight_rivers_toggle != null:
 		highlight_rivers_toggle.toggled.connect(_on_highlight_rivers_toggled)
+	_build_developer_picker()
 	_apply_enabled()
+
+func _build_developer_picker() -> void:
+	var section := VBoxContainer.new()
+	section.name = "DeveloperOverlaySection"
+	var heading := Label.new()
+	heading.text = DEVELOPER_HEADING
+	section.add_child(heading)
+	_developer_picker = OptionButton.new()
+	_developer_picker.name = "DeveloperOverlayPicker"
+	_developer_picker.item_selected.connect(_on_developer_picked)
+	_developer_picker.get_popup().about_to_popup.connect(_refresh_developer_picker)
+	section.add_child(_developer_picker)
+	$MapVBox.add_child(section)
+	_refresh_developer_picker()
+
+## The developer channels this world carries, with the held one shown.
+func _refresh_developer_picker() -> void:
+	_developer_picker.clear()
+	_developer_picker.add_item(DEVELOPER_NONE)
+	_developer_keys = [OverlayChannels.NO_OVERLAY_KEY]
+	if _map_view == null or not _map_view.has_method("overlay_choice"):
+		return
+	for row: Dictionary in OverlayChannels.developer_rows(_map_view):
+		var label := String(row.get("label", ""))
+		if bool(row.get("placeholder", false)):
+			label = "%s (%s)" % [label, OverlayLegend.STUB_MARKER]
+		_developer_picker.add_item(label)
+		_developer_keys.append(String(row["key"]))
+	var choice: OverlayChoice = _map_view.overlay_choice()
+	if choice != null:
+		_developer_picker.select(maxi(_developer_keys.find(choice.selected_key), 0))
+
+func _on_developer_picked(index: int) -> void:
+	if _map_view == null or not _map_view.has_method("overlay_choice"):
+		return
+	var choice: OverlayChoice = _map_view.overlay_choice()
+	if choice != null:
+		choice.pick(_developer_keys[index])
 
 ## Coordinator contract: consume the map/scenario snapshot keys.
 func apply_update(data: Dictionary, _full_snapshot: bool) -> void:
+	_refresh_developer_picker()
 	if data.has("campaign_profiles"):
 		var profiles_variant: Variant = data["campaign_profiles"]
 		if profiles_variant is Array:
@@ -117,6 +161,7 @@ func set_command_connected(connected: bool) -> void:
 ## Coordinator collaborator: the map view the rivers toggle is pushed to.
 func set_map_view(view: Node) -> void:
 	_map_view = view
+	_refresh_developer_picker()
 	if highlight_rivers_toggle != null and _map_view != null and _map_view.has_method("set_highlight_rivers"):
 		_map_view.call("set_highlight_rivers", highlight_rivers_toggle.button_pressed)
 

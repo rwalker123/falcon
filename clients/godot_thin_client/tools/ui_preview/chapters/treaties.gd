@@ -65,7 +65,6 @@ const ENVOY_PARTY_ENTITY := 7391
 ## How long a tooltip needs to appear (the engine's own delay) and the margin the harness waits past it.
 const TOOLTIP_WAIT_SECONDS := 1.0
 ## The widest a tab badge reads (two digits), for the tab-bar fit claim.
-const TAB_WIDEST_BADGE := "88"
 
 var _commands: Array = []
 
@@ -85,11 +84,6 @@ func run(harness) -> void:
 	var panel: BandCityPanel = h.BAND_CITY_PANEL_SCENE.instantiate()
 	h.add_child(panel)
 	await h.get_tree().process_frame
-	panel.reservation_changed.connect(func(edge: int, size: float) -> void:
-		MAIN_SCRIPT.push_hud_strip(h._hud, PANEL_RESERVER, edge, size,
-			MAIN_SCRIPT.band_dock_overlays_hud(edge, size, h._hud, panel)))
-	panel.set_dock(SIDE_RIGHT)
-	panel.set_dock(SIDE_LEFT)
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
 	h._hud.set_band_city_panel(panel)
 	h._hud.diplomacy_command_requested.connect(func(payload: Dictionary) -> void: _commands.append(payload))
@@ -112,11 +106,9 @@ func run(harness) -> void:
 
 	await _peoples_states(panel)
 	await _action_states(panel)
-	panel.set_dock(SIDE_RIGHT)
 	await h._settle()
 	await _sheet_states(panel)
 	await _counter_states(panel)
-	panel.set_dock(SIDE_LEFT)
 	await h._settle()
 	await _envoy_row_states(panel)
 	await _tribe_page_states(panel)
@@ -342,11 +334,11 @@ func _sheet_states(panel: BandCityPanel) -> void:
 	h._assert_hud("sheet: …titled with the people", text.contains(HudDealingsVocab.TREATY_SHEET_TITLE_FORMAT % DEALINGS.BRACK_PEOPLE))
 	_assert_no_send_choices("road", form)
 	var send := Q.find_meta_node(form, HudDealingsVocab.TREATY_SEND_META) as Button
-	h._assert_hud("sheet: Propose is greyed with no term, and the reason is in amber beside it",
+	h._assert_hud("sheet: Propose is greyed with no term, and the reason stands beside it in the quiet ink",
 		send != null and send.disabled and send.text == HudDealingsVocab.TREATY_PROPOSE_BUTTON
 			and send.tooltip_text == HudDealingsVocab.TREATY_NEEDS_TERMS
 			and _find_label(form, HudDealingsVocab.TREATY_NEEDS_TERMS) != null
-			and _find_label(form, HudDealingsVocab.TREATY_NEEDS_TERMS).get_theme_color("font_color") == HudStyle.WARN)
+			and _find_label(form, HudDealingsVocab.TREATY_NEEDS_TERMS).get_theme_color("font_color") == LookStyle.QUIET)
 	var road: CheckBox = _fx._check_named(form, HudDealingsVocab.SHEET_TREATY_ROAD)
 	if road != null:
 		road.button_pressed = true
@@ -576,66 +568,41 @@ func _envoy_row_states(panel: BandCityPanel) -> void:
 	h._assert_hud("envoy: …under the envoy's own mark, not the scout's",
 		row_button != null and HudFormat.expedition_mission_mark("envoy") == "envoy"
 			and HudFormat.expedition_mission_glyph("envoy") == HudFormat.PANEL_EXPEDITION_ENVOY_GLYPH)
-	# ---- the six tabs fit the strip, with EVERY badge showing at its widest -----------------------------
-	# The Dealings tab once made six; at the old padding the bar overran the side dock's strip and the card
-	# widened past its reserved edge (the dock's border then ran through the tab bar and the rows).
-	var interior := BandCityPanel.PANEL_WIDTH - BandCityPanel.PANEL_CHROME_H
-	h._assert_hud("tabs: the six-tab bar fits the strip's interior as the badges stand (%.0f of %.0f)" % [
-		panel._tab_bar.get_combined_minimum_size().x, interior],
-		panel._tab_bar.get_combined_minimum_size().x <= interior)
-	for zone in [BandCityPanel.ZONE_WORK, BandCityPanel.ZONE_PARTIES, BandCityPanel.ZONE_STORES,
-			BandCityPanel.ZONE_TRADE, BandCityPanel.ZONE_PEOPLES]:
-		panel.set_tab_badge(zone, TAB_WIDEST_BADGE, false)
-	await h._settle()
-	h._assert_hud("tabs: ...and with all five badges at two digits (%.0f of %.0f)" % [
-		panel._tab_bar.get_combined_minimum_size().x, interior],
-		panel._tab_bar.get_combined_minimum_size().x <= interior)
-	await _tab_geometry(panel)
+	# ---- the six page names fit the list's words, whatever each is waiting on -----------------------------
+	var interior: float = panel._frame.size.x - panel._frame.get_theme_constant("margin_left") \
+		- panel._frame.get_theme_constant("margin_right")
+	h._assert_hud("pages: the six names fit the list's words (%.0f of %.0f)" % [
+		panel._names.get_combined_minimum_size().x, interior],
+		panel._names.get_combined_minimum_size().x <= interior)
+	await _page_names(panel)
 	h._hud.update_band_alerts([_tribal_home()])
 	h._hud.show_unit_selection(_tribal_home())
 	await h._settle()
 
 
 
-## **THE TAB SHAPE** (`PanelTabs`): equal widths filling the row, the icon above the word, the badge clear of the word,
-## no word clipped, and nothing moving when another tab opens.
-func _tab_geometry(panel: BandCityPanel) -> void:
+## **THE PAGE NAMES**: six words in a row, none clipped, and nothing moving when another page opens.
+func _page_names(panel: BandCityPanel) -> void:
 	panel.set_active_tab(BandCityPanel.ZONE_BAND)
 	await h._settle()
-	await h._save("tabs_band_six_badged")
-	var tabs: Array = panel._tab_bar.get_children()
-	var interior := BandCityPanel.PANEL_WIDTH - BandCityPanel.PANEL_CHROME_H
+	await h._save("pages_band_six")
+	var names: Array = panel._names.get_children()
 	var rects: Array = []
 	var faults: Array[String] = []
-	for node in tabs:
-		var tab := node as Control
-		var rect := tab.get_global_rect()
+	for node in names:
+		var word := node as Button
+		var rect := word.get_global_rect()
 		rects.append(rect)
-		var word := tab.find_child(PanelTabs.WORD_NAME, true, false) as Label
-		var mark := tab.find_child(PanelTabs.ICON_NAME, true, false) as Control
-		var badge := tab.find_child(PanelTabs.BADGE_NAME, true, false) as Control
-		var word_width := word.get_theme_font("font").get_string_size(word.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			PanelTabs.WORD_FONT_SIZE).x
-		if word.size.x < word_width or not rect.grow(0.5).encloses(word.get_global_rect()):
+		if word.size.x < word.get_minimum_size().x or not panel.card_rect().grow(0.5).encloses(rect):
 			faults.append("%s: word clipped" % word.text)
-		if mark == null or mark.get_global_rect().end.y > word.get_global_rect().position.y + 0.5 \
-				or absf(mark.get_global_rect().get_center().x - rect.get_center().x) > 1.0:
-			faults.append("%s: icon not centred above the word" % word.text)
-		if badge != null and (badge.get_global_rect().intersects(word.get_global_rect())
-				or not rect.grow(0.5).encloses(badge.get_global_rect())):
-			faults.append("%s: badge on the word or outside the tab" % word.text)
-	h._assert_hud("tabs: six, each with its icon above its word and its badge clear of it (%d, %s)" % [tabs.size(), str(faults)],
-		tabs.size() == 6 and faults.is_empty())
-	var widths: Array = rects.map(func(r): return (r as Rect2).size.x)
-	h._assert_hud("tabs: equal widths filling the row (%s of %.0f)" % [str(widths), interior],
-		widths.max() - widths.min() <= 1.0
-			and absf((rects[-1] as Rect2).end.x - (rects[0] as Rect2).position.x - panel._tab_bar.size.x) <= 1.0)
+	h._assert_hud("pages: six names, each whole inside the list (%d, %s)" % [names.size(), str(faults)],
+		names.size() == 6 and faults.is_empty())
 	panel.set_active_tab(BandCityPanel.ZONE_PEOPLES)
 	await h._settle()
 	var after: Array = []
-	for node in panel._tab_bar.get_children():
+	for node in panel._names.get_children():
 		after.append((node as Control).get_global_rect())
-	h._assert_hud("tabs: the open tab is the size of a closed one, so selecting moves nothing", after == rects)
+	h._assert_hud("pages: the open name is the size of a closed one, so selecting moves nothing", after == rects)
 
 # ---- (f) THE TRIBE'S PAGE: answers for every band, the greyed treaty, the sheets and their sending band ----------------------------
 
@@ -680,8 +647,7 @@ func _tribe_page_states(panel: BandCityPanel) -> void:
 		and _fx._action(_fx._row(rows, SECOND_PROPOSAL), HudDealingsVocab.ANSWER_ACCEPT) != null)
 	var owed: int = DealingsRoster.group_awaiting_count([home_id, second_id], h._hud._band_labor)
 	h._assert_hud("tribe page: the Peoples badge is the number waiting, hot (%d)" % owed,
-		owed >= 2 and String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("text", "")) == str(owed)
-		and bool(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("hot", false)))
+		owed >= 2 and String(panel._tab_badges.get(BandCityPanel.ZONE_PEOPLES, {}).get("words", "")) == BandPanelController.HOVER_TREATIES[1] % owed)
 	var people_rows := _people_rows(panel.find_child(HudDealingsVocab.PEOPLES_BLOCK_NAME, true, false))
 	h._assert_hud("tribe page: every tribe's page shows the same people", _row_factions(people_rows).size() >= 3)
 	_fx._action(_fx._row(rows, SECOND_PROPOSAL), HudDealingsVocab.ANSWER_REFUSE).emit_signal("pressed")

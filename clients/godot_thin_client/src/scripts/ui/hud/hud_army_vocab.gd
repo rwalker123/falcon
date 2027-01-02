@@ -1026,17 +1026,11 @@ const SIDE_OTHER := "other"
 const UNIT_LEVEL_WORD_KEY := "level_word"
 ## Screen octants from east, clockwise (y grows downward): the words a heading is told in.
 const COMPASS_WORDS := ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"]
-## The roster group header over the army rows (one per people on the hex).
-const ARMIES_HEADER := "Armies"
 const UNIT_ROW_META_FORMAT := "%d"
 ## One army row per people on a hex. Mine reads `<name>`, the lowest unit above all of my units there (or `N units` when that is
 ## the people's box), under the faction-colour square that already says it is mine; another people's reads `<people> army`.
 const OWN_ARMY_MANY_UNITS_FORMAT := "%d units"
 const OTHER_ARMY_ROW_FORMAT := "%s army"
-const ARMY_TOOLTIP_UNITS_ONE := "1 unit"
-const ARMY_TOOLTIP_UNITS_FORMAT := "%d units"
-const ARMY_TOOLTIP_SOLDIERS_FORMAT := "%s soldiers"
-const ARMY_TOOLTIP_JOIN := " · "
 const ARMY_TOOLTIP_STATUS_UNDERSCORE := "_"
 const ARMY_TOOLTIP_STATUS_SPACE := " "
 ## The key of an `armies_on_tile` row for my own people; another people's is `OTHER_ARMY_KEY_PREFIX + faction`.
@@ -1046,14 +1040,10 @@ const UNIT_ROW_HOME_TOOLTIP := "Open this unit in the order of battle."
 const SIGHTED_CARD_WARRIORS_KEY := "Soldiers"
 const SIGHTED_CARD_STATUS_KEY := "Status"
 const SIGHTED_CARD_NAME_KEY := "Army"
-const SIGHTED_CARD_IN_SIGHT := "In sight now"
-const SIGHTED_CARD_LAST_SEEN_FORMAT := "Last seen %d turns ago"
-const SIGHTED_CARD_LAST_SEEN_ONE := "Last seen 1 turn ago"
 const SIGHTED_CARD_CERTAINTY_TOOLTIP := "How well we know them. It grows each turn they are in sight, faster from nearer."
 const SIGHTED_SEE_ARMY_TEXT := "See their army ›"
-const SIGHTED_SEE_ARMY_TOOLTIP := "Open the card for that army."
+const SIGHTED_SEE_ARMY_TOOLTIP := "See that army."
 const SIGHTED_RANGE_FORMAT := "%d–%d"
-const SIGHTED_CARD_ATTACK_TEXT := "Attack"
 const SIGHTED_CARD_PEOPLE_FALLBACK := "Another people"
 
 const OWN_CARD_UNITS_KEY := "Units"
@@ -1070,28 +1060,6 @@ static func own_card_lines(row: Dictionary) -> Array[String]:
 		lines.append("%s: %s" % [SIGHTED_CARD_STATUS_KEY, status.replace(ARMY_TOOLTIP_STATUS_UNDERSCORE, ARMY_TOOLTIP_STATUS_SPACE)])
 	return lines
 
-## An `ArmyTree.armies_on_tile` row's hover: the unit count and soldiers, then (mine) the status when every unit shares
-## one, or (another people's) whether they are in sight or when they were last seen.
-static func army_row_tooltip(row: Dictionary, turn: int = 0) -> String:
-	var count := int(row.get("count", 0))
-	# The row's name leads: a long one is cut short with an ellipsis on the row, and the hover states it in full.
-	var parts: Array[String] = [String(row.get("name", "")),
-		ARMY_TOOLTIP_UNITS_ONE if count == 1 else ARMY_TOOLTIP_UNITS_FORMAT % count,
-		ARMY_TOOLTIP_SOLDIERS_FORMAT % row_count_text(row)]
-	if String(row.get("side", "")) == SIDE_OWN:
-		var status := String(row.get("status", ""))
-		if status != "":
-			parts.append(status.replace(ARMY_TOOLTIP_STATUS_UNDERSCORE, ARMY_TOOLTIP_STATUS_SPACE))
-	else:
-		var oldest := 0
-		for sight in row.get("sighted", []):
-			oldest = maxi(oldest, ArmyTree.turns_ago(sight, turn))
-		if oldest == 0:
-			parts.append(SIGHTED_CARD_IN_SIGHT)
-		else:
-			parts.append(SIGHTED_CARD_LAST_SEEN_ONE if oldest == 1 else SIGHTED_CARD_LAST_SEEN_FORMAT % oldest)
-	return ARMY_TOOLTIP_JOIN.join(parts)
-
 ## A count that may be a range: `N` when low == high, else `L–H` (en dash).
 static func range_text(low: int, high: int) -> String:
 	return str(high) if low >= high else SIGHTED_RANGE_FORMAT % [low, high]
@@ -1106,11 +1074,7 @@ static func sighted_high(army: Dictionary) -> int:
 static func sighted_count_text(army: Dictionary) -> String:
 	return range_text(sighted_low(army), sighted_high(army))
 
-## An `armies_on_tile` row's count text: a range for another people's row (`warriors_low`..`warriors`), else the figure.
-static func row_count_text(row: Dictionary) -> String:
-	return range_text(int(row.get("warriors_low", row.get("warriors", 0))), int(row.get("warriors", 0)))
-
-# ---- The enemy-army card (`EnemyArmyCard`, the scouting report) ---------------------------------------------------
+# ---- Another people's sighted army -------------------------------------------------------------------------------
 
 const SIGHTED_CARD_ATTACK_TOOLTIP := "Open the order of battle and pick who goes after this army."
 const ENEMY_TONE_NEUTRAL := "neutral"
@@ -1137,11 +1101,6 @@ const ENEMY_COUNT_GUESS := "our best guess"
 const ENEMY_COUNT_EXACT := "exact count"
 const ENEMY_COUNT_UNIT_SOLDIERS := "soldiers"
 const ENEMY_COUNT_UNIT_HANDS := "hands"
-const ENEMY_CAMP_TICK_FORMAT := "%s %d"
-## The bar's one tooltip sentence: what the solid, striped and blue parts are.
-const ENEMY_STRENGTH_TOOLTIP := "Solid is the strength we are sure of.\nStriped is as much more as there could be."
-const ENEMY_STRENGTH_TOOLTIP_CAMP_FORMAT := "Solid is the strength we are sure of.\nStriped is as much more as there could be.\nBlue is %s's own."
-const ENEMY_STRENGTH_UNIT := "strength"
 const ENEMY_STRENGTH_UNKNOWN := "Not enough to judge"
 ## `Get within N hexes to see their arms`: N is `intel_weapons_tiles` from `army_learning` (`HudArmyVocab.intel_weapons_tiles`).
 const ENEMY_STRENGTH_HINT_FORMAT := "Get within %d hexes to see their arms"
@@ -1154,25 +1113,26 @@ const ENEMY_ARMS_JOIN := ", "
 ## How many of the seen weapons the soldiers line names, commonest first.
 const ENEMY_ARMS_NAMED := 2
 const ENEMY_TILE_TURN_FORMAT := "· turn %d"
-const ENEMY_ORDERS_HEADER := "THEIR ORDERS"
 const ENEMY_ORDERS_FOLLOWED_ONE := "Followed 1 turn"
 const ENEMY_ORDERS_FOLLOWED_FORMAT := "Followed %d turns"
 const ENEMY_ORDERS_FOLLOW_PROMPT := "Follow them with recon"
 const ENEMY_ORDERS_STANCE_LABEL := "Stance"
 const ENEMY_ORDERS_FRONT_LABEL := "Front line"
 const ENEMY_ORDERS_PURSUE_LABEL := "Pursuit"
-const ENEMY_ORDERS_UNKNOWN_MARK := "?"
 const ENEMY_STANCE_TOOLTIP_FORMAT := "%d%% hold back to defend, the rest attack"
 const ENEMY_BUTTON_RECON := "Send recon"
 const ENEMY_BUTTON_RECALL := "Recall recon"
 const ENEMY_BUTTON_RECON_TOOLTIP := "A recon party follows the army and keeps it in sight.\nIt also learns their orders."
 const ENEMY_BUTTON_RECALL_TOOLTIP := "Bring the recon party home."
 const ENEMY_BUTTON_RECON_NONE_FREE := "No one free to send as recon."
+## The recon facts of one sighted army: one of our parties follows it / a hand is free to send as recon.
+const RECON_FOLLOWING_KEY := "following"
+const RECON_FREE_KEY := "free"
 const ENEMY_RECON_BAND_KEY := "band"
 const ENEMY_RECON_NAME_KEY := "name"
 const ENEMY_RECON_STRENGTH_KEY := "strength"
 
-## What an enemy army is doing, told for the card's status band: `{tone, text, detail}`. `camp_name` is the camp of
+## What an enemy army is doing: `{tone, text, detail}`. `camp_name` is the camp of
 ## ours it is closing on or standing at the gates of ("" when neither).
 static func enemy_status(army: Dictionary, turn: int, camp_name: String) -> Dictionary:
 	if not bool(army.get("in_sight", true)):
@@ -1226,7 +1186,6 @@ const SIGHTED_MADE_OUT_KEY := "made_out"
 const SIGHTED_CHAIN_KEY := "chain"
 const CHAIN_UNIT_KEY := "unit"
 const CHAIN_NAME_KEY := "name"
-const CHAIN_LEVEL_KEY := "level"
 
 ## The gauge: `READINESS_STEPS` pips, `round(readiness * steps)` lit.
 const READINESS_STEPS := 10
@@ -1252,7 +1211,7 @@ const STRENGTH_NAME := "UnitStrength"
 const READINESS_NAME := "UnitReadiness"
 const STRENGTH_TOOLTIP := "Soldiers times what they fight with: how hard this unit hits once it is whole."
 
-## The force card (`ForceCard`).
+## A force of several units on one hex.
 const FORCE_TITLE_FORMAT := "%s army"
 const FORCE_SUBTITLE_FORMAT := "%s · %d units seen"
 const FORCE_UNKNOWN_ROW_TITLE := "Can't make them out"

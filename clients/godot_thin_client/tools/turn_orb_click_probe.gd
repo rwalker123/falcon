@@ -1,109 +1,60 @@
 extends Node
 
-## Dev-only verifier for the turn-orb popover click fix (the full-screen dismiss catcher used to
-## swallow the popover's button clicks). Real synthetic mouse routing via `Viewport.push_input` is
-## unreliable in this headless/script environment (an isolated button-in-backdrop also fails to
-## route), so this asserts the two things that DO determine correctness:
+## Dev-only verifier that **a real mouse click lands on the turn orb**: press and release events pushed
+## through the viewport, not `pressed.emit()`. The face ends the turn once, a second click while the turn
+## is in flight sends nothing, and the line and the arrows beside the orb take their own clicks.
+## Prints PASS/FAIL, exits non-zero on failure.
 ##
-##  1. STRUCTURE — the popover is a DESCENDANT of the catcher (a child, not a sibling). A child
-##     renders + picks ABOVE its parent, so the catcher can no longer sit on top of the buttons.
-##     This is the actual fix; the old code added catcher + popover as sibling top_level nodes.
-##  2. WIRING — each popover button's `pressed` reaches its signal: the footer Advance emits
-##     `advance_requested`, a reason row emits `focus_requested`.
-##
-## The remaining OS-input → button link is guaranteed by the canonical nested-modal structure (1)
-## and is confirmed live in-app by a human. Prints PASS/FAIL, exits non-zero on failure.
-##
-##   godot --headless --path . res://tools/turn_orb_click_probe.tscn
+##   godot --headless --path clients/godot_thin_client res://tools/turn_orb_click_probe.tscn
 
 const TURN_ORB_SCENE := preload("res://src/ui/TurnOrb.tscn")
+const Turn := preload("res://src/scripts/ui/hud/TurnController.gd")
 
-var _orb: TurnOrb
-var _advance_fired := false
-var _focus_fired := false
+var _hits := {"advance": 0, "line": 0, "step": 0}
+
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	_orb = TURN_ORB_SCENE.instantiate()
-	layer.add_child(_orb)
-	_orb.advance_requested.connect(func() -> void: _advance_fired = true)
-	_orb.focus_requested.connect(func(_x: int, _y: int, _kind: String, _subject: int) -> void: _focus_fired = true)
+	var orb: TurnOrb = TURN_ORB_SCENE.instantiate()
+	layer.add_child(orb)
+	var turn := Turn.new(orb)
+	turn.advance_requested.connect(func() -> void: _hits["advance"] += 1)
+	orb.line_pressed.connect(func() -> void: _hits["line"] += 1)
+	orb.stepped.connect(func(_direction: int) -> void: _hits["step"] += 1)
 	await _frames(2)
-
-	var ok := true
-
-	# --- Test 1: all-clear popover — structure + Advance wiring ---
-	_orb.set_attention([])
-	_orb.open_popover()
+	orb.show_need("A question at the fire", "A question", false, 0, 2)
 	await _frames(2)
-	var catcher: Control = _orb._catcher
-	var popover: Control = _orb._popover
-	var nested := catcher != null and popover != null and popover.get_parent() == catcher
-	var catcher_stops := catcher != null and catcher.mouse_filter == Control.MOUSE_FILTER_STOP and catcher.top_level
-	print("turn_orb_click_probe: popover nested in catcher? ", nested, " ; catcher is full-screen STOP layer? ", catcher_stops)
-	ok = ok and nested and catcher_stops
-
-	var advance := _find_button_with_text(catcher, "Advance")
-	if advance == null:
-		push_error("turn_orb_click_probe: Advance button not found under the catcher")
-		ok = false
-	else:
-		advance.pressed.emit()
-		await _frames(1)
-	print("turn_orb_click_probe: advance_requested fired from Advance.pressed? ", _advance_fired)
-	ok = ok and _advance_fired
-
-	# --- Test 2: attention popover — a reason row emits focus_requested ---
-	_orb.set_attention([
-		{"kind": "starving", "severity": "critical", "label": "Band 1 starving", "detail": "3 days", "x": 12, "y": 8},
-	])
-	_orb.open_popover()
-	await _frames(2)
-	# The reason row is re-nested under the catcher too.
-	var re_nested := _orb._popover != null and _orb._popover.get_parent() == _orb._catcher
-	ok = ok and re_nested
-	var reason := _find_reason_button(_orb._catcher)
-	if reason == null:
-		push_error("turn_orb_click_probe: reason row button not found under the catcher")
-		ok = false
-	else:
-		reason.pressed.emit()
-		await _frames(1)
-	print("turn_orb_click_probe: focus_requested fired from reason-row.pressed? ", _focus_fired)
-	ok = ok and _focus_fired
-
-	if ok:
-		print("turn_orb_click_probe: PASS — popover nested in catcher (picks above it) + button wiring intact")
+	await _click(orb.line_button())
+	await _click(orb.find_child("NeedNext", true, false) as Control)
+	await _click(orb.face_button())
+	await _click(orb.face_button())
+	print("turn_orb_click_probe: clicks landed ", _hits)
+	if _hits == {"advance": 1, "line": 1, "step": 1}:
+		print("turn_orb_click_probe: PASS")
 		get_tree().quit(0)
 	else:
 		push_error("turn_orb_click_probe: FAIL")
 		get_tree().quit(1)
 
+
+func _click(target: Control) -> void:
+	var at := target.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	get_viewport().push_input(motion, true)
+	await _frames(1)
+	for down: bool in [true, false]:
+		var button := InputEventMouseButton.new()
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.pressed = down
+		button.position = at
+		button.global_position = at
+		get_viewport().push_input(button, true)
+		await _frames(1)
+
+
 func _frames(n: int) -> void:
 	for _i in range(n):
 		await get_tree().process_frame
-
-func _find_button_with_text(node: Node, needle: String) -> Button:
-	if node == null:
-		return null
-	if node is Button and String((node as Button).text).findn(needle) >= 0:
-		return node
-	for child in node.get_children():
-		var found := _find_button_with_text(child, needle)
-		if found != null:
-			return found
-	return null
-
-## The first Button that is NOT the Advance footer (reason rows carry their text in child labels,
-## so their own `text` is empty).
-func _find_reason_button(node: Node) -> Button:
-	if node == null:
-		return null
-	if node is Button and String((node as Button).text).findn("Advance") < 0:
-		return node
-	for child in node.get_children():
-		var found := _find_reason_button(child)
-		if found != null:
-			return found
-	return null

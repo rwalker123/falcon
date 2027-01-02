@@ -93,7 +93,7 @@ The Work zone: a Bands section, then Shared works.
   inspector is not mounted on the tribe page.
 - Shared works: one row per `tribe_works` entry: branch label and `(x, y)`; the target rung (or the standing one when
   `target_rung` is empty); the workers on it, `N of M workers` where `M` is what the work wants now (`TribePage.work_wants`: the build's
-  `builders_cap` while it builds, else `upkeep_workers_needed`, as the tile card reads them) and a bare `N workers` where
+  `builders_cap` while it builds, else `upkeep_workers_needed`, as the land's rows read them) and a bare `N workers` where
   the wire has no such figure. The work is the tribe's, so the row never says whom it is handed to; its hover lists each
   band that sends workers, `Greyfen 3` per line (`TribePage.senders_of`, read off each member's own `for_tribe` labor
   row on the work's tile - a `roadwork` row for a `route` work, a `tile` row on the branch otherwise); a `✕ Stop`.
@@ -125,27 +125,24 @@ moves its source (`_group_peoples_source_of`) re-renders the page from `refresh_
 whole on a side dock and flow blocks on a wide one (`_mount_group_block`). Rationale for who may demand and
 where: `warn-off.md` -> "Who may warn off, and where".
 
-## The `Band:` picker (tile card)
+## Who starts a shared work (tile jobs)
 
-`DrawerComposeController._build_band_picker(…, tribe)` takes a tribe context only from the two cards that start a shared
-work: the road ladder card and the tile build sheet. The hunt, forage and deposit sheets pass none and stay a flat list of
-bands. With a tribe present `TribePicker.build_row` lists the tribe in place of its members; the fold is the
-pulldown's LAST ENTRY (`HudTribeVocab.PICKER_FOLD_SHOW_ENTRY` / `_HIDE_ENTRY`, the same words the Production strip's
-pulldown reads), not a triangle beside it. Picking it flips the fold and re-renders the card without reopening the list (as Production does);
-the closed face keeps naming the current pick. Opened, the fold lists the members indented beneath. The fold
-(`_tribe_picker_open`) starts closed each time a card opens.
+The road's job and the store job's `Who` list what `TribePicker.entries` answers: with a tribe present
+the tribe stands in place of its members, and a fold (`PICKER_FOLD_SHOW_ENTRY` / `_HIDE_ENTRY`, the
+words the Production strip's pulldown reads) lists the members indented beneath. The fold starts
+closed each time a job opens.
 
-- **Default:** the tribe, unless the Band panel is drilled into a member of it. Tile sheet: that member becomes the
-  default band; a band that already crews the tile branch also keeps its own row. Road card: the nearest band's tribe,
+- **Default:** the tribe, unless the Band panel is drilled into a member of it. Store job: that member becomes the
+  default band; a band that already crews the tile branch also keeps its own row. Road job: the nearest band's tribe,
   unless the road has a keeper in the roster or the panel is drilled into a member of that tribe (old nearest default).
 - A tribe pick is addressed by the first member (`TribeRoster.address_band`) for gear, hands and strip reads.
 - **Commands, tribe picked:** a road grade or pave sends `tribe_work <f> <b> route <x> <y> <rung>` with the catalog's
   rung id (`route:dirt_road` / `route:paved_road`, off `route_rungs()` by verb, `HudTribeVocab.ROAD_VERB_RUNGS` as the
   fallback); a tile rung sends `tribe_work <f> <b> <branch> <x> <y> <rung_key>` (`RungCardController.open_tile_track`'s
-  `tribe` argument, `rung_key_of_verb`); the build sheet's button sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung named, since a work with no rung only places the branch's root), or
+  `tribe` argument, `rung_key_of_verb`); the store job's `Build` sends `tribe_work <f> <b> <branch> <x> <y> <first rung>` (the rung named, since a work with no rung only places the branch's root), or
   `tribe_work <f> <b> stop <branch> <x> <y>` while the tribe holds that work. The rung card's stop-building link, opened
   for a tribe, sends that same stop (`COMMAND_STOP`): a `tribe_work` line with no rung reads to the sim as "keep the
-  target", so a rung-less line would leave the build running. No crew stepper is drawn on the sheet, for a tribe or a band.
+  target", so a rung-less line would leave the build running. No crew stepper is drawn on the job, for a tribe or a band.
 - A member picked: the old commands (`build …`, `assign_labor`).
 - Every tribe command leaves through `tribe_command_requested` (`{action, faction, band_id, …}`), relayed by `Hud` and
   spelled by `Main.format_tribe_command`; `tribe_levy <f> <b> none|low|normal|high` and the tribe page's Stop share it.
@@ -171,15 +168,14 @@ tribe scopes the overlay to it and its detail panel shows the benches list, whos
 `ProductionBenchListView._tribe_lines`. ◀ ▶ walk the top-level entries, and a selected member's walk is its tribe's
 members. The header ⚒ pressed on the tribe page launches the overlay on the tribe's scope (`HudTribeVocab.OPEN_TRIBE_KEY`).
 
-## The orb row
+## The proposal need
 
-`AttentionController.tribe_proposal_attention` raises ONE row per `tribe_id` whose first member carries a
+`AttentionController.tribe_proposal_attention` raises ONE row (a need, `turn-orb.md`) per `tribe_id` whose first member carries a
 `tribe_proposal` with a non-empty key, locating at its `tile_x, tile_y`. The sim publishes `title`, `purpose` and `text` on it
 (`Storehouse` / `For Duskmere's goods` / `Build it at (17, 11)?`; a road reads `Road` / `From Pinewold to Greyfen` / `Build it?`); no
 key has a fallback. The row's label is `<title> · <tribe name>` for every kind (`HudTribeVocab.ORB_LABEL_FORMAT`), its detail the
 `purpose`, and the block's sentence the `text` as published, with no tribe name in front. Approve's tooltip is `Work starts at once.`
-and the dock line on approving is `The tribe will build it.` (`HudTribeVocab.ORB_APPROVED_MESSAGE`). The block carries the tribe flag; `TurnOrb._on_proposal_pressed` passes it through `proposal_action_requested` and
-`Main.format_chief_proposal` answers it `tribe_proposal <f> <b> approve|defer <key>`, never `approve_proposal`.
+and the dock line on approving is `The tribe will build it.` (`HudTribeVocab.ORB_APPROVED_MESSAGE`). The block carries the tribe flag (`Need.Offer.tribe`), and `Main.format_chief_proposal` answers it `tribe_proposal <f> <b> approve|defer <key>`, never `approve_proposal`.
 
 ## A city on screen (#865, `docs/plan_city_from_tribe.md` §9)
 
@@ -199,17 +195,14 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 - **The city page is `BandPanelController._city_page_id`**, the tribe page's twin keyed by `city_id` (a lone chiefed
   band is a city with no tribe behind it, so the key cannot be `tribe_id`). `render_city` and `render_tribe` share
   `_render_group_page`; `render_tribe` of a tribe whose bands are wards renders the city, so a caller holding a
-  `tribe_id` (the tile card's shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
+  `tribe_id` (the shared-works landing) lands on the right page. Every gate asks `_is_aggregate_page()`.
 - **`TribePage` in city mode** (`city_mode`): the header is `<name> City` over `3 wards`
   (`HudFormat.city_subtitle`); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
   granary · 14 turns left` (`TribePage.failing_text`: the `city_short_of` bits named in the row's own order and joined
-  `A, B and C`; turns left = grace less failed, never below 1); the Work zone's Bands section is the **Wards** list: each
-  line is the band line (fold, underlined `<name> ward` link that drills in, sub line, crew bar) plus a
-  `Focus [None|Food|Crafts|Learning|Belief]` picker whose pick leaves through `tribe_command_requested` as
+  `A, B and C`; turns left = grace less failed, never below 1); a ward's focus is set in
+  All wards (`band-city-panel.md`), whose pick leaves through `tribe_command_requested` as
   `{action: city_focus, focus: <token>}` addressed by THAT ward, spelled `city_focus <f> <band> <token>` by
-  `Main.format_tribe_command`. A ward on Learning or Belief with no idle workers wears the amber
-  warning mark beside the picker (`WARD_FOCUS_NOBODY_TIPS`): only idle workers teach or hold rites.
-  Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
+  `Main.format_tribe_command`. Only idle workers teach or hold rites. Works, levy and scouting are the tribe's, unchanged.
 - **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.qualified_band_name`), with the breadcrumb
   `‹ Reedwater City` (which renders the city page), and the drilled walk is the city's wards.
   `HudFormat.band_leader_phrase` words a ward's head by §6: `Alderman Orrin` / `Ward council — Orrin speaks`, and for the
@@ -220,9 +213,8 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   fold's tooltips say `city's wards`. The Production overlay walks a city as its tribe (`subject_index_of_tribe` matches a
   city entry by its tribe id).
 - **Names.** `city_name` is bare and every screen writes `TribeRoster.city_title` (`Reedwater City`); `tribe_name` already
-  ends in `tribe`. `tribe_rename <f> <first member band> <bare name>` comes from the header pencil
-  (`band-city-panel.md`), bare name prefilled and capped at `HudTribeVocab.RENAME_MAX_LENGTH`.
-- **The join offer** is the orb row `Greyfen can join Reedwater City` (`AttentionController.city_join_attention`, one per
+  ends in `tribe`. `tribe_rename <f> <first member band> <bare name>` comes from `Rename` on the header or in All wards (`band-city-panel.md`), bare name prefilled and capped at `HudTribeVocab.RENAME_MAX_LENGTH`.
+- **The join offer** is the need `Greyfen can join Reedwater City` (`AttentionController.city_join_attention`, one per
   band whose `city_join_offer` is set, locating the band) with ONE button, **Join now** — no Not now, since moving the
   band is the only way to say no — and the line `joins in N turns unless it moves` (`HudFormat.join_clock_text`).
   The block carries `ORB_JOIN_FLAG`; `Main.format_chief_proposal` answers it `city_join <f> <b>`, never a proposal answer.
@@ -246,29 +238,27 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 | `ui/hud/TribePage.gd` | Builds the tribe page's zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row, its fold the pulldown's last entry |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
-| `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |
+| `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, the picker's command lines, Crafting, the proposal need |
 | `tools/ui_preview/chapters/settlement_progress.gd` | The `Toward <stage>` chapter: a tribe toward a city (people short with a linked note, granary building / needed / met, food short, belief met), a lone band toward a village, empty `stage_id` drawing nothing; rows found by `SETTLEMENT_*_META` |
-| `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing, the focus commands, a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the orb offer |
+| `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing,  a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the join offer |
 
 ## Shared works: the Open button (#1077)
 
-`TribePage._build_work_row` adds `Open` before `Stop` on a works row that has a store page (`work_page`, `on_open_page` wired in
+`TribePage._build_work_row` adds `Open` before `Stop` on a works row that has a store job (`work_page`, `on_open_page` wired in
 `BandPanelController._group_work_page`): a store of ours that stands, is being built or is falling in, and a finished monument; a
-road row is unchanged. `Open` opens the same page the tile card's line opens (`band-city-panel.md`, "Fetching from a store"), and
-`Stop` wears the page's hover (what is lost when nobody looks after it).
+road row is unchanged. `Open` opens the same job the land's line opens (`land-panel.md`, "A store's job"), and
+`Stop` wears the job's hover (what is lost when nobody looks after it).
 
 ## Shared works: a press on the row only goes to its hex; `Open` opens
 
-A press on a works row outside its buttons ONLY goes to the hex (centre and select, so its tile card shows:
+A press on a works row outside its buttons ONLY goes to the hex (centre and select, so the bottom panel shows it:
 `focus_labor_source`) through `TribePage.on_go_to_work`, wired in `BandPanelController._group_work_page` (so the tribe, city and
-faction pages all do it). It opens nothing, and an open store page stays as it is. The row's hover is `Go to this tile.`
-(`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a work with a store page wears `Open` for the page
-(`on_open_page`, on the stage); any other non-road work wears `Open` for its crew sheet (`on_open_work`, meta
-`tribe_work_open_sheet`), which goes to the hex and emits `tribe_work_sheet_requested`, relayed by `Hud` to
-`DrawerComposeController.open_tribe_tile_sheet`. That opens the store page where something stands or is being built, else the tile
-build sheet with the tribe pinned (`_tile_tribe_pin`), so `Band:` reads the tribe and not the member band that crews the work (which
-`_seed_tile_tribe` would otherwise pick). A road has neither button. The row's labels ignore the mouse, so the press reaches the row;
-Open and Stop stop their own press.
+faction pages all do it). The row's hover is `Go to this tile.`
+(`HudTribeVocab.WORK_ROW_TIP`). **`Open` is the only thing that opens**: a store work wears `Open`
+(`on_open_page`), any other non-road work wears `Open` too (`on_open_work`, meta `tribe_work_open_sheet`), and both
+reach the store's job (`JobOrders.open_tribe_tile_job`) with the tribe pinned (`_tile_tribe_pin`), so a
+first build is for the tribe and not the member band that crews the work. A road has neither button. The row's labels
+ignore the mouse, so the press reaches the row; Open and Stop stop their own press.
 
 A work that is a store names the thing, `Storehouse (13, 12)` or `Storage pit (x, y)`, with its state under it
 (`62 / 200 stored`, `building, 30%`) from `_tribe_store_lines`; any other work keeps the branch name and rung line.

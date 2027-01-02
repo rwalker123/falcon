@@ -1,5 +1,9 @@
 class_name HudExpeditionVocab
 
+## A party already walking home: the recall verb's face and why it cannot be pressed.
+const EXPEDITION_RETURNING_WORD := "Returning"
+const EXPEDITION_RETURNING_TOOLTIP := "Heading home — folds workers + provisions back on arrival."
+
 ## Expedition + action-status vocabulary. `STATUS_HINTS` embeds the `EXPEDITION_PHASE_*` keys, so the
 ## two families MUST live in one module (load-time cycle safety).
 
@@ -79,6 +83,31 @@ const PARTY_RECON_LABEL := "Recon"
 ## A following party's mission line: `Recon (following <army name>)`; the army's name is dropped where the
 ## sighted list is not to hand (`PARTY_RECON_LABEL` alone).
 const PARTY_RECON_FOLLOWING_FORMAT := "Recon (following %s)"
+## A party's panel heading (`PartyPanelModel`); its home band stands quiet beside it.
+const PARTY_HEADINGS := {
+	"scout": "Scouting party",
+	"trade": "Trade party",
+	"station": "Stationed people",
+	"envoy": "Envoy",
+}
+const PARTY_FROM_FORMAT := "from %s"
+const PARTY_PEOPLE_WORD := "people"
+const PARTY_TO_FORMAT := "to %s"
+const PARTY_WITH_FORMAT := "with %s"
+## Missions whose bound band is where they walk to; any other is with it.
+const MISSIONS_SENT_TO_A_BAND: Array[String] = ["trade", "envoy"]
+## Missions that stand where they are sent, so a Move holds (recon aside, which follows its army).
+const MISSIONS_THAT_TAKE_MOVE: Array[String] = ["scout"]
+const PARTY_FOOD_TOOLTIP := "Food for the road"
+## Beside a party's food figure: `24` `food, 6 turns`.
+const PARTY_FOOD_SIDE := "food, %s"
+const PARTY_TRADE_FOOD_WORD := "food to trade"
+const PARTY_GIFT_FOOD_WORD := "food to give"
+const PARTY_GOOD_TOOLTIP := "%s · %.1f carried in all"
+const PARTY_MORE_FORMAT := "%d more"
+const PARTY_MORE_ENTRY := "%s %s"
+const PARTY_GOODS_JOIN := " · "
+
 const PARTY_SHORT_LABELS := {
 	"scout": "Scout",
 	"trade": "Trade",

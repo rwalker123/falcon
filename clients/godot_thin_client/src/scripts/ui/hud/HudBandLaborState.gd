@@ -189,7 +189,7 @@ func default_kit_id(job: String) -> String:
 			# **THE JOB-LEVEL FALLBACK, THE WIRE'S `defaultExtractKitId`.** The extract default is
 			# PER WORKING first (issue #663): each `deposits` row publishes its own `default_kit_id`,
 			# which follows the rung the working holds (`sledding` on deadfall and gathering,
-			# `woodcutting` on felling and coppice, `stonework` on a quarry), and the deposit sheet and
+			# `woodcutting` on felling and coppice, `stonework` on a quarry), and the deposit job and
 			# `Hud._emit_assign_labor` read off the SOURCE through `KitRoster.default_kit_for` — the
 			# hunt's herd-first precedence, with this as the fallback behind a working that states
 			# none. Stated rather than reached by fall-through, for the builders arm's reason below.
@@ -1387,13 +1387,16 @@ func pending_improvement_for(band: Dictionary, kind: String, x: int, y: int,
 func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: int, herd_id: String,
 		floor: float, improvement: String = SourceForecast.IMPROVEMENT_NONE,
 		kit_id: String = KitRoster.NO_KIT_ID, material: String = "",
-		move_with_herd: bool = false, leave_kill: bool = false) -> void:
+		move_with_herd: bool = false, leave_kill: bool = false, species: Variant = null,
+		take_species: Variant = null) -> void:
 	if entity < 0:
 		return
 	var entry: Dictionary = _pending_labor.get(entity, {})
 	entry["turn"] = _current_turn
 	var assigns: Dictionary = entry.get("assign", {})
-	assigns[pending_key(kind, x, y, herd_id, material)] = {
+	var key := pending_key(kind, x, y, herd_id, material)
+	var earlier: Dictionary = assigns.get(key, {})
+	assigns[key] = {
 		"kind": kind, "workers": max(0, workers), "x": x, "y": y, "herd_id": herd_id,
 		"floor": SourceForecast.clamp_floor(floor), "improvement": improvement,
 		"kit_id": kit_id, "material": material,
@@ -1404,6 +1407,12 @@ func record_pending_assign(entity: int, kind: String, workers: int, x: int, y: i
 		# LEAVE THE KILL rides it for the same reason: the command states it.
 		"leave_kill": leave_kill,
 	}
+	# THE CROP AND THE PLANTS CARRIED HOME ride it too. A write that states neither (a `⌃` declaration)
+	# keeps what an earlier pending command said.
+	for stated: Array in [["species", species], ["take_species", take_species]]:
+		var value: Variant = stated[1] if stated[1] != null else earlier.get(stated[0])
+		if value != null:
+			(assigns[key] as Dictionary)[stated[0]] = value
 	entry["assign"] = assigns
 	_pending_labor[entity] = entry
 	changed.emit(&"pending")
@@ -1641,6 +1650,10 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# not copied here does not exist as far as the work board is concerned. (That is exactly
 			# how the good-shortfall pair below came out empty on a row whose wire carried it.)
 			"kit_id": String(a.get("kit_id", "")),
+			# The sim's own overhunting / overgathering verdict.
+			"overdraws": bool(a.get("overdraws", false)),
+			# The forage row's crop and the plants it carries home ("" and empty on every other kind).
+			"species": String(a.get("species", "")), "take_species": a.get("take_species", []),
 			# The sim's sentence for the hands this take row's hold crew gave a bench order ("" = none).
 			HudWorkVocab.ROW_HANDS_TO_BENCH_KEY: String(a.get(HudWorkVocab.ROW_HANDS_TO_BENCH_KEY, "")),
 			# MIGRATION MODE (`docs/plan_roaming_bands.md`): the band's camp moves with this hunt's
@@ -1804,6 +1817,8 @@ func effective_worker_map(band: Dictionary) -> Dictionary:
 			# sent. On a brand-new assignment there is no settled row to fall back to anyway, which
 			# is the case the work inspector's blank, unselectable kit picker was reported on.
 			"kit_id": String(pd.get("kit_id", KitRoster.NO_KIT_ID)),
+			"species": String(pd.get("species", settled_party.get("species", ""))),
+			"take_species": pd.get("take_species", settled_party.get("take_species", [])),
 			# **AND THE FOLLOW FLAG THE COMMAND JUST CARRIED**, the kit's treatment: the command states it.
 			"move_with_herd": bool(pd.get("move_with_herd", false)),
 			"leave_kill": bool(pd.get("leave_kill", false)),
@@ -1936,9 +1951,10 @@ func _effort_on(key: String, bands: Array = []) -> Dictionary:
 ## **NOR ARE HANDS WALKING HOME FROM A STOOD-DOWN PARTY** (#706, `homeward_workers`): on no row and at
 ## no bench, but not with the band either — the sim's `BandWorkforce::idle()` nets them out until their
 ## walk ends, so this does too, or every `+` would offer hands the sim refuses.
-func effective_idle(band: Dictionary) -> int:
+func effective_idle(band: Dictionary, merged: Dictionary = {}) -> int:
 	var assigned := 0
-	var merged := effective_worker_map(band)
+	if merged.is_empty():
+		merged = effective_worker_map(band)
 	for key in merged:
 		assigned += staffed_total(merged[key] as Dictionary)
 	return max(0, int(band.get("working_age", 0)) - assigned - bench_workers(band)
@@ -1970,12 +1986,13 @@ func builders_of(band: Dictionary) -> int:
 ## Bench, the idle hands taken leave Idle, and the sum is the one "Out hunting" segment.
 ## Returns `{idle, by_kind: {kind: n}, bench, total}`. Every term is clamped to the segment it comes
 ## out of, so the segments still partition `working_age` whatever the wire says.
-func hunt_muster_out(band: Dictionary) -> Dictionary:
+func hunt_muster_out(band: Dictionary, merged: Dictionary = {}) -> Dictionary:
+	if merged.is_empty():
+		merged = effective_worker_map(band)
 	var idle_out := mini(maxi(int(band.get(HudWorkVocab.COHORT_IDLE_MUSTERED_KEY, 0)), 0),
-		effective_idle(band))
+		effective_idle(band, merged))
 	var by_kind: Dictionary = {}
 	var kind_workers: Dictionary = {}
-	var merged := effective_worker_map(band)
 	for key in merged:
 		var m: Dictionary = merged[key]
 		var kind := String(m.get("kind", ""))
@@ -1996,8 +2013,11 @@ func hunt_muster_out(band: Dictionary) -> Dictionary:
 ## the faction page's totals and rows, the orb's "N idle workers" alert all read this). It is
 ## `effective_idle` (pending-aware, net of every row, the bench and hands walking home) less the idle
 ## hands the next hunting-by-need muster takes, which read as out hunting, i.e. as working.
-func people_idle(band: Dictionary) -> int:
-	return maxi(effective_idle(band) - int(hunt_muster_out(band)["idle"]), 0)
+## `merged` is the band's `effective_worker_map` where the caller already has it.
+func people_idle(band: Dictionary, merged: Dictionary = {}) -> int:
+	if merged.is_empty():
+		merged = effective_worker_map(band)
+	return maxi(effective_idle(band, merged) - int(hunt_muster_out(band, merged)["idle"]), 0)
 
 ## `{working, idle}` over a band's working-age people: `idle` is `people_idle`, `working` is the rest of
 ## `working_age`. With the children and the elders they sum to the band's `size`.
@@ -2276,6 +2296,13 @@ static func labor_assignments_of(band: Dictionary) -> Array:
 	var v: Variant = band.get("labor_assignments", [])
 	return v if v is Array else []
 
+## The rows `cancel_order work` drops: gathering and hunting with hands on them, or a hunt still following.
+static func worked_food_rows(band: Dictionary) -> Array:
+	return labor_assignments_of(band).filter(func(row: Dictionary) -> bool:
+		var kind := String(row.get("kind", "")).to_lower()
+		return (kind == SourceForecast.LABOR_KIND_FORAGE or kind == SourceForecast.LABOR_KIND_HUNT) \
+			and (int(row.get("workers", 0)) > 0 or bool(row.get("move_with_herd", false))))
+
 ## The wire's per-`(pool, item)` TOE row (`docs/plan_pool_toe.md` §4), decoded onto the band dict by
 ## `native/src/dict/population.rs` as `pool_toe`.
 const POOL_TOE_KEY := "pool_toe"
@@ -2508,21 +2535,6 @@ func floor_for_forage(band: Dictionary, x: int, y: int) -> float:
 		return DEFAULT_HARVEST_FLOOR
 	return SourceForecast.clamp_floor(float(assignment["floor"]))
 
-## …and the DEPOSIT twin: the floor of the band's existing `extract` row on ONE working, else the
-## default. Keyed through the `(tile, material)` pair for `extract_assignment_of`'s reason.
-##
-## ⛔ **A REOPENED SHEET SEEDS FROM THE ASSIGNMENT, NEVER FROM `DepositState.floor`** — the crop
-## seeding rule one section over, and for its reason. That wire field is the SOURCE's reading, kept at
-## the deepest floor any band cutting the working named, so seeding a dial from it silently adopts
-## another band's order; and on a working nobody has opened it is `0`, which is *strip it bare* — the
-## one value that must never be reached by accident. The assignment is the record of what THIS band
-## asked for, and its absence is exactly when the default is the right answer.
-func floor_for_extract(band: Dictionary, x: int, y: int, material: String) -> float:
-	var assignment := extract_assignment_of(band, x, y, material)
-	if not assignment.has("floor"):
-		return DEFAULT_HARVEST_FLOOR
-	return SourceForecast.clamp_floor(float(assignment["floor"]))
-
 ## **THE SECOND AXIS** (issue #442) — what the band's existing hunt on `herd_id` is BUILDING, or
 ## `IMPROVEMENT_NONE` when it builds nothing. Validated against the animal ladder so a mis-spelled or
 ## cross-web value reads as "building nothing" rather than driving a control the source cannot offer.
@@ -2533,6 +2545,10 @@ func improvement_for_hunt(band: Dictionary, herd_id: String) -> String:
 func improvement_for_forage(band: Dictionary, x: int, y: int) -> String:
 	return _validated_improvement(forage_assignment_of(band, x, y),
 		forage_patch_lookup().get(Vector2i(x, y), {}))
+
+## The build a row (confirmed or pending) names, checked against the source's ladder.
+func row_improvement(row: Dictionary, source: Dictionary) -> String:
+	return _validated_improvement(row, source)
 
 ## A verb counts as a build only when the SOURCE's own ladder (its `rung_quotes`, stamped from the
 ## catalog) offers it -- so a mis-spelled or cross-web value
@@ -2557,7 +2573,8 @@ func _validated_improvement(assignment: Dictionary, source: Dictionary) -> Strin
 ## over ground nobody has worked yet. `""` = *"pick the tile's dominant legal plant for me"*, which is
 ## a real instruction rather than an absent one.
 func species_for_forage(band: Dictionary, x: int, y: int) -> String:
-	return String(forage_assignment_of(band, x, y).get("species", "")).strip_edges()
+	return String(effective_worker_map(band).get(pending_key(LABOR_KIND_FORAGE, x, y, ""), {}).get(
+		"species", "")).strip_edges()
 
 ## **WHICH PLANTS THIS BAND'S CREW ALREADY CARRIES HOME FROM (x, y)** — the standing take selection,
 ## EMPTY for the whole basket. A different question from `species_for_forage` one row up: that is the
@@ -2570,7 +2587,8 @@ func species_for_forage(band: Dictionary, x: int, y: int) -> String:
 ## different instruction from the one that came off it.
 func take_species_for_forage(band: Dictionary, x: int, y: int) -> PackedStringArray:
 	var keys := PackedStringArray()
-	for key in forage_assignment_of(band, x, y).get("take_species", []):
+	for key in effective_worker_map(band).get(pending_key(LABOR_KIND_FORAGE, x, y, ""), {}).get(
+			"take_species", []):
 		var trimmed := String(key).strip_edges()
 		if trimmed != "":
 			keys.append(trimmed)

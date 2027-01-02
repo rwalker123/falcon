@@ -24,6 +24,8 @@ const TAB_NAME_PREFIX := "StageTab_"
 signal changed
 ## The stage stepped aside for a map pick, or came back. A surface that paints on the map follows it.
 signal suspended_changed
+## A surface was asked for by name: opened, or brought forward.
+signal called_up
 ## The badge was pressed: `Hud` opens the orb's attention list.
 signal waiting_requested
 
@@ -36,6 +38,8 @@ var _root: Control = null
 var _strip: PanelContainer = null
 var _strip_row: HBoxContainer = null
 var _region: Control = null
+## `Callable(Rect2) -> Rect2`: cuts the room clear of the screen's corner.
+var _room_cut: Callable = Callable()
 
 ## History, in the order opened: `{id, node, kind, title, closer, present, slot}`.
 var _history: Array[Dictionary] = []
@@ -76,6 +80,9 @@ func setup(host: Node, floating_room: Control, center_room: Control) -> void:
 	_root.add_child(_strip)
 	refit_room()
 
+func set_room_cut(cut: Callable) -> void:
+	_room_cut = cut
+
 # ---- the region -----------------------------------------------------------------------------------------------------
 
 ## The room surfaces fit and centre themselves in: the stage rect with the strip taken off its top.
@@ -114,7 +121,7 @@ func stage_rect() -> Rect2:
 		var centre := _center_room.get_global_rect()
 		if centre.size.x > 0.0 and centre.size.y > 0.0:
 			rect = rect.intersection(centre)
-	return rect
+	return _room_cut.call(rect) if _room_cut.is_valid() else rect
 
 ## The room changed shape (a dock moved, the event bar appeared, the window resized): re-lay the strip and region and
 ## refit the showing surface. A re-FIT, never a re-render -- the scroll position is the player's.
@@ -211,6 +218,7 @@ func set_title(id: String, title: String) -> void:
 ## A work screen the player opened. Appended and shown; one already held is brought forward.
 func show_work(id: String, node: Control, title: String, closer: Callable) -> void:
 	_adopt_entry(id, node, HudStageVocab.KIND_WORK, title, closer, Callable())
+	called_up.emit()
 
 ## The game asks. The stage empty: the question takes it. Otherwise it WAITS (an orb row and the strip's badge) and
 ## `present` is not called until it takes the stage. Asked again while held, queued or parked it only refreshes the
@@ -260,6 +268,7 @@ func bring_forward(id: String) -> void:
 	var at := _index_of(id)
 	if at >= 0:
 		_show_index(at)
+		called_up.emit()
 		return
 	take(id)
 
@@ -271,6 +280,7 @@ func take(id: String) -> void:
 	if entry.is_empty():
 		return
 	_enter(entry)
+	called_up.emit()
 
 ## Remove `id` from the stage, the queue and the parked list WITHOUT calling its closer: the question is gone (the army
 ## left, the fork was answered elsewhere).
@@ -299,6 +309,26 @@ func not_now(id: String) -> void:
 	_remove_at(at, "parker", false)
 	if _is_parkable_question(entry):
 		_parked.append(entry)
+	_after_removal()
+
+## **THE PLAYER WANTS WHAT IS UNDER THE STAGE** (a press on the list): every held question is put off as by
+## `Not now`, every work screen closes as by its ✕, and no waiting question takes the emptied stage.
+func make_way() -> void:
+	# With nothing held there is nothing to put aside, and nothing to tell anyone.
+	if _history.is_empty() and _queued.is_empty():
+		return
+	for entry: Dictionary in _queued:
+		_parked.append(entry)
+	_queued.clear()
+	if _history.is_empty():
+		_notify()
+		return
+	while not _history.is_empty():
+		var entry: Dictionary = _history[_history.size() - 1]
+		var question := _is_parkable_question(entry)
+		_remove_at(_history.size() - 1, "parker" if question else "closer", false)
+		if question:
+			_parked.append(entry)
 	_after_removal()
 
 ## **BACK**: show the tab to the left of the showing one and close nothing. On the leftmost tab it is `✕ Close` for a

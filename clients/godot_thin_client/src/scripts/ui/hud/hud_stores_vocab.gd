@@ -48,8 +48,6 @@ const GOOD_FODDER := "fodder"
 # ---- The zone, the head and the legend --------------------------------------------------------------
 
 const ZONE_TAB := "Stores"
-## The `HudSprites` mark the tab draws above its word.
-const ZONE_MARK := "granary"
 const HEAD_TITLE := "STORES"
 ## The head's summary: only the parts that are not zero, joined; `all N kept up` when nothing is short or below goal.
 const SUMMARY_SHORT_FORMAT := "%d short"
@@ -118,9 +116,6 @@ const SCALE_KIT_MIN_UNITS := 4.0
 const SCALE_CHIEFLESS_GOAL_FACTOR := 1.5
 const SCALE_CHIEFLESS_USE_TURNS := 4.0
 const SCALE_FLOOR := 1.0
-## Arrow keys step the goal by one (turns or units); Shift by this many.
-const KEY_STEP := 1
-const KEY_STEP_SHIFT := 5
 const GOAL_MIN := 1
 const KIT_GOAL_MIN := 0
 
@@ -263,10 +258,10 @@ const HEAD_COVERED_FORMAT := "%s is not short of %s"
 ## A good below its goal but not short: `Lowfen is 77 food below its goal`.
 const HEAD_BELOW_FORMAT := "%s is %d %s below its goal"
 const HEAD_SEND_FORMAT := "%s can spare %d %s"
-const OUT_OF_REACH_ONE := "1 more band is out of reach"
-const OUT_OF_REACH_MANY := "%d more bands are out of reach"
-const NO_GIVERS := "None of your bands in reach has any to give."
-const NO_TAKERS := "None of your bands in reach is short of it."
+const OUT_OF_REACH_ONE := "1 more %s is out of reach"
+const OUT_OF_REACH_MANY := "%d more %s are out of reach"
+const NO_GIVERS := "None of your %s in reach has any to give."
+const NO_TAKERS := "None of your %s in reach is short of it."
 const NOTHING_SHORT := "Nothing is short."
 const NOTHING_TO_SPARE := "Nothing to spare."
 const GIVER_STOCK_FORMAT := "Has %d · can give %d without going short"
@@ -279,17 +274,20 @@ const CHIEF_MARK := "♛"
 const CHIEF_TIP := "Has a leader: gives only what is above its goal"
 const FILL_GOOD_FORMAT := "Fill %s"
 const FILL_ALL := "Fill every need"
-const FILL_NO_GIVER_FORMAT := "No band in reach has %s to give."
+const FILL_NO_GIVER_FORMAT := "No %s in reach has %s to give."
 ## `Fill <good>` greyed because nothing is wanted: `Lowfen needs no food.`
 const FILL_NOT_NEEDED_FORMAT := "%s needs no %s."
-const FILL_NO_TAKER_FORMAT := "No band in reach needs %s."
-const FILL_ALL_NO_GIVER := "No band in reach has anything to give."
-const FILL_ALL_NO_TAKER := "No band in reach needs what you can spare."
+const FILL_NO_TAKER_FORMAT := "No %s in reach needs %s."
+## Beside a dim button, its one reason.
+const NOBODY_TO_SPARE_FORMAT := "Nobody has %s to spare"
+const NOBODY_NEEDS_FORMAT := "Nobody needs %s"
+const NOTHING_PICKED := "Nothing picked yet"
+const FILL_ALL_NO_GIVER := "No %s in reach has anything to give."
+const FILL_ALL_NO_TAKER := "No %s in reach needs what you can spare."
 const MOVE_FORMAT := "Move %d"
 const MOVE_ASK_FORMAT := "Move %d · ask %d"
 const CLOSE_GLYPH := "✕"
 const CLOSE_TIP := "Close (Esc)"
-const STEP_SHIFT := 10
 const TITLE_FONT_SIZE := 15
 const BODY_FONT_SIZE := 12
 const SHEET_PADDING := 14
@@ -315,13 +313,16 @@ const ORB_CRAFT_NAMED_FORMAT := "Craft %s ›"
 const ORB_SUPPLY_NAMED_FORMAT := "Supply %s ›"
 const ORB_SUB_MORE_FORMAT := " · +%d more"
 ## The subject and verb (`Mara asks`, `The elders ask`: `HudOrdersVocab.who_verb`), then what is asked.
-const ORB_ASK_VERB := "asks"
-const ORB_ASK_ONE_FORMAT := "%s for %d %s"
-const ORB_ASK_MANY_FORMAT := "%s for %d goods"
-const ORB_ASK_SUB_HUNGRY_FORMAT := "%s · %s goes hungry next turn"
-const ORB_ASK_SUB_RUNOUT_FORMAT := "%s · %s runs out in %s"
-const ORB_ASK_SUB_OUT_FORMAT := "%s · out of %s"
-const ORB_ASK_SUB_NO_RUNOUT_FORMAT := "%s · short of %s"
+const ORB_ASK_FORMAT := "%s is short of %d %s"
+## Counted goods `run out`, a good by weight `runs out`: the verb follows the noun.
+const ORB_COUNTED_RUN_OUT_FORMAT := "%s run out in %s"
+const ORB_MASS_RUNS_OUT_FORMAT := "%s runs out in %s"
+const ORB_ASK_MORE_ONE := "1 more good"
+const ORB_ASK_MORE_FORMAT := "%d more goods"
+## An ask for a good that lasts longer than this does not stand on its own.
+const LATER_ASK_TURNS := 20
+## In a supply row's block: whether it is such an ask.
+const ORB_LATER_KEY := "later"
 const ORB_SUPPLY_BUTTON := "Supply ›"
 const ORB_NOT_NOW_BUTTON := "Not now"
 const ORB_NOT_NOW_TIP := "Ask again in a few turns"
@@ -332,6 +333,11 @@ const ORB_SUPPLY_KEY := "supply"
 ## The orb's extra goods: `{texture, tip}` each (`texture` null when the good has no art).
 const ORB_GOOD_TEXTURE := "texture"
 const ORB_GOOD_TIP := "tip"
+## Whether the asking band is a ward, and the asks nobody can cover: `{band_id, entity, name, ward, good, count, words}` each.
+## A row with nothing else to ask says so.
+const ORB_WARD_KEY := "ward"
+const ORB_NOBODY_KEY := "nobody"
+const ORB_NOBODY_ONLY_KEY := "nobody_only"
 const KIND_SHORT := "supply_short"
 const KIND_ASK := "supply_ask"
 
@@ -519,6 +525,10 @@ static func wanted_of(row: Dictionary) -> int:
 ## The order kind that holds a good: the larder's `provisions` is the `food` order, every other good is its own kind.
 static func order_kind_of_good(good: String) -> String:
     return HudOrdersVocab.KIND_FOOD if good == GOOD_FOOD else good
+
+## The inverse: the good whose row carries a kind's goal.
+static func good_of_order_kind(kind: String) -> String:
+    return GOOD_FOOD if kind == HudOrdersVocab.KIND_FOOD else kind
 
 ## How many of a partition's DRAWN, not-short rows are below goal.
 static func below_goal_count(parts: Dictionary) -> int:
@@ -838,14 +848,21 @@ static func bar_scale(row: Dictionary, leader: bool) -> float:
         scale = maxf(maxf(goal, hands) * SCALE_CHIEFLESS_GOAL_FACTOR, use * SCALE_CHIEFLESS_USE_TURNS)
     return maxf(maxf(scale, maxf(stock, forecast)), SCALE_FLOOR)
 
+## The least a goal can be set to by a handle or a step.
+static func goal_floor(row: Dictionary) -> int:
+    return KIT_GOAL_MIN if is_kit(row) else GOAL_MIN
+
+## A goal stepped from `current` by a signed `amount`.
+static func stepped_goal(row: Dictionary, current: int, amount: int) -> int:
+    return maxi(current + amount, goal_floor(row))
+
 ## What the handle's position means as the row's `goal_value`: turns for food and fodder (units / use), else units.
 static func value_at(row: Dictionary, units: float) -> int:
     var good := String(row.get("good", ""))
     var value := units
     if is_turns_good(good):
         value = units / maxf(float(row.get("use", 0.0)), SCALE_FLOOR)
-    var floor_value := KIT_GOAL_MIN if is_kit(row) else GOAL_MIN
-    return maxi(int(roundf(value)), floor_value)
+    return maxi(int(roundf(value)), goal_floor(row))
 
 ## The inverse: the handle's units for a goal value.
 static func units_of(row: Dictionary, value: int) -> float:
@@ -1074,30 +1091,16 @@ const GOAL_UNSET := -1
 
 # ---- The tribe store sheet (#1077, piece 2) -----------------------------------------------------------------------
 
-const STORE_SHEET_WIDTH := 560.0
-const STORE_SHEET_ROW_HEIGHT := 34.0
-const STORE_SHEET_VALUE_WIDTH := 56.0
-const STORE_SHEET_STOCK_WIDTH := 84.0
-const STORE_SHEET_ANY_WIDTH := 52.0
-const STORE_SHEET_TITLE_FORMAT := "%s · %s"
 const STORE_SHEET_HINT := "The most of each good it takes from your bands. Any takes what they can spare."
 const STORE_SHEET_NO_LEADER := "Goals need a leader, and the tribe has none yet."
 const STORE_SHEET_STOCK_FORMAT := "%d held"
 const STORE_SHEET_ANY_TIP := "Back to Any: take whatever the bands can spare."
-## A row for a good the store takes by default and holds none of, with no limit set: its mark, name and count are dimmed to this alpha.
-const STORE_SHEET_DIM_ALPHA := 0.45
 const STORE_SHEET_DIM_META := &"store_goal_dim"
-## The Fetch button in the store page's footer.
+## The store's `Fetch` button.
 const FETCH_BUTTON := "Fetch"
 const FETCH_TIP := "Take goods from this store with the band you have open."
 
 # ---- The store page (one page for a tile store or monument of ours) -----------------------------------------------------
-## The page grows with its content up to the stage region's height less this margin top and bottom, then ONLY the goods list scrolls.
-const STORE_PAGE_REGION_MARGIN := 12.0
-## The page's id on the nodes a harness finds it by.
-const STORE_PAGE_NAME := "StorePage"
-const STORE_PAGE_TITLE_FORMAT := "%s · %d / %d"
-const STORE_PAGE_OWNER_FORMAT := "%s · %s"
 const STORE_PAGE_REACH_TRIBE := "Open to the tribe's bands in reach"
 const STORE_PAGE_REACH_ALL := "Open to any band in reach"
 const STORE_PAGE_STOP := "Stop"
@@ -1116,14 +1119,8 @@ const STORE_PAGE_TAKE_OVER := "Take over"
 const STORE_PAGE_TAKE_OVER_TIP := "It becomes theirs, along with everything inside."
 const STORE_PAGE_SEND_WORKERS := "Send workers"
 const STORE_PAGE_SEND_WORKERS_TIP := "Workers go to keep it standing."
-const STORE_PAGE_TAKE_OVER_META := &"store_page_take_over"
-const STORE_PAGE_SEND_WORKERS_META := &"store_page_send_workers"
 const STORE_PAGE_OPEN := "Open"
-const STORE_PAGE_OPEN_TIP := "Open this store's page."
-const STORE_PAGE_LIST_SCROLL_META := &"store_goal_scroll"
-const STORE_PAGE_FOOTER_META := &"store_page_footer"
-const STORE_PAGE_CHIP_META := &"store_page_chip"
-const STORE_SHEET_CLOSE_META := &"store_goal_close"
+const STORE_PAGE_OPEN_TIP := "Open this store."
 
 # ---- The row's right-hand cells as number + icon (#1077, Ray's playtest) ----------------------------------------------
 #

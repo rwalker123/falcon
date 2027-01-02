@@ -84,9 +84,6 @@ const FLOOR_PRESETS := [FLOOR_PRESET_STRIP, FLOOR_PRESET_PEAK, FLOOR_PRESET_LEAR
 # `floor_percent` rounds to whole percent, so anything finer cannot be told apart on screen or
 # re-selected by clicking the preset it is sitting on.
 const FLOOR_EPSILON := 0.005
-# The slider's granularity — whole 5% steps of K. Fine enough to sit anywhere between two presets,
-# coarse enough that the value is readable and reproducible; the drag in 4b replaces this control.
-const FLOOR_STEP := 0.05
 const FLOOR_PERCENT_SCALE := 100
 
 # ---- WHERE THE FLOOR SITS RELATIVE TO THE FOOD PEAK ---------------------------------------------
@@ -481,56 +478,11 @@ const YIELD_ROW_VALUE := "value"
 ## where it DIFFERS from the take, and only where the crew reaches the floor at all.
 const YIELD_ROW_AFTER := "after"
 
-## The UNIT each account is read in — the readout's `2.34  FOOD`. One table, so both accounts are
-## named in the same grammar wherever a rate is stated as a number beside a unit rather than joined
-## into a sentence (`yield_components`' job).
-##
-## **The readout states no DESTINATION**, because both accounts land in the same place — the working
-## band's own stores. A `→ camp` tail once earned its width by marking trade as the odd account out,
-## banked to the faction-wide stockpile; that account is retired and there is nothing left to contrast
-## against, so identical tails would only cost the readout the room it wraps in.
-##
-## **THE `/TURN` IS HOISTED OUT OF THE UNIT AND INTO THE ROW'S HEADER** (`YIELD_ROW_HEADER*`). Stated
-## per account it was a copy of one word per row on the sheet's widest line, and the row could not
-## afford them once each account began stating a second reading. It is hoisted rather than DELETED
-## because a preset's tooltip states bare `up to +0.60/turn` for the ROOM above that floor — a
-## quantity takeable ONCE — so with nothing marking the difference the two kinds of number would read
-## alike.
-const YIELD_ACCOUNT_UNITS := {
-    YIELD_ACCOUNT_FOOD: "food",
-    YIELD_ACCOUNT_FODDER: "fodder",
-}
-
-## The row's header — the unit, said once, plus the KEY to the arrow when there is one to explain.
-## `NOW → AFTER` is deliberately the crew buttons' own two words (`clear it now` / `hold it after`),
-## which sit directly above it, so the mapping from a crew count to the rate it buys is both verbal
-## and spatial. Without a second reading on the row there is no arrow to key, and the header states
-## the unit alone.
-## **IT SAYS `next turn`, BECAUSE THAT IS WHAT THE READING IS.** The rows are composed from the room
-## next turn's take actually has (`escapement_room_next_turn`), so `per turn` was naming a rate for a
-## figure that is one turn's answer — and at equilibrium the two coincide anyway, which is what made
-## the old caption survive so long. `now → after` is unchanged: those are the crew buttons' own words
-## (`clear it now` / `hold it after`) and they key the ARROW, not the span.
-const YIELD_ROW_HEADER := "next turn"
-const YIELD_ROW_HEADER_WITH_AFTER := "next turn · now → after"
-## **THE ONE RESOLUTION OF THE ROW'S CAPTION**, over the single fact that can key it: do these
-## readings carry a holding rate to arrow toward.
-##
-## **THE THIRD STATE — `per turn · while building` — IS RETIRED WITH THE DIP**
-## (`docs/plan_standing_upkeep.md` §2.2). It said *these readings are the DIPPED take*, which was
-## only ever true while ONE crew both gathered and built. The build has its own crew now, so a rung
-## going up takes nothing off what the gatherers carry and the take under this caption is the plain
-## one — a caption marking it as reduced would be describing arithmetic the sim no longer does.
-## A caller with no per-turn rate AT ALL (the raid's whole-trip payload) supplies its own `header`
-## and never reaches here.
-static func yield_row_header(has_after: bool) -> String:
-    return YIELD_ROW_HEADER_WITH_AFTER if has_after else YIELD_ROW_HEADER
 ## The transition inside ONE account's reading: `2.26 → 0.42`. The glyph is the row's second job for
 ## an arrow — the retired routing suffix (`→ CAMP`) was the first — but the two never coexisted, and
 ## this one is keyed by the header rather than left to be guessed. The format is written in terms of
 ## the GLYPH so the mark a harness looks for and the mark the row draws are one string.
 const YIELD_AFTER_GLYPH := "→"
-const YIELD_AFTER_FORMAT := "%s " + YIELD_AFTER_GLYPH + " %s"
 
 ## **WHICH ACCOUNTS A TAKE PAYS, AS ROWS** — the STRUCTURAL half of the render-only-when-non-zero rule,
 ## and the one definition of it. `yield_components` (a joined sentence), `picker_products` (a rung's
@@ -1813,26 +1765,6 @@ static func yield_components(food: float, fodder: float = 0.0,
             parts.append(PICKER_FODDER_PRODUCT_FORMAT % format_signed(row[YIELD_ROW_VALUE]))
     return COMPONENT_SEPARATOR.join(parts)
 
-## **A ROW THAT FILLS MORE THAN ONE STORE NAMES EVERY ONE** (#860): `+2.40 food · +0.25 fodder · +0.05 fibre
-## /turn`, its order's store first (`fodder_first`) and the `/turn` once at the end. A source that fills
-## one store (or none) answers `yield_components` byte for byte, so every existing row is unchanged.
-static func yield_components_labelled(food: float, fodder: float = 0.0,
-        zero_account: String = YIELD_ACCOUNT_FOOD, materials: Array = [],
-        fodder_first: bool = false) -> String:
-    var rows := yield_rows(food, fodder, zero_account, {}, materials, fodder_first)
-    if rows.size() < 2:
-        return yield_components(food, fodder, zero_account, materials, fodder_first)
-    var parts: Array[String] = []
-    for row in rows:
-        var material_id := _row_material_id(row)
-        if material_id != "":
-            parts.append(PICKER_MATERIAL_PRODUCT_FORMAT % [format_signed(row[YIELD_ROW_VALUE]), material_id])
-        elif String(row[YIELD_ROW_ACCOUNT]) == YIELD_ACCOUNT_FOOD:
-            parts.append(format_signed(row[YIELD_ROW_VALUE]) + YIELD_FOOD_WORD_SUFFIX)
-        else:
-            parts.append(PICKER_FODDER_PRODUCT_FORMAT % format_signed(row[YIELD_ROW_VALUE]))
-    return COMPONENT_SEPARATOR.join(parts) + YIELD_PER_TURN_SUFFIX
-
 ## The food account's word, when a row names every store it fills.
 const YIELD_FOOD_WORD_SUFFIX := " food"
 
@@ -2741,7 +2673,7 @@ static func crew_take_plateau(per_crew: Array) -> int:
 
 ## > #### ⛔ A CURVE STILL RISING AT ITS LAST ROW HAS NOT ANSWERED — IT HAS RUN OUT OF DOMAIN
 ##
-## The question is asked for crews `1..the band's own pool` (`DrawerComposeController._crew_take_view`),
+## The question is asked for crews `1..the band's own pool` (`JobReadsHunt.crew_take_view`),
 ## because that is every crew the stepper beside it can reach. But two readings on this sheet are about
 ## crews the band CANNOT field: the retired *"26 of 47 useful — free up idle workers to send more"* named the
 ## demand-side ceiling as the thing to work toward, and the *clear it now* pill on a Wild Fowl herd
@@ -2915,20 +2847,23 @@ static func project_stock(samples: PackedFloat32Array, biomass: float, capacity:
     var series := PackedFloat32Array()
     var reached := PROJECTION_REACHED_NONE
     if capacity <= 0.0:
-        return {"series": series, "reached_turn": reached, "settled_fraction": 0.0}
+        return {"series": series, "takes": PackedFloat32Array(), "reached_turn": reached,
+            "settled_fraction": 0.0}
     var stock := clampf(biomass, 0.0, capacity)
     var start_fraction := stock / capacity
     var floor_fraction := clamp_floor(floor)
     # What this crew can move in one turn: the smaller of what it CARRIES and what it REACHES.
     var crew_take := minf(maxf(carry_total, 0.0), maxf(engage_total, 0.0))
+    var takes := PackedFloat32Array()
     series.push_back(start_fraction)
     for turn in range(PROJECTION_HORIZON_TURNS):
         # REGROW — the curve's own answer at this stock, sign and all. A negative sample is a decline
         # the crew did not cause and cannot stop.
         stock = clampf(stock + regrowth_at(samples, stock / capacity), 0.0, capacity)
         # TAKE — the escapement room, capped by what the crew can carry and reach.
-        stock = maxf(0.0, stock - minf(crew_take,
-            maxf(0.0, stock - floor_fraction * capacity)))
+        var take := minf(crew_take, maxf(0.0, stock - floor_fraction * capacity))
+        takes.push_back(take)
+        stock = maxf(0.0, stock - take)
         var fraction := stock / capacity
         series.push_back(fraction)
         if reached == PROJECTION_REACHED_NONE \
@@ -2937,6 +2872,7 @@ static func project_stock(samples: PackedFloat32Array, biomass: float, capacity:
             reached = turn + 1
     return {
         "series": series,
+        "takes": takes,
         "reached_turn": reached,
         "settled_fraction": series[series.size() - 1],
     }
@@ -3361,13 +3297,13 @@ static func herd_axis_rates(herd: Dictionary, floor: float) -> Dictionary:
         # `min(room, crew carry, what stays) ÷ one body`, and every one of those is a BIOMASS — so
         # stating them in food is a conversion the quantiser does not need and that an inedible quarry
         # cannot make. `body_mass` is the quantum, `carry` the crew's throughput, and the two rooms the
-        # numerators; `DrawerComposeController._hunt_delivered` is their one consumer.
+        # numerators; `JobReadsHunt.hunt_delivered` is their one consumer.
         "body_mass": body_quantum(herd, ""),
         "carry": per_worker_biomass(herd, ""),
         "hold_room": float(forecast["hold_room_biomass"]),
         "next_room": float(forecast["next_room_biomass"]),
         # **THE ENGAGEMENT PAIR, so the delivered take can bound itself on the party's REACH.** The
-        # quantised take (`DrawerComposeController._hunt_delivered`) composes its own
+        # quantised take (`JobReadsHunt.hunt_delivered`) composes its own
         # `collection` rather than calling `expected_yield_account`, so the third arm has to reach it
         # here or the sheet's headline stays carry-bound while the worker cap beside it is not. It
         # bounds the whole-animal COUNT with `animals_engaged`, which is why the pair travels raw and
@@ -3659,7 +3595,7 @@ static func forecast_inputs(src: Dictionary, kind: String, prefix: String, floor
         "reach_crew": reach_crew(src, kind, prefix, floor, per_crew),
         # **THE CURVE ITSELF, so the worker cap is a search of the same rows the pills were.** It rides
         # the forecast rather than reaching `max_useful_workers` as a second argument because the cap
-        # has TWO twins (`source_worker_cap_state` and `DrawerComposeController._forecast_worker_cap`)
+        # has TWO twins (`source_worker_cap_state` and `JobReads.forecast_worker_cap`)
         # and they must keep dividing through one function — a parameter only one of them knew to pass
         # is how they would come apart.
         "per_crew": per_crew,
@@ -4135,7 +4071,7 @@ static func pen_ring_is_in_flight(herd: Dictionary) -> bool:
 ## banked work units. The denominator is on the wire beside it, so there is nothing to guess.
 ##
 ## **IT IS NOT A RUNG METER AND HAS NO `FORECAST_BUILD_*_KEYS` ROW.** A ring widens the pen rung its
-## herd already stands on — the herd reads `Corralled 100%` for the ring's whole life — so
+## herd already stands on — the herd reads `Penned 100%` for the ring's whole life — so
 ## `improvement_progress` has nothing to answer for it and `build_completion_value`'s ladder credit is
 ## structurally zero.
 ##
@@ -4946,7 +4882,7 @@ static func pays_any_account(forecast: Dictionary) -> bool:
 ## *clear it now* target, which is floored on that number, would have named a count the `+` refused.
 ##
 ## Folding it in HERE rather than at the call sites is what keeps the two cap twins
-## (`source_worker_cap_state` and `DrawerComposeController._forecast_worker_cap`) unable to disagree:
+## (`source_worker_cap_state` and `JobReads.forecast_worker_cap`) unable to disagree:
 ## both divide through this one function, so neither can be given the floor without the other. It is
 ## also what makes the chart's *hold it after* target reachable by the stepper beside it — a clickable
 ## target the `+` refuses to reach is a panel arguing with itself.
@@ -5195,7 +5131,7 @@ static func max_useful_workers(forecast: Dictionary) -> int:
         # for the same herd. The sim now publishes the plateau of its OWN curve on every assigned
         # hunt row, and this is where the board picks it up — the same slot the curve's plateau
         # occupies, so both twins (`source_worker_cap_state` and
-        # `DrawerComposeController._forecast_worker_cap`) inherit it without either being told.
+        # `JobReads.forecast_worker_cap`) inherit it without either being told.
         var published := published_useful_crew(forecast)
         if published == PUBLISHED_NO_USEFUL_CREW:
             # **NO CREW IS USEFUL HERE, and no floor may raise that.** The sim has said this party
@@ -5333,6 +5269,13 @@ static func worked_row_published_ceiling(kind: String, entry: Dictionary, src: D
     if forecast.has(FORECAST_SITE_CREW_KEY) or forecast.has(FORECAST_PUBLISHED_USEFUL_CREW_KEY):
         return max_useful_workers(forecast)
     return MAX_USEFUL_UNBOUNDED
+
+## `[worked_row_ceiling, worked_row_published_ceiling]` off ONE forecast, for a reader of both.
+static func worked_row_ceilings(kind: String, entry: Dictionary, src: Dictionary) -> Array[int]:
+    var forecast := _worked_row_forecast(kind, entry, src)
+    var ceiling := max_useful_workers(forecast)
+    var published := forecast.has(FORECAST_SITE_CREW_KEY) or forecast.has(FORECAST_PUBLISHED_USEFUL_CREW_KEY)
+    return [ceiling, ceiling if published else MAX_USEFUL_UNBOUNDED]
 
 static func _worked_row_forecast(kind: String, entry: Dictionary, src: Dictionary) -> Dictionary:
     var floor := clamp_floor(float(entry.get("floor", DEFAULT_HARVEST_FLOOR)))
@@ -5696,7 +5639,7 @@ static func stock_face(stock: float, body_mass: float, quarry: String) -> String
 
 ## **THE SAME QUANTITY WITH THE SPECIES LEFT OFF** — `≈15`, for the SECOND figure in a pair whose
 ## first has already named what is being counted: the floor flag's `leave 50% · ≈11 Red Deer ↑ ≈15 at
-## Corralled` states one threshold at two standings, and repeating the quarry between them reads as
+## Penned` states one threshold at two standings, and repeating the quarry between them reads as
 ## two different animals rather than one herd at two ceilings.
 ##
 ## **IT IS A SECOND DECORATION, NEVER A SECOND COUNT.** `animal_count` is still the one place biomass
@@ -6199,4 +6142,3 @@ static func expected_materials(workers: float, forecast: Dictionary,
             MATERIAL_PAYOFF_AMOUNT_KEY: minf(crew, float(ceilings.get(material_id, 0.0))),
         })
     return out
-

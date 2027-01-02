@@ -7,7 +7,8 @@
 | Faction | All of your people; the first page of the band panel |
 | Rivals | Peoples like yours, competing for the world |
 | Minor peoples | Smaller peoples sharing the world |
-| Turn orb | The button that shows the turn and ends it |
+| Turn orb | The button that shows the turn and one word: what pressing it does |
+| Needs you | Everything that wants your attention |
 | The Telling | Your people's own story, written on a hide, a cave wall or a scroll |
 | Fork | A question from the Telling: a choice about who your people are |
 | Kit | Tools a worker carries for a job; kits wear out |
@@ -29,7 +30,7 @@
 | Station people | Post people with another people to keep in touch |
 | Dealing | An offer from another people: Accept, Refuse or Counter |
 | Road rights, Hospitality, Agreed trade | Treaties between peoples |
-| Ready for Improvement | Land and herds your people could improve now |
+| Ready to improve | Land and herds your people could improve now |
 | Soldiers | Full-time fighters a government levies from its bands; they never work |
 | Militia | A band's workers who take up weapons when the camp is attacked |
 | Order of battle | Your army as one tree, in its own panel (B) |

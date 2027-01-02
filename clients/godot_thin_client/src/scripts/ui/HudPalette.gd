@@ -46,16 +46,9 @@ const EARTH_MAP := {
 	"OVERLAY_FALLBACK_COLOR": Color("6d8ba8"),
 	# HYPSOMETRIC, not a heatmap: the three elevation stops read as lowland green → tan → bone, the
 	# convention every physical map uses, in place of the blue/yellow/red ramp that read as "hot".
-	"ELEVATION_LOW_COLOR": Color("4a5f43"),
-	"ELEVATION_MID_COLOR": Color("c2a56f"),
-	"ELEVATION_HIGH_COLOR": Color("e6ded0"),
-	"PASTURE_POOR_COLOR": Color("c2ab7a"),       # dry straw
-	"PASTURE_RICH_COLOR": Color("4f7038"),       # moss
-	"PASTURE_DEAD_COLOR": Color("3a352e"),
+	"PASTURE_DEAD_COLOR": Color("6b5f52"),
 	"PASTURE_WATER_COLOR": Color("16242b"),      # matches the deep_ocean terrain art
-	"FORAGE_POOR_COLOR": Color("d0bd8a"),        # wheat
-	"FORAGE_RICH_COLOR": Color("5c7f3c"),        # leaf
-	"FORAGE_BARREN_COLOR": Color("26241f"),
+	"FORAGE_BARREN_COLOR": Color("6b5f52"),
 }
 
 ## Every theme: `name` is what the Options row says, `hud` is the 29 authored `HudStyle` colours and
@@ -250,15 +243,8 @@ const THEMES := {
 			"MILITARY_COLOR": Color(0.36, 0.7, 0.43, 1.0),
 			"CRISIS_COLOR": Color(0.92, 0.24, 0.46, 1.0),
 			"OVERLAY_FALLBACK_COLOR": Color(0.15, 0.45, 1.0, 1.0),
-			"ELEVATION_LOW_COLOR": Color(0.16, 0.32, 0.78, 1.0),
-			"ELEVATION_MID_COLOR": Color(0.97, 0.82, 0.32, 1.0),
-			"ELEVATION_HIGH_COLOR": Color(0.78, 0.14, 0.18, 1.0),
-			"PASTURE_POOR_COLOR": Color(0.85, 0.78, 0.42, 1.0),
-			"PASTURE_RICH_COLOR": Color(0.13, 0.62, 0.24, 1.0),
 			"PASTURE_DEAD_COLOR": Color(0.34, 0.30, 0.38, 1.0),
 			"PASTURE_WATER_COLOR": Color(0.10, 0.16, 0.28, 1.0),
-			"FORAGE_POOR_COLOR": Color(0.88, 0.80, 0.44, 1.0),
-			"FORAGE_RICH_COLOR": Color(0.18, 0.72, 0.38, 1.0),
 			"FORAGE_BARREN_COLOR": Color(0.20, 0.21, 0.24, 1.0),
 		},
 	},
@@ -305,7 +291,6 @@ static func apply(id: String) -> void:
 	# The palette's DEPENDENTS: modules holding style tables built out of `HudStyle` colours. Each was
 	# a `const` table until the palette became swappable; they take no palette of their own and only
 	# re-read what `HudStyle` now holds.
-	HudEventVocab.apply_palette()
 	HudCraftingVocab.apply_palette()
 	HudLoadoutVocab.apply_palette()
 	HudWidgets.apply_palette()

@@ -6,11 +6,15 @@
 
 const Spine := preload("res://tools/ui_preview/compose_vocab.gd")
 const Q := preload("res://tools/ui_preview/node_query.gd")
+const Job := preload("res://src/scripts/ui/hud/hud_job_vocab.gd")
+
+## Nothing in the new look is smaller.
+const SMALLEST_TEXT := 18
 
 ## What `crew_target_count` answers when the open sheet drew no chart model at all. It is deliberately not
 ## `-1`: `SourceForecast.NO_CREW_ANSWER` is `-1` and rides the model of a chart that IS drawn - the source
 ## no crew reaches - so the two stay two readings.
-const CREW_TARGET_ABSENT := DrawerComposeController.CHART_TARGET_ABSENT
+const CREW_TARGET_ABSENT := JobReads.CHART_TARGET_ABSENT
 
 ## The chart model's two crew targets, by key. They are no longer pills (the sim staffs the crew from the
 ## floor, #871) but the arithmetic is the sheet's verdict and forecast, and these name it.
@@ -19,7 +23,7 @@ const TARGET_HOLD := "crew_to_hold"
 
 ## One of the open sheet's chart-model crew targets - `drawer` is `h._hud._drawercompose`.
 static func crew_target_count(drawer: DrawerComposeController, key: String) -> int:
-	return drawer.chart_crew_target(key)
+	return drawer.reads.chart_crew_target(key)
 
 ## The needle for the aside's teaching line — a lesson still being earned leads with the verb.
 const TEACHING_LESSON_NEEDLE := "Teaching"
@@ -30,37 +34,6 @@ const TEACHING_LESSON_NEEDLE := "Teaching"
 ## and `TEACHING_BUILD_ONLY_FORMAT` went with the term and no HUD surface composes this any more.
 ## Every use of it is a NEGATIVE — see `chapters/improvements.gd` and `chapters/herd_improve.gd`.
 const TEACHING_BUILD_NEEDLE := "Building at ×"
-
-## Is this rung the SELECTED one? Read off the `normal` stylebox's fill, which `HudStyle.apply_button`
-## writes from the variant — `BUTTON_PRIMARY_BG` is the one marker of "this is the chosen rung". It is
-## read here rather than the `disabled` box because a rung can now be selected AND gated at once
-## (issue #420): Godot then DRAWS the disabled box, but the variant the button was styled with is
-## still recorded on `normal`, so this answers "which rung is lit?" in both states.
-static func rung_is_selected(btn: Button) -> bool:
-	if btn == null:
-		return false
-	var box := btn.get_theme_stylebox("normal")
-	return box is StyleBoxFlat \
-		and (box as StyleBoxFlat).bg_color.is_equal_approx(HudStyle.BUTTON_PRIMARY_BG)
-
-## The READOUT's yields row as one string — every Label in it, joined. The row is found by
-## `HudWidgets.YIELDS_ROW_META`, its identity: its face is a flow of Labels at three sizes (the
-## number, the unit + its route, the take's qualifier), so there is no single `text` to match and a
-## needle search across the sheet would find whichever Label happened to hold it. "" when no readout
-## rendered, which fails a `contains` assertion rather than satisfying it.
-static func yields_text(root: Node) -> String:
-	var row := Q.find_meta_node(root, HudWidgets.YIELDS_ROW_META)
-	return " ".join(face_lines(row)) if row != null else ""
-
-## **DOES ANY READING STATE A `now → after` TRANSITION?** — asked of the row's own faces, through the
-## same glyph the widget draws (`SourceForecast.YIELD_AFTER_GLYPH`, which `YIELD_AFTER_FORMAT` is
-## written in terms of), so the mark looked for and the mark rendered are one string.
-##
-## It is the ROW's half of a claim the caption cannot make alone: a sheet whose caption dropped
-## `now → after` while the readings kept their arrows is exactly the mismatch the two used to be
-## composed separately enough to produce, and a header assertion passes right through it.
-static func yields_show_a_transition(root: Node) -> bool:
-	return yields_text(root).contains(SourceForecast.YIELD_AFTER_GLYPH)
 
 ## ONE ACCOUNT'S NUMBER out of the yields row — the reading beside the unit `account` names, or
 ## `YIELDS_ACCOUNT_ABSENT` when that account renders no row at all. The two answers are different
@@ -83,47 +56,6 @@ static func yields_account_number(root: Node, account: String) -> String:
 			return lines[0]
 	return YIELDS_ACCOUNT_ABSENT
 
-## The READOUT's IMPROVEMENT-DEAL block as one string — its key and its value joined, so the payoff
-## row reads `ONCE TENDED 1.39 food`. Found by `HudWidgets.IMPROVEMENT_DEAL_META`, its identity: the
-## row is a key/value Label pair at two sizes carrying live numbers, so there is no single `text` to
-## match — and a needle search across the sheet would find whichever register happened to hold the
-## same magnitude.
-##
-## "" when no deal block rendered, which is a REAL reading and half of what every payoff assertion is
-## made of: "the payoff left the face" also passes on a sheet that lost the payoff altogether, so a
-## claim about the face's absence must be paired with a `contains` here, which "" fails.
-static func improvement_deal_text(root: Node) -> String:
-	var block := Q.find_meta_node(root, HudWidgets.IMPROVEMENT_DEAL_META)
-	return " ".join(face_lines(block)) if block != null else ""
-
-## What `improvement_deal_value` answers when no deal block rendered. A SENTINEL, not "": an absent
-## block and a row whose value is empty are different findings, and a claim comparing the deal's
-## magnitude against another register must fail loudly on the first rather than parse `""` into a
-## `0.0` that happens to satisfy it.
-const DEAL_ROW_ABSENT := "<row absent>"
-
-## The deal row's VALUE ALONE — the payoff terms without their key. It takes NO key parameter,
-## because the block is exactly one row: a key argument with one possible value is the same
-## unused-API liability the builder's collapsed array parameter was.
-static func improvement_deal_value(root: Node) -> String:
-	var block := Q.find_meta_node(root, HudWidgets.IMPROVEMENT_DEAL_META)
-	if block == null:
-		return DEAL_ROW_ABSENT
-	var lines := face_lines(block)
-	return lines[1] if lines.size() >= 2 else DEAL_ROW_ABSENT
-
-## HOW MANY ROWS the deal block renders — `0` when it does not render at all.
-##
-## **IT EXISTS TO PIN A REMOVAL.** The block briefly carried a second row stating the crew's undipped
-## take, and it went because the baseline is visible by simply unticking the box — and because on a
-## crew that saturates the source the dip costs nothing, so the row printed the SAME numbers as the
-## headline directly above it, under a crew note saying each carries half as much. No text assertion
-## can catch that coming back: a re-added baseline row satisfies every `contains` claim on this
-## block, and its numbers are legitimate. The COUNT is the claim.
-static func improvement_deal_rows(root: Node) -> int:
-	var block := Q.find_meta_node(root, HudWidgets.IMPROVEMENT_DEAL_META)
-	return block.get_child_count() if block != null else 0
-
 ## Every magnitude-looking token in `text`, as strings — the tokens a reader would compare between
 ## two registers of the readout. Deliberately textual: what matters is whether the same NUMBER
 ## appears twice on screen, which is a claim about what is printed rather than about two floats.
@@ -134,44 +66,14 @@ static func magnitudes_in(text: String) -> Array[String]:
 			found.append(token)
 	return found
 
-## **DOES THE DEAL ROW REPEAT A NUMBER THE YIELDS ROW ALREADY PRINTS?** The defect that retired the
-## baseline row: at a crew that saturates the source the dip costs nothing, so the undipped take and
-## the dipped headline were the same figure printed twice, one under a caption saying they differ.
-## Asked here rather than in each chapter so the two webs cannot answer it differently.
-##
-## `false` when either register is absent — a missing block cannot repeat anything, and the callers
-## pin its presence separately.
-static func deal_repeats_a_yields_number(root: Node) -> bool:
-	var deal := improvement_deal_value(root)
-	if deal == DEAL_ROW_ABSENT:
-		return false
-	var takes := magnitudes_in(yields_text(root))
-	for magnitude in magnitudes_in(deal):
-		if takes.has(magnitude):
-			return true
-	return false
-
 ## The aside's LOCKED-ACCOUNT line alone, by its own meta — the twin of `teaching_line`, and separate
 ## for the same reason: its siblings move with the floor while this one does not, so a whole-aside
 ## comparison is satisfied by them and testifies about this sentence in neither direction.
 static func locked_account_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, HudWidgets.READOUT_LOCKED_ACCOUNT_META)
+	if node is Button:
+		return (node as Button).text
 	return (node as Label).text if node is Label else ""
-
-## The readout's HEADER — the caption over the yields row, carrying the unit and (when the readings
-## state one) the key to their arrow. It is the row's SIBLING, not a Label inside it, which is what
-## keeps `yields_text` reading only the numbers: asserting "the unit is not repeated per account"
-## against a string that included the header would pass on a row that repeated nothing and a header
-## that said everything. "" when no readout rendered.
-static func yields_header(root: Node) -> String:
-	var row := Q.find_meta_node(root, HudWidgets.YIELDS_ROW_META)
-	if row == null or row.get_parent() == null:
-		return ""
-	var index := row.get_index()
-	if index <= 0:
-		return ""
-	var caption := row.get_parent().get_child(index - 1)
-	return (caption as Label).text if caption is Label else ""
 
 ## The CREW ROW's label — `HUNTERS` / `HERDERS` / `FORAGERS`, the crew noun the sheet resolved off the
 ## composed improvement axis. By meta rather than by text, because the sheet's EYEBROW two rows above
@@ -184,13 +86,6 @@ static func yields_header(root: Node) -> String:
 static func readout_aside_text(root: Node) -> String:
 	var block := Q.find_meta_node(root, HudWidgets.READOUT_ASIDE_META)
 	return " ".join(face_lines(block)) if block != null else ""
-
-## The teaching line ALONE, by its own meta. Its aside siblings move with the floor too, so a
-## whole-aside comparison is satisfied by them and cannot testify about this sentence — proven, by
-## blanking the note and watching the aside-wide form still pass.
-static func teaching_line(root: Node) -> String:
-	var node := Q.find_meta_node(root, HudWidgets.READOUT_TEACHING_META)
-	return (node as Label).text if node is Label else ""
 
 static func crew_row_label(root: Node) -> String:
 	# The face reads `Crew`; the meta's value is the crew NOUN the sheet resolved, which is what these
@@ -219,21 +114,6 @@ static func verdict_text(root: Node) -> String:
 static func verdict_severity(root: Node) -> String:
 	var node := Q.find_meta_node(root, HudWidgets.VERDICT_META)
 	return String((node as Control).get_meta(HudWidgets.VERDICT_META, "")) if node != null else ""
-
-## **WHERE THE YIELDS BLOCK SITS AMONG ITS HOST'S CHILDREN** — `-1` when no readout rendered at all,
-## which is what makes an index claim a claim rather than a vacuous pass on an empty sheet.
-##
-## **`0` IS THE "NOTHING ABOVE `NEXT TURN`" CLAIM, ASKED STRUCTURALLY.** The hunt sheet used to mount
-## a take estimate line above the caption — `≈0.75 WILD BOAR/TURN · 0 – 1 · ABOUT ONE EVERY 1.3
-## TURNS` — restating a rate the binding-limit sentence below the rows already carried. Anything put
-## back in that slot takes index 0 and pushes the block to 1, so this reads the DEFECT rather than a
-## string, and a replacement line worded differently cannot slip past it.
-static func yields_block_index(root: Node) -> int:
-	var row := Q.find_meta_node(root, HudWidgets.YIELDS_ROW_META)
-	var block := (row as Node).get_parent() if row != null else null
-	if block == null or block.get_parent() == null:
-		return -1
-	return block.get_index()
 
 ## Every Label text under `root`, in tree order — the rung face's lines as they are stacked.
 static func face_lines(root: Node) -> Array[String]:
@@ -270,11 +150,6 @@ static func face_lines(root: Node) -> Array[String]:
 ## that draws no crew, so a sheet that never opened fails an equality claim rather than satisfying it.
 const STEPPER_VALUE_ABSENT := -1
 
-static func stepper_value(root: Node) -> int:
-	var number := Q.find_live_meta_node(root, HudComposeVocab.SHEET_CREW_NUMBER_META)
-	return STEPPER_VALUE_ABSENT if number == null \
-		else int(number.get_meta(HudComposeVocab.SHEET_CREW_NUMBER_META))
-
 ## **THE MAX STEPPER'S VALUE AS DRAWN** (#871) - the number on the sheet's `Max` stepper, `0` for `No max`,
 ## `STEPPER_VALUE_ABSENT` where the sheet draws none. Read off the value Label's meta, and asserted against
 ## its text by `max_stepper_text`.
@@ -294,27 +169,8 @@ static func gear_short_line(root: Node) -> String:
 	return "" if line == null else String(line.get_meta(HudComposeVocab.GEAR_SHORT_LINE_META))
 
 
-## **HOW MANY STEPPERS THIS SHEET MOUNTS**, counted by the `−` faces `HudWidgets.add_max_stepper`
-## builds. The answer is ONE on every compose sheet in the game (`COMPOSE_STEPPERS_PER_SHEET`) - the
-## sheet's MAX stepper (#871), the crew itself being the sim's - and
-## asserting the COUNT rather than the absence of a named row is what catches a per-source build
-## control re-added under any meta, any label or none at all (§3.1).
+## The one stepper a job's crew has is its Max (#871); the crew itself is the sim's.
 const COMPOSE_STEPPERS_PER_SHEET := 1
-
-## **IT SKIPS A SUBTREE ALREADY QUEUED FOR DELETION, AND THAT IS LOAD-BEARING.** Every control edit
-## rebuilds the compose block and `queue_free`s the previous one, which stays IN THE TREE until the
-## frame ends — so a count taken between a rebuild and the next settle reads every generation still
-## standing (measured at THREE on a state that had re-composed twice). A caller that had to remember
-## to settle first would be one forgotten `await` from a silently wrong number.
-static func stepper_count(root: Node) -> int:
-	if root == null or root.is_queued_for_deletion():
-		return 0
-	var found := 0
-	if root is Button and (root as Button).text == Spine.COMPOSE_STEPPER_MINUS_FACE:
-		found += 1
-	for child in root.get_children():
-		found += stepper_count(child)
-	return found
 
 ## How many characters of a detail card's BBCode `detail_excerpt` returns around the key it found —
 ## enough to carry the row's whole value cell into the run log, short enough not to swallow the rows
@@ -368,58 +224,15 @@ static func detail_excerpt(bbcode: String, key: String) -> String:
 		return DETAIL_EXCERPT_ABSENT
 	return bbcode.substr(at, DETAIL_EXCERPT_CHARS)
 
-## **THE PRE-LAUNCH FIGHT'S TWO LINES** (`docs/plan_hunt_through_combat.md` §2.1 / §6.5), each read by
-## its OWN meta. Two readers rather than one, because the lines are composed from disjoint wire terms
-## — `engageRate` against `hunterAttack` / `defense` / `durability` — so a single handle would let one
-## regress while an assertion on the other went on passing.
-##
-## `""` when the line is absent, which is a REAL reading and half of what each is asserted on: a pen
-## and the whole plant web must render neither, and a `contains` assertion fails on `""` rather than
-## being satisfied by it.
-static func hunt_gate_line(root: Node) -> String:
-	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	return plain_glyph_text(node as RichTextLabel) if node is RichTextLabel else ""
-
-## The hunt-gate line's `⚠` drawn as the bundled warn ART (an `[img]` in the label's BBCode) rather than the
-## glyph text. False when the line is absent.
-static func hunt_gate_wears_warn_art(root: Node) -> bool:
-	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	return node is RichTextLabel and (node as RichTextLabel).text.contains(
-			String(SymbolSprites.SPRITE_PATHS[SymbolSprites.KEY_WARN])) \
-		and not (node as RichTextLabel).text.contains(SymbolSprites.WARN_GLYPH)
-
-# ⛔ **RETIRED: `hunt_crew_split_line(root)`** — the split party's line, read by its own
-# `HUDWidgets.HUNT_CREW_SPLIT_META`. Both the sentence and the meta are gone: Ray removed it as
-# redundant with the kit line the same sheet carries (*"we have the stalking kit message, it seems the
-# second is redundant, you can remove it."*). `hunt_gate_line` above is NOT this one and stays — a
-# fight the party cannot make at all still states its refusal.
-
 ## **THE KIT ROW'S HINT LINE** — `attack 20.0 · carry 40.0 per hunter · 4 of 6 equipped · spears 74 ·
 ## sled 58`. A plain `Label` carrying `KitRoster.KIT_HINT_META`, so a harness makes its claim about
 ## the LINE rather than about a string that happens to appear on the sheet. `""` when no kit row
 ## rendered at all, which every assertion here distinguishes from a line that rendered differently.
 static func kit_hint_line(root: Node) -> String:
 	var node := Q.find_meta_node(root, KitRoster.KIT_HINT_META)
+	if node is Button:
+		return (node as Button).text
 	return (node as Label).text if node is Label else ""
-
-## What `hunt_gate_blocked` answers when NO gate line rendered at all. A third state, not a `false`:
-## "the sheet says the fight is winnable" and "the sheet says nothing about the fight" are different
-## findings, and collapsing them would let a vanished line pass an is-not-blocked assertion.
-const HUNT_GATE_ABSENT := -1
-
-const HUNT_GATE_WINNABLE := 0
-
-const HUNT_GATE_BLOCKED := 1
-
-## **IS THE FIGHT UNWINNABLE, STRUCTURALLY?** — off the gate line's own meta value, never off its
-## words. The refusal and the effort figure are ONE line in two states, so a text match would have to
-## re-type the copy it is checking and would pass the moment either sentence was reworded.
-static func hunt_gate_blocked(root: Node) -> int:
-	var node := Q.find_meta_node(root, HudWidgets.HUNT_GATE_META)
-	if node == null:
-		return HUNT_GATE_ABSENT
-	return HUNT_GATE_BLOCKED if bool((node as Control).get_meta(HudWidgets.HUNT_GATE_META, false)) \
-		else HUNT_GATE_WINNABLE
 
 ## The index of the `Key: value` row with this key, or -1. Matches the key EXACTLY (up to the
 ## `DetailFormat` separator) so `Foraging` cannot be found by a row that merely mentions it.
@@ -495,3 +308,224 @@ static func work_party_rot(root: Node) -> Array:
 		if found[0] != "":
 			return found
 	return ["", ""]
+
+# ---- the big view of what is picked ----------------------------------------------------------
+# `h` is the harness node. The view is opened by the panel heading's own press and left open.
+
+static func open_about(h) -> void:
+	if not h._hud._jobs.is_about():
+		var panel := h._hud._landpanel as LandPanelController
+		panel.on_action(panel.facts().get("heading_action", {}), null)
+	await h._settle()
+	await h._settle()
+
+static func close_about(h) -> void:
+	h._hud.close_job_big()
+	await h._settle()
+
+## The open view's section of that id, `{}` where it has none.
+static func about_section(h, id: String) -> Dictionary:
+	for section: Dictionary in h._hud._jobs.model().get("sections", []):
+		if String(section.get(Job.ID, "")) == id:
+			return section
+	return {}
+
+## The named row of a section (`What is picked`'s facts by default): `{name, value, tone, tooltip, action}`,
+## `{}` where there is none.
+static func about_row(h, name: String, section: String = Job.SECTION_ABOUT) -> Dictionary:
+	for row: Dictionary in about_section(h, section).get("rows", []):
+		if String(row["name"]) == name:
+			return row
+	return {}
+
+static func about_value(h, name: String, section: String = Job.SECTION_ABOUT) -> String:
+	return String(about_row(h, name, section).get("value", ""))
+
+## Every word the view draws, a line to each, and the smallest type among them.
+static func about_drawn(h) -> Dictionary:
+	var words: Array[String] = []
+	var smallest := SMALLEST_TEXT * 10
+	for node in (h._hud._jobs.view as BigView).find_children("*", "Control", true, false):
+		var control := node as Control
+		if not control.is_visible_in_tree() or not (control is Label or control is Button):
+			continue
+		var text := String(control.get("text"))
+		if text == "":
+			continue
+		words.append(text)
+		smallest = mini(smallest, control.get_theme_font_size("font_size"))
+	return {"text": "\n".join(PackedStringArray(words)), "smallest": smallest}
+
+## Every column of the panel is written out, with every line of its hover that says something new.
+static func assert_columns_written_out(h, label: String) -> void:
+	var columns: Array = (h._hud._landpanel as LandPanelController).facts().get("columns", [])
+	# Written, or on the hover of the row it is about.
+	var said := String(about_drawn(h)["text"]).to_lower()
+	for node: Node in (h._hud._jobs.view as BigView).find_children("*", "Control", true, false):
+		said += "\n" + (node as Control).tooltip_text.to_lower()
+	var missing: Array[String] = []
+	for column: Dictionary in columns:
+		if about_section(h, Job.ABOUT_COLUMN_ID % column["id"]).is_empty():
+			missing.append(String(column["id"]))
+			continue
+		for line: String in String(column.get("tooltip", "")).split("\n", false):
+			# Clause by clause: one two lines share is written once.
+			for clause: String in JobModelAbout.clean(line).split(Job.ABOUT_JOIN_DOT, false):
+				var words := clause.strip_edges()
+				if words != "" and not said.contains(words.to_lower()):
+					missing.append("%s: %s" % [column["id"], words])
+	h._assert_hud("%s: all %d columns are written out with their hovers (missing %s)"
+		% [label, columns.size(), str(missing)], missing.is_empty())
+
+static func assert_well_formed(h, label: String) -> void:
+	var drawn := about_drawn(h)
+	var text := String(drawn["text"])
+	var bad: Array[String] = []
+	for mark: String in ["/turn", "⚠", "▰", "▱", "[color", "[hint", "[url", "≈", " tiles", "🐄", "⚑"]:
+		if text.contains(mark):
+			bad.append(mark)
+	h._assert_hud("%s: no `/turn`, glyph, meter or markup (%s)" % [label, str(bad)], bad.is_empty())
+	h._assert_hud("%s: nothing under 18 px (%d)" % [label, drawn["smallest"]],
+		int(drawn["smallest"]) >= SMALLEST_TEXT)
+
+# ---- the words of what is picked, off their producers ----------------------------------------
+# For claims about a line producer's own wording and order; the big view is written from these lines.
+
+## The picked thing's lines; `ctx` takes their row hovers.
+static func picked_lines(h, ctx: DetailFormat.Context = null) -> Array[String]:
+	return h._hud._drawer.about_lines(ctx if ctx != null else DetailFormat.Context.new())["lines"]
+
+static func picked_text(h) -> String:
+	return "\n".join(PackedStringArray(picked_lines(h)))
+
+# ---- the panel's columns and doors ------------------------------------------------------------
+
+## The panel's column of that id, `{}` where it has none.
+static func panel_column(h, id: String) -> Dictionary:
+	for column: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("columns", []):
+		if String(column.get("id", "")) == id:
+			return column
+	return {}
+
+static func press_panel(h, action: Dictionary) -> void:
+	(h._hud._landpanel as LandPanelController).on_action(action, null)
+
+## The panel's band verb for `mission`, `{word, enabled, reason, action}`, `{}` where it offers none.
+static func panel_verb(h, mission: String) -> Dictionary:
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		var action: Dictionary = verb.get("action", {})
+		if action.get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_VERB \
+				and action.get("mission", "") == mission:
+			return verb
+	return {}
+
+## The registry ids of the band verbs the panel offers, in order.
+static func verb_ids(h) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		var action: Dictionary = verb.get("action", {})
+		if action.get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_VERB:
+			ids.append(StringName(HudComposeVocab.verb_for_mission(
+				String(action["mission"]))[HudComposeVocab.VERB_KEY_ID]))
+	return ids
+
+## Where the open verb's sheet stands: the big view for Scout, Trade and Split, else the left card.
+static func verb_surface(h) -> Node:
+	var forms: BandFormController = h._hud._jobs.forms
+	return forms.view if forms.is_open() else h._hud.allocation_panel
+
+
+## The open verb's sheet, or `null`.
+static func verb_form(h) -> Control:
+	var surface := verb_surface(h)
+	if surface is BandFormView:
+		return surface as Control
+	return Q.find_meta_node(surface, HudWidgets.VERB_FORM_META) as Control
+
+
+## The mission the open verb's sheet is for, "" with none.
+static func verb_form_mission(h) -> String:
+	var form := verb_form(h)
+	if form == null:
+		return ""
+	if form is BandFormView:
+		return (form as BandFormView).mission()
+	return String(form.get_meta(HudWidgets.VERB_FORM_META, ""))
+
+
+## One block of the open form's model, `{}` with none: by `kind`, and for a pick by its `id`.
+static func form_block(h, kind: String, id: String = "") -> Dictionary:
+	var forms: BandFormController = h._hud._jobs.forms
+	for block: Dictionary in forms.view.model().get("blocks", []):
+		if String(block["kind"]) == kind and (id == "" or String(block.get("id", "")) == id):
+			return block
+	return {}
+
+
+## One choice of a form's spinner (`strangers`, `mode`), `{}` with none.
+static func form_option(h, id: String, option: String) -> Dictionary:
+	for entry: Dictionary in form_block(h, "pick", id).get("options", []):
+		if String(entry["id"]) == option:
+			return entry
+	return {}
+
+
+static func form_chosen(h, id: String) -> String:
+	return String(form_block(h, "pick", id).get("chosen", ""))
+
+
+## Step the spinner's own arrow until `option` is chosen; `false` where the arrows do not reach it.
+static func choose(h, id: String, option: String) -> bool:
+	var forms: BandFormController = h._hud._jobs.forms
+	for _press in form_block(h, "pick", id).get("options", []).size():
+		if form_chosen(h, id) == option:
+			return true
+		var arrow := forms.view.find_child(id + "_next", true, false) as Button
+		if arrow == null or arrow.disabled:
+			break
+		arrow.pressed.emit()
+		await h._settle()
+	return form_chosen(h, id) == option
+
+
+## Press the panel's verb as a click on it does; `false` where the panel offers none.
+static func press_verb(h, mission: String) -> bool:
+	var verb := panel_verb(h, mission)
+	if verb.is_empty():
+		return false
+	press_panel(h, verb["action"])
+	return true
+
+## Every word a panel column carries on its face.
+static func panel_column_words(h, id: String) -> String:
+	var column := panel_column(h, id)
+	return " ".join(PackedStringArray([String(column.get("figure", "")), String(column.get("side", "")),
+		String(column.get("tail", "")), String(column.get("note", ""))]))
+
+## The word on that door: the heading's verb, or the workers' column's name.
+static func herd_door_word(h) -> String:
+	# An open herd job is its own door: its crew's noun is the word.
+	var jobs: JobController = h._hud._jobs
+	if jobs.is_picked_herd():
+		for column: Dictionary in jobs.model().get("columns", []):
+			if String(column.get("id", "")) == "hands":
+				return HudComposeVocab.HERD_CREW_LABEL if String(column.get("name", "")) == Job.HERDERS \
+					else HudComposeVocab.HUNT_CREW_LABEL
+	for verb: Dictionary in (h._hud._landpanel as LandPanelController).facts().get("verbs", []):
+		if (verb.get("action", {}) as Dictionary).get(HudLandPanelVocab.ACTION, "") == HudLandPanelVocab.ACT_HERD:
+			return String(verb.get("word", ""))
+	return String(panel_column(h, "workers").get("name", ""))
+
+## What the panel says of the picked herd's crew on its column's hover. The panel stands only on a hex, so
+## the herd is picked on its own.
+static func herd_crew_hover(h, herd: Dictionary) -> String:
+	var on_hex := herd.duplicate(true)
+	on_hex["tile_info"] = {"x": int(herd.get("x", 0)), "y": int(herd.get("y", 0)), "visibility_state": "active"}
+	h._show_herd(on_hex)
+	await h._settle()
+	# A herd that opens as its job says this on the hover of its people.
+	var jobs: JobController = h._hud._jobs
+	if jobs.is_picked_herd():
+		var crew: JobRow.Part = h._hud._landpanel.view.job_row().part(JobParts.CREW)
+		return "" if crew == null else (crew as JobRow.Crew).button.tooltip_text
+	return String(panel_column(h, "workers").get("tooltip", ""))

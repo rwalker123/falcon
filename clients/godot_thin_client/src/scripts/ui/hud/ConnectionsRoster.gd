@@ -97,9 +97,8 @@ static func remembered_line(tie: Dictionary, current_turn: int) -> String:
 	return HudComposeVocab.COMPOSE_DESTINATION_REMEMBERED_FORMAT % [
 		x, y, int(tie.get("last_seen_turn", 0))]
 
-## **THE PEOPLES TAB** - the band page's narrow-shell zone of its own (`BandCityPanel.ZONE_PEOPLES`): the head counting the
-## ties, then EVERY tie. No row cap and no `+N more`, and no scroll of its own: the page's one vertical scroll carries it, and
-## the controller makes each row a block of that column (`HudWidgets.add_flow`).
+## **THE PEOPLES TAB** - the band page's zone of its own (`BandCityPanel.ZONE_PEOPLES`): the head counting the
+## ties, then EVERY tie. No row cap and no `+N more`, and no scroll of its own: the page's one scroll carries it.
 static func build_tab(band_id: int, band_labor: HudBandLaborState,
 		on_station: Callable = Callable(), diplomacy: Dictionary = {}) -> VBoxContainer:
 	var column := HudWidgets.make_zone_column()

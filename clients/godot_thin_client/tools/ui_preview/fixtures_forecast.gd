@@ -40,7 +40,7 @@ static func install(hud: Node) -> void:
 ##
 ## **IT IS THE FIXTURE THAT COMPOSES IT NOW, AND THAT IS THE POINT OF THE ARC.** The identical
 ## `animals_stayed(animals_engaged(w, rate), stay)` used to run inside
-## `DrawerComposeController._hunt_delivered`, where it was a CLIENT re-derivation of a take
+## `JobReadsHunt.hunt_delivered`, where it was a CLIENT re-derivation of a take
 ## the sim resolves in three stages; here it is a stand-in server answering a question, which is a
 ## fixture's business. It is deliberately the same arithmetic so every magnitude the hunt chapter
 ## already pins survives the move — what changed is who says it.
@@ -272,7 +272,7 @@ static func forage_crew_take_answer(hud: Node, request_id: int, ask: Dictionary)
 	# stand-in answers about the same crop and kit the sheet asked about.
 	var compose: Object = hud._drawercompose
 	var basket := SourceForecastRef.flora_basket_entries(tile.get("patch_composition", []))
-	var take_tile: Dictionary = compose._forage_take_source(tile, compose._selective_take_state(
+	var take_tile: Dictionary = compose.forage.forage_take_source(tile, compose.forage.selective_take_state(
 		basket, PackedStringArray(ask.get("take_species", []))))
 	var band: Dictionary = {}
 	for row in hud._band_labor.player_bands():
@@ -280,7 +280,7 @@ static func forage_crew_take_answer(hud: Node, request_id: int, ask: Dictionary)
 			band = row
 	if band.is_empty():
 		band = hud._band_labor.player_band()
-	var forecast: Dictionary = compose._forage_forecast(take_tile, band, float(ask.get("floor", 0.0)))
+	var forecast: Dictionary = compose.forage.forage_forecast(take_tile, band, float(ask.get("floor", 0.0)))
 	var keep := SourceForecastRef.upkeep_hands(tile, HudComposeVocab.FORAGE_FORECAST_PREFIX)
 	var rows: Array = []
 	for workers in range(1, int(ask.get("max_workers", 0)) + 1):
@@ -308,7 +308,7 @@ static func _forage_next_rung_quote(hud: Node, tile: Dictionary, basket: Array[D
 	var compose: Object = hud._drawercompose
 	var prefix := HudComposeVocab.FORAGE_FORECAST_PREFIX
 	var committed := String(tile.get("patch_committed_species", "")).strip_edges()
-	var rung: String = compose._improvement_deal_rung(SourceForecastRef.LABOR_KIND_FORAGE, tile,
+	var rung: String = compose.reads.improvement_deal_rung(SourceForecastRef.LABOR_KIND_FORAGE, tile,
 		prefix, hud._compose.forage_improvement())
 	var output := float(band.get("output_multiplier", SourceForecastRef.OUTPUT_FULL))
 	var out := {"food": 0.0, "fodder": 0.0, "materials": []}
@@ -316,7 +316,7 @@ static func _forage_next_rung_quote(hud: Node, tile: Dictionary, basket: Array[D
 		return out
 	var species := crop if committed == "" else committed
 	if species == "":
-		species = compose._resolve_crop_selection(basket, rung, false, "")
+		species = compose.forage.resolve_crop_selection(basket, rung, false, "")
 	var deal := SourceForecastRef.improvement_forecast(tile, SourceForecastRef.SOURCE_KIND_FORAGE,
 		prefix, SourceForecastRef.FLOOR_FOOD_PEAK, rung)
 	if not deal.is_empty():
@@ -325,9 +325,9 @@ static func _forage_next_rung_quote(hud: Node, tile: Dictionary, basket: Array[D
 	for entry in basket:
 		if String(entry["species"]) != species:
 			continue
-		out["food"] = compose._flora_entry_payoff(entry, rung)
-		out["fodder"] = compose._flora_entry_fodder_payoff(entry, rung)
-		out["materials"] = compose._flora_entry_material_payoff(entry, rung)
+		out["food"] = compose.forage.flora_entry_payoff(entry, rung)
+		out["fodder"] = compose.forage.flora_entry_fodder_payoff(entry, rung)
+		out["materials"] = compose.forage.flora_entry_material_payoff(entry, rung)
 		break
 	out["food"] = float(out["food"]) * output
 	out["fodder"] = float(out["fodder"]) * output
@@ -339,7 +339,7 @@ static func _forage_next_rung_quote(hud: Node, tile: Dictionary, basket: Array[D
 ## the quote's figure. One value at every crew — a chapter needing a crew-shaped curve authors one.
 static func _hunt_next_rung_animals(hud: Node, herd: Dictionary) -> float:
 	var compose: Object = hud._drawercompose
-	var rung: String = compose._improvement_deal_rung(SourceForecastRef.LABOR_KIND_HUNT, herd, "",
+	var rung: String = compose.reads.improvement_deal_rung(SourceForecastRef.LABOR_KIND_HUNT, herd, "",
 		hud._compose.hunt_improvement())
 	if rung == "":
 		return 0.0

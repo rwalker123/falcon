@@ -1,67 +1,17 @@
 class_name HudSelectionVocab
 
-## Selection-card vocabulary — roster row chrome, condition chips, the LAND/HERD row meta, the
-## subject drawer geometry, the Move-band button + Band/City pointer, and the activity glyphs.
+## Selection-card vocabulary — the facts said of a picked hex, the subject drawer geometry, the Move-band
+## button + Band/City pointer, and the marks a worked source wears.
 
-# Band-status alert types, ordered high → low priority (rendered in this order).
-const BAND_ACTIVITY_IDLE := "idle"
-
-# Occupants roster row chrome.
-const ROSTER_DOT_SIZE := 9.0
-
-const ROSTER_ROW_MIN_HEIGHT := 30.0
-
-const ROSTER_ROW_SEPARATION := 8
-
-const ROSTER_ROW_H_PADDING := 10.0
-
-const ROSTER_ACCENT_WIDTH := 3.0
-
-const ROSTER_HEADER_FONT_SIZE := 10
-## The tile card's battle rows: a header, one row per battle held on the hex (the button carries its battle id as meta, so a harness can find and press it).
-const BATTLES_HEADER := "Battle this turn"
-const BATTLE_ROW_ID_META := "battle_id"
-const BATTLE_ROW_GLYPH := "⚔"
-const BATTLE_ROW_TOOLTIP := "Open this battle's results."
-
-# The leading MARK on a land / herd row — the species or site's bundled art where the client has any
-# (issue #439), the emoji where it does not. A square box, sized to sit inside `ROSTER_ROW_MIN_HEIGHT`
-# (30) with the row's vertical padding intact rather than to fill it.
+## Between two words that can be pressed, on one line of the card.
+const CARD_LINK_SEPARATION := 22
 ## The mark a held SIZE TIER wears on the map, keyed by the tier's catalog id. A tier absent here wears
 ## its rung's own mark, so a tier the config adds is drawn with no edit; this table only lets one be
 ## told apart from the plain rung.
 const HELD_TIER_MARKS := {"ranch": "★"}
 
-const ROSTER_ROW_ICON_BOX := 18.0
-
-# The emoji FALLBACK's size. It matches the size the row's own name label renders at — the stock
-# default, this client applying no `Theme` — because the glyph used to live INSIDE that label, and
-# splitting it out must not resize it.
-const ROSTER_ROW_ICON_FONT_SIZE := 16
-
-# A module-less land row wears NO SYMBOL. There was a neutral `◈` here; it was not a site but the
-# ABSENCE of one, sitting beside a meta that already reads `No forage`, so the row said "nothing
-# here" twice — once in a mark nobody could read. The mark NODE stays (an empty glyph `Label` at
-# `ROSTER_ROW_ICON_BOX`), so the name goes on starting in the same column as every other row's.
-
-# Land-row meta, shortest true form: workers on it · else the module it offers · else nothing.
-#
-# **THE MARK LEFT THIS STRING IN ISSUE #249** — it was `"%d %s"`, the count and the forage glyph in
-# one Label, and a texture cannot live inside a `Label.text`. The mark is its own trailing node now
-# (`SelectionCardController._roster_activity_mark`, the slot the band row's activity mark already
-# used), so the meta is the COUNT alone and the row still reads `2 <forage>`. Same split, same
-# reason, as the LEADING subject mark's in issue #439.
-const LAND_META_WORKERS_FORMAT := "%d"
-
-const LAND_META_NO_FORAGE := "No forage"
-
-# Herd-row meta: the same `<count> <activity mark>` form the land row uses, so a hunted herd and a
-# foraged hex state their staffing identically down the subject list — and, since issue #249, in the
-# same COLUMN of drawn marks. The count alone, for the reason `LAND_META_WORKERS_FORMAT` records.
-const HERD_META_WORKERS_FORMAT := "%d"
-
-# Chip strip font: one notch under the row labels — a chip is a standing condition, not a heading.
-const CHIP_FONT_SIZE := 11
+# The font of a chip-sized mark.
+const CHIP_FONT_SIZE := 18
 
 # Tag chips are skipped when the tile reports this literal (the `tags_text` "no tags" value): an
 # absent condition earns no chip, exactly as it earns no row.
@@ -154,53 +104,15 @@ const SUBJECT_DRAWER_MIN_HEIGHT := 180.0
 
 const SUBJECT_DRAWER_BOTTOM_MARGIN := 12.0
 
-# The list ↔ drawer rule: one hairline, the same weight `header_stylebox` draws under a card title.
-const SUBJECT_DIVIDER_HEIGHT := 1.0
-
 # A selected PLAYER band's detail lives in the dockable Band/City panel, so its drawer here would
 # otherwise be a blank gap. Say where it went instead.
+## The head of the band detail's place row (`BandDetailLines`), which the card drops.
+const POSITION_ROW := "Position:"
 const BAND_PANEL_POINTER_TEXT := "Labor allocation is in the Band / City panel."
 
 # …but a band's ORDERS are map actions, and the player is already on the map with this hex open, so
-# the band's verb row stays in the drawer beside the pointer (§18). Its verbs are the Band/City panel's
-# own (`HudComposeVocab.BAND_VERBS`) — one order, one name, on both surfaces.
-
-# Per-activity glyph for a player band's roster row. `activity` is the kind with the
-# most workers (Early-Game Labor): idle | forage | hunt | scout | warrior.
-#
-# **THIS IS THE FALLBACK HALF NOW** (issue #249). Four of the five have bundled art in
-# `ACTIVITY_MARKS` below and draw it; this table is what they fall back to when a load fails, and
-# what `idle` — the one symbolic entry, which will never have art — still renders from. Nothing was
-# deleted, which is the same contract every other art family in the client has with its emoji.
-const ACTIVITY_GLYPHS := {
-    "idle": "·",
-    "forage": "🌾",
-    "hunt": "🏹",
-    "scout": "🧭",
-    "warrior": "🛡",
-}
-
-# Activity → `HudSprites` MARK ID, for the four activities the client ships art for. An activity
-# listed here draws a `TextureRect` in place of its `ACTIVITY_GLYPHS` `Label`; one absent from it
-# keeps the glyph, and so does a listed one whose art fails to load.
-#
-# **A SECOND TABLE RATHER THAN A WIDENING OF THE FIRST**, exactly as `TurnOrb.KIND_ICON_SPRITE` is:
-# `_activity_glyph` answers in Strings and its callers want a glyph, so folding a texture lookup
-# into it would change that contract for four activities' sake.
-#
-# **THE IDS ARE THE ACTIVITY'S, NOT THIS SURFACE'S** — `hunt` is the same file the work board's hunt
-# filter chip wears. One activity, one mark, wherever in the HUD it is drawn.
-#
-# ⛔ **`idle` IS THE ONLY ONE ABSENT, AND IT IS NOT A GAP.** It is `·`, a tinted symbolic glyph,
-# which #249 leaves as text on purpose — it says *nothing is being done*, and nothing is not a
-# picture. Every PICTOGRAPHIC activity in `ACTIVITY_GLYPHS` above now has art, so this column is
-# complete: there is no emoji left in it to tell apart from a drawn neighbour.
-const ACTIVITY_MARKS := {
-    "forage": "forage",
-    "hunt": "hunt",
-    "scout": "scout",
-    "warrior": "warrior",
-}
+# the bottom panel offers the band's verbs. They are the Band/City panel's own
+# (`HudComposeVocab.BAND_VERBS`) — one order, one name, on both surfaces.
 
 # **THE CREW MARK — `⚒`, ONE SPELLING FOR "THIS MANY PEOPLE WORK THIS SOURCE"** (issue #650).
 # It is the map badge's own mark (`BandOverlayRenderer.BADGE_CREW_GLYPH` reads it from here) and now
@@ -222,12 +134,6 @@ const DOOR_WARN_SUFFIX := " ⚠"
 
 ## Joins the facts a door row's hover states: its own sentence, then the standing summary's lines.
 const DOOR_HOVER_SEPARATOR := "\n"
-
-# The activity mark's box and glyph size, the pair `HudWidgets.build_marker_icon` needs. Sized to the
-# roster's own row mark (`ROSTER_ROW_ICON_BOX`) so the leading subject mark and the trailing activity
-# mark read as one family at one weight rather than as two unrelated pictures on one row.
-const ACTIVITY_MARK_BOX := ROSTER_ROW_ICON_BOX
-const ACTIVITY_MARK_FONT_SIZE := ROSTER_ROW_ICON_FONT_SIZE
 
 # ---- THE BUILD READOUT — a rung's price in WORK, and the turns that price buys -------------------
 # `docs/plan_unit_costed_work.md` §11. An improvement declares a fixed size in WORK UNITS, a crew
@@ -320,6 +226,16 @@ const RUNG_UNDER_KEPT_FORMAT := "%s %s"
 # (`HudWorkVocab.WORK_ROW_UNDER_KEPT_NOTE` / `WORK_ROW_UNDER_HERDED_NOTE`). They no longer ride the
 # built rung row; the map's attention row (`BandOverlayRenderer._food_attention_text`) still wears them.
 const RUNG_UNDER_KEPT_PLANT_WORD := "slipping"
+
+## The warning words the land panel and the card's rows share, said in plain ink.
+const WARN_WORD_SLIPPING := "slipping"
+## How the decoder joins a hex's tags into `tags_text`.
+const CHIP_TAGS_SEPARATOR := ", "
+const WARN_WORD_TOO_MANY := "too many"
+## A take past what grows back.
+const WARN_WORD_TAKING_TOO_MUCH := "taking too much"
+const WARN_WORD_OUT_OF_REACH := "out of reach"
+const WARN_WORD_SPOILING := "food spoiling"
 
 const RUNG_UNDER_KEPT_ANIMAL_WORD := "drifting"
 
@@ -448,7 +364,7 @@ const RUNG_UNQUEUED_FIX_LINE := "Fix: start it again from ⌃ on its row"
 # `*_value_hex` rule falls it through to `INK_HEX` **because it carries neither needle** — which is
 # the tint rule working as designed rather than by luck.
 #
-const RUNG_QUEUED_FORMAT := "Declared %d%%"
+const RUNG_QUEUED_FORMAT := "%d%% built"
 
 # **AND IT COVERS A CREWLESS `-1` TOO — there is deliberately no *no estimate* twin.** A crew fork was
 # built here for the 99% repair, on the reading that *Stalled* blames builders who do not exist, and
@@ -516,7 +432,7 @@ const RUNG_BLOCKED_FORMAT := "%s Blocked %d%%"
 # prerequisite without naming the lever tells a player the door is locked and not where the key is.
 #
 const BUILD_BLOCKED_REASONS := {
-    "knowledge": "Your people have not learned how to do this yet — the Know tab shows how far along they are.",
+    "knowledge": "Your people have not learned how to do this yet — Knowledge shows how far along they are.",
     "no_crop": "No crop has been chosen for this patch — pick one when you declare the job.",
     "species_ceiling": "This kind of animal will not go any further, however much your people learn.",
     "rung_below": "It has to be tamed before it can be penned.",

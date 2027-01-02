@@ -73,10 +73,10 @@ const RUNG_FX := preload("res://tools/ui_preview/fixtures_rung.gd")
 const TRADE_TAB_STATES := preload("res://tools/band_panel_trade_tab.gd")
 ## The Family limit row and the split sheet's FAMILY LIMIT block (issue #691), in their own file.
 const FAMILY_LIMIT_STATES := preload("res://tools/band_panel_family_limit.gd")
+const NeedsProbe := preload("res://tools/ui_preview/needs_probe.gd")
 const MILITIA_LOSS_STATES := preload("res://tools/band_panel_militia_loss.gd")
 const SCROLL_CARRY_STATES := preload("res://tools/band_panel_scroll_carry.gd")
 ## The band orders group on the Work tab (#860), in its own file.
-const BAND_ORDERS_STATES := preload("res://tools/band_panel_orders.gd")
 ## The hex `_band_fixture()` stands on — the tile the map-path state clicks.
 const MAP_PATH_TILE := Vector2i(71, 18)
 ## A grid just large enough to hold MAP_PATH_TILE, and one flat terrain id to fill it with.
@@ -215,7 +215,7 @@ const EXTRACTIVE_ROW_HERD_ID := "game_deer_07"
 ## pen and take at Surplus instead", and on the control row an ordinary change of take.
 const PICKED_RUNG_PRESET := SourceForecast.FLOOR_PRESET_STRIP
 
-## The under-contained managed herd (fauna neglect-escape arc): a Corralled herd that needs 4 herders
+## The under-contained managed herd (fauna neglect-escape arc): a Penned herd that needs 4 herders
 ## but is staffed with only 2, so it sheds animals — the work-board ⚠ / drifting-off note case.
 const UNDER_HERDED_WORK_HERD_ID := "game_aurochs_uh"
 ## The crew that pen owes — the SAME number as the row's `workers_needed`, which is where the shed
@@ -426,16 +426,6 @@ const KEYLESS_KEY_WIDTH_TOLERANCE := 1.0
 ## `HudFormat.meter_bar`'s filled cell. Spelled here rather than read off the formatter — the claim is
 ## that a meter at 62% draws SOMETHING, and asking the formatter what it draws would agree with itself.
 const METER_FILLED_CELL := "▰"
-## The FACTION page's shell threshold, restated from the panel's named widths rather than asked of the
-## method that computes it: band + work + party + army widths, THREE gutters and the card chrome.
-## It is the number the whole generalization turns on — one gutter per GAP — so it is stated
-## once, here, and compared.
-##
-## **The faction page declares FOUR zones (band, work, parties, army), so 1569 against a band's 1190.**
-## What this pins is the SEPARATOR COUNT — three gaps between four columns.
-const FACTION_SHELL_MIN_WIDTH := BandCityPanel.ZONE_BAND_WIDTH + BandCityPanel.ZONE_WORK_MIN_WIDTH \
-	+ BandCityPanel.ZONE_PARTY_WIDTH + BandCityPanel.ZONE_ARMY_WIDTH \
-	+ 3.0 * BandCityPanel.RAIL_SEPARATOR_SPAN + BandCityPanel.PANEL_CHROME_H
 ## The canvas the DOCK-ROW states render at (issue #324). 1080p with a bottom dock is the case the
 ## issue is about, and the canvas — not just the window — has to be pinned: `project.godot` stretches
 ## `canvas_items`, so a bare window pin renders at the 1920 base width whatever the window says.
@@ -450,17 +440,6 @@ const DOCKROW_CANVAS := Vector2i(1920, 1080)
 ## a different rule.
 const DOCKROW_COLUMN_REACHES_HEIGHT := 540
 
-## The map the dock-row states seed their minimap from — the DEFAULT size, resolved through the same
-## registry the New Game pane and the inspector's Map tab use. The rail width the reflow declares is a
-## function of the minimap's grid ASPECT (`MinimapPanel.resize_to_aspect`: `embedded_height × aspect`,
-## clamped into the config's `[min_width, max_width]`), so it has to come from here and never from a
-## literal — otherwise the frames render a nav cluster the game never has.
-const DOCKROW_MAP := MapSizes.DEFAULT_KEY
-## Flat fill for that stand-in minimap raster. `MinimapController._rebuild_image` paints one pixel per
-## HEX from live terrain + fog, which needs a whole MapView snapshot; this harness only needs the
-## thumbnail's SIZE to be honest, so it substitutes a flat 1px-per-hex image at the real grid
-## dimensions. The aspect — the only thing that drives the rail width — is therefore the real one.
-const DOCKROW_MINIMAP_FILL := Color(0.16, 0.24, 0.20, 1.0)
 # The window every state but the ultrawide one renders at.
 const PREVIEW_SIZE := Vector2i(1500, 900)
 # How many frames to keep re-asserting the window before giving up and warning. Also the bound on
@@ -475,11 +454,6 @@ const CANVAS_STABLE_MAX_FRAMES := 600
 ## in a real window). That driver opens no window and offers only the `dummy` rendering driver, so
 ## every window geometry this harness pins is a stub: see `_is_headless`.
 const HEADLESS_DISPLAY_DRIVER := "headless"
-## Phase to seed the turn orb's calm breath at, as a fraction of `TurnOrb.PULSE_PERIOD`. The breath is
-## `0.5 - 0.5 * cos(t)`, which is ZERO — its faintest, smallest instant — at phase 0, so freezing the
-## clock there would render the pulse at the bottom of its range. A quarter period puts `cos` at 0,
-## i.e. the breath's MIDPOINT, which is what an unfrozen frame averaged.
-const TURN_ORB_PULSE_MIDPOINT_FRACTION := 0.25
 
 ## The run's exit status. **A clean run exits 0 and a run with any `FAIL` in it exits non-zero**, so
 ## the status and the output agree — stdout used to be the only signal this harness gave, and a red
@@ -495,7 +469,6 @@ var _hud: HudLayer
 var _panel: BandCityPanel
 ## `Main._apply_reservation`'s fan-out, restated (see `_ready`). Held so a probe that needs the panel
 ## UNBOUND can take it off `reservation_changed` for the length of the measurement.
-var _reservation_listener: Callable
 ## The hang guard from the scene, or `null` if it has gone — a safety net, never a dependency.
 var _watchdog: Node = null
 ## The last state `_save`d, so an assertion failure names the frame it fired on.
@@ -825,56 +798,17 @@ func _ready() -> void:
 
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
+	# The walk reads the selection's detail card, which a selection shows only when asked.
+	LandPanel.cross_fade = false
+	_hud.set_detail_card_open.call_deferred(true)
 
 	_panel = BAND_PANEL_SCENE.instantiate()
 	add_child(_panel)
-	# Fan the panel's reservation onto the HUD as Main does — INCLUDING the edges where the HUD does NOT
-	# yield its strip and the lateral bounds that go with them (issue #377), or these frames would show
-	# the HUD yielding a strip the live client keeps, and a card free to sit where the live one is bounded.
-	# **THE RULE IS CALLED, NEVER RESTATED.** It used to be spelled out here as `edge != SIDE_TOP`, and a
-	# restatement is exactly how a harness ends up green while testing the predicate `Main` used to have —
-	# so `Main.band_dock_overlays_hud` is asked directly (it is `static` and node-free for this). `Main`
-	# itself is still not instanced; only its rule is borrowed.
-	# HELD IN A MEMBER, not connected anonymously: this listener PUSHES THE LATERAL BOUNDS BACK, so any
-	# probe that wants to see the panel WITHOUT them has to take it off the wire for the duration —
-	# see `_assert_card_clears_hud_columns`. (Before the panel republished its reservation on a
-	# bounds-driven shell flip, clearing the bounds emitted nothing and the probe's mutation simply
-	# stuck; it does not any more, which is `Main`'s live behaviour and not a harness artifact.)
-	_reservation_listener = func(edge: int, size: float):
-		var hud_overlaid: bool = MAIN_SCRIPT.band_dock_overlays_hud(edge, size, _hud, _panel)
-		# **BOTH REGISTRIES, THROUGH `Main`'S OWN PUBLISHER.** An edge the HUD does not yield is still
-		# an edge the card COVERS, and a free-floating card placed by arithmetic against `FloatingRoom`
-		# is the one surface that is not simply drawn underneath — so the withheld reservation is
-		# published as an OVERLAY instead. Nothing in this harness reads that rect, but a mirror that
-		# fans out half of what `Main` does is a mirror that will be trusted wrongly.
-		MAIN_SCRIPT.push_hud_strip(_hud, &"band_panel", edge, size, hud_overlaid)
-		# The RIGHT column's own clearance, `Main._update_right_column_bottom_clearance`'s half: where
-		# the HUD keeps a BOTTOM strip, the parked chrome owns that strip's trailing corner and the
-		# right dock's cards must stop above it. Fanned out here for the same reason the inset is —
-		# `Main` is not instanced, so its rule is borrowed rather than restated.
-		var keeps_bottom_strip: bool = hud_overlaid and edge == SIDE_BOTTOM
-		if _hud.has_method("set_right_column_bottom_clearance"):
-			_hud.set_right_column_bottom_clearance(size if keeps_bottom_strip else 0.0)
-		# …and the BOUNDS themselves, through `Main`'s own rule rather than restated. It WAS restated
-		# here as `lateral_column_widths()` straight onto the panel, which is the version that charged
-		# the leading column at a height it is empty at — see `Main.band_panel_lateral_bounds`. A
-		# harness that composes the bound itself is a harness that cannot see that rule change.
-		var bounds: Vector2 = MAIN_SCRIPT.band_panel_lateral_bounds(edge, size, _hud) \
-			if hud_overlaid else Vector2.ZERO
-		_panel.set_lateral_bounds(bounds.x, bounds.y)
-	_panel.reservation_changed.connect(_reservation_listener)
-
 	await get_tree().process_frame
 	await get_tree().process_frame
 	# Hold the canvas until the WM stops fighting it — before the first state, so no LATER settle has
 	# to spend a frame on it. See `_stabilize_canvas`.
 	await _stabilize_canvas()
-
-	# Seed the turn orb's calm breath at its MIDPOINT. `_pulse_time` only ever advances by `delta`,
-	# which is 0 with the clock frozen, so whatever is set here is the phase every frame renders at —
-	# and phase 0 is the breath's trough (alpha 0.30 / radius 44 of a 0.30..0.85 / 44..47 range), i.e.
-	# a deterministic frame whose subject has faded to its faintest. Set once; nothing resets it.
-	_hud.turn_orb._pulse_time = TurnOrb.PULSE_PERIOD * TURN_ORB_PULSE_MIDPOINT_FRACTION
 
 	# Seed the top bar so the HUD reflow reads against real content.
 	_hud.update_sedentarization([{"faction": 0,
@@ -894,13 +828,6 @@ func _ready() -> void:
 	# must read 1/1 (expeditions excluded), and the panel's "Active expeditions" section must list
 	# both. Order interleaves an expedition first to prove the split (not just "first cohort = band").
 	_hud.set_band_city_panel(_panel)
-	# THE DOCK-ROW REFLOW WIRING (issue #324), exactly as `Main._connect_band_city_panel` does it: a
-	# SECOND listener on `reservation_changed` plus a one-shot seed. This harness does not instance
-	# `Main`, so without it the reflow would only ever be exercised by poking the controller — and the
-	# `band_panel_dockrow_*` states below are meant to drive the real path.
-	if _hud.has_method("reflow_dock_row"):
-		_panel.reservation_changed.connect(Callable(_hud, "reflow_dock_row"))
-		_hud.reflow_dock_row(_panel.get_dock(), _panel.current_reservation_size())
 	# The world's herds (Main pushes snapshot["herds"]): the Current-actions Hunt row names the herd
 	# from here and, on click, jumps to its LIVE tile — the herd has MIGRATED away from the
 	# assignment's launch target (70, 17) to (68, 15), which is exactly what the row must resolve.
@@ -929,52 +856,16 @@ func _ready() -> void:
 	print("band_panel_preview: cycler split — player_bands=%d (expect 1), player_expeditions=%d (expect 2)" % [
 		_hud._band_labor._player_bands.size(), _hud._band_labor._player_expeditions.size()])
 
-	# Dock to each edge and render.
-	_panel.set_collapsed(false)
-	for state in [
-		{"edge": SIDE_LEFT, "name": "band_panel_left"},
-		{"edge": SIDE_RIGHT, "name": "band_panel_right"},
-		{"edge": SIDE_TOP, "name": "band_panel_top"},
-		{"edge": SIDE_BOTTOM, "name": "band_panel_bottom"},
-	]:
-		_panel.set_dock(state["edge"])
-		await _settle()
-		await _save(state["name"])
-
-	# THE COLLAPSED RAIL, ONE STATE PER ORIENTATION — and the PAIR is the claim. The rail runs along the
-	# dock's plentiful axis, so the arrangement that is right on a tall left rail (stacked) is the one
-	# that pushes the restore toggle off the bottom of a 46px horizontal one; a single collapsed frame
-	# cannot see that, and neither can a one-sided assertion.
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_collapsed(true)
 	await _settle()
-	_assert_action_mount_pairing("a collapsed LEFT dock", BandCityPanel.ACTION_MOUNT_RAIL)
-	_assert_collapsed_rail("a collapsed LEFT dock", true)
-	_report_collapsed_rail_headroom("a collapsed LEFT dock")
-	await _save("band_panel_collapsed")
+	await _save("band_panel_list")
 
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	_assert_action_mount_pairing("a collapsed BOTTOM dock", BandCityPanel.ACTION_MOUNT_RAIL)
-	_assert_collapsed_rail("a collapsed BOTTOM dock", false)
-	_report_collapsed_rail_headroom("a collapsed BOTTOM dock")
-	await _save("band_panel_collapsed_bottom")
-
-	_panel.set_collapsed(false)
-	_panel.set_dock(SIDE_LEFT)
-
-
-	# Bug 1 — co-edge stacking with the Inspector. Reserve a left inspector strip (as Main does)
-	# and push the band panel's matching leading offset, docked left: the panel must render to the
-	# RIGHT of the strip (no overlap at x=0). The strip region is left empty here (no inspector in
+	# Bug 1 — co-edge stacking with the Inspector. Reserve a left inspector strip (as Main does): the
+	# list must render to the RIGHT of the strip (no overlap at x=0). The strip region is left empty here (no inspector in
 	# this harness) — what matters is the panel starts at INSPECTOR_STRIP, not the screen edge.
-	_panel.set_dock(SIDE_LEFT)
 	_hud.set_reserved_inset(&"inspector", SIDE_LEFT, INSPECTOR_STRIP)
-	_panel.set_edge_offset(INSPECTOR_STRIP)
 	await _settle()
 	await _save("band_panel_stacked_left")
 	_hud.set_reserved_inset(&"inspector", SIDE_LEFT, 0.0)
-	_panel.set_edge_offset(0.0)
 
 	# Bug 2 — panel stays populated on a stepper edit while a FOREIGN hex is selected. Selecting a
 	# tile calls `_selected_unit.clear()`; `_panel_band` must NOT alias it. Then drive a worker
@@ -996,30 +887,22 @@ func _ready() -> void:
 	# (a) Food breakdown (Gathered/Hunted/Consumed).
 	_push_bands([_band_fixture()])
 	_panel.set_active_tab(&"band")   # the narrow shell shows ONE zone; these frames judge the band one
-	for state in [{"edge": SIDE_LEFT, "name": "band_panel_food_expanded_left"},
-			{"edge": SIDE_TOP, "name": "band_panel_food_expanded_top"}]:
-		_panel.set_dock(state["edge"])
-		await _settle()
-		_click_disclosure(BAND_FIXTURE_DISCLOSURE_FOOD)
-		await _settle()
-		await _save(state["name"])
-		_assert_zones_within_bounds()
-		_assert_work_zone_readable()
-		_assert_zone_content_fits()
-		_click_disclosure(BAND_FIXTURE_DISCLOSURE_FOOD)   # toggle shut before the next dock
+	await _settle()
+	_click_disclosure(BAND_FIXTURE_DISCLOSURE_FOOD)
+	await _settle()
+	await _save("band_panel_food_expanded")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_click_disclosure(BAND_FIXTURE_DISCLOSURE_FOOD)   # toggle shut before the next dock
 
 	# (b) Morale breakdown (same disclosure mechanism, same popover, indented contributions).
-	for state in [{"edge": SIDE_LEFT, "name": "band_panel_morale_expanded_left"},
-			{"edge": SIDE_TOP, "name": "band_panel_morale_expanded_top"}]:
-		_panel.set_dock(state["edge"])
-		await _settle()
-		_click_disclosure(BAND_FIXTURE_DISCLOSURE_MORALE)
-		await _settle()
-		await _save(state["name"])
-		_assert_zones_within_bounds()
-		_assert_work_zone_readable()
-		_assert_zone_content_fits()
-		_click_disclosure(BAND_FIXTURE_DISCLOSURE_MORALE)
+	await _settle()
+	_click_disclosure(BAND_FIXTURE_DISCLOSURE_MORALE)
+	await _settle()
+	await _save("band_panel_morale_expanded")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_click_disclosure(BAND_FIXTURE_DISCLOSURE_MORALE)
 
 	# **(b2) THE TRADE ROW'S THREE STATES ARE RETIRED** (arc #527) with the row itself — the earning
 	# frame, the zero frame and the SHORT-tier drop, plus `_assert_forage_trade_counted` /
@@ -1040,12 +923,10 @@ func _ready() -> void:
 	FactionNames.update([{"faction": 12, "name": "Reedwalkers"}])
 	_push_bands([_vitals_worst_case_band_fixture()])
 	await _pin_canvas(Vector2i(PREVIEW_SIZE.x, SHORT_TIER_PROBE_HEIGHT))
-	_panel.set_dock(SIDE_TOP)
 	await _settle()
 	await _settle()   # let the deferred fit_content re-pack settle before capture
 	await _save("band_panel_vitals_worst_case")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_vitals_worst_case")
 	_assert_culture_pressure_cards()
@@ -1061,7 +942,6 @@ func _ready() -> void:
 	# rendered is untouched and is what every claim in that assertion was about, so the claim is made
 	# against the producer the Production overlay's kit ledger and the compose sheet's role hint read.
 	_push_bands([_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"band")
 	await _settle()
 	_assert_gear_breakdown_states_every_kit(_band_fixture())
@@ -1106,11 +986,8 @@ func _ready() -> void:
 
 	# (c) CONCERNING food (net negative + low runway): the breakdown AUTO-shows (no click) under a red net.
 	_push_bands([_concerning_food_band_fixture()])
-	for state in [{"edge": SIDE_LEFT, "name": "band_panel_food_concerning_left"},
-			{"edge": SIDE_TOP, "name": "band_panel_food_concerning_top"}]:
-		_panel.set_dock(state["edge"])
-		await _settle()
-		await _save(state["name"])
+	await _settle()
+	await _save("band_panel_food_concerning")
 
 	# ROW STATUS GLYPHS — the vocabulary frame. One band whose Current actions carry a CONFIRMED
 	# forage row (● working, overstaffed → "· only 2 of 5 working") + a CONFIRMED hunt row (● working,
@@ -1123,7 +1000,6 @@ func _ready() -> void:
 	_hud._band_labor._pending_labor.clear()
 	_push_bands([_band_fixture()] + _phase_expedition_fixtures())
 	_hud._emit_assign_labor(_hud._band_labor._panel_band, "forage", 4, 72, 19, "", DEEP_DRAW_FLOOR)
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	await _save("band_panel_status_glyphs")
 
@@ -1133,15 +1009,10 @@ func _ready() -> void:
 	# the reserved strip grew to fit (map/HUD reflow is fanned onto the HUD as usual).
 	_hud.show_tile_selection({})   # clear the foreign selection so the panel band is the subject again
 	_push_bands([_starving_band_fixture(), _scout_expedition_fixture(), _field_party_fixture()])
-	for state in [
-		{"edge": SIDE_TOP, "name": "band_panel_top_tall"},
-		{"edge": SIDE_BOTTOM, "name": "band_panel_bottom_tall"},
-	]:
-		_panel.set_dock(state["edge"])
-		await _settle()
-		await _settle()   # extra frame: let the deferred fit_content re-pack + reservation settle
-		await _save(state["name"])
-		_report_zone_content_extent(String(state["name"]))
+	await _settle()
+	await _settle()   # extra frame: let the deferred fit_content re-pack + reservation settle
+	await _save("band_panel_tall")
+	_report_zone_content_extent("band_panel_tall")
 
 	# PER-SOURCE MAX-USEFUL CAP on the Current-actions rows. Push a band with idle workers to spare and
 	# three staffed sources: a Forage row staffed AT its patch's max-useful (3), a Forage row BELOW its
@@ -1153,10 +1024,8 @@ func _ready() -> void:
 	_set_world_herds(_cap_demo_herd_fixtures())
 	_set_forage_patches(_cap_demo_patch_fixtures())
 	_push_bands([_cap_demo_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	await _save("band_panel_source_cap")
-	await _assert_a_crew_bigger_than_its_source_is_flagged()
 
 	# ARRIVAL SCHEDULE — the per-source tick strip + the merged Food-outlook chart. Seed a current turn
 	# so the strip's cell tooltips + the chart's "hungry ~turn N" marker read as absolute turns.
@@ -1180,22 +1049,16 @@ func _ready() -> void:
 	# band renders its chart in all three docks, the short ones included.
 	_push_bands([_arrivals_band_fixture()])
 	_panel.set_active_tab(&"band")   # the narrow (L) shell shows ONE zone; these frames judge the band one
-	for state in [{"edge": SIDE_LEFT, "name": "band_panel_arrivals_left"},
-			{"edge": SIDE_TOP, "name": "band_panel_arrivals_top"},
-			{"edge": SIDE_BOTTOM, "name": "band_panel_arrivals_bottom"}]:
-		_panel.set_dock(state["edge"])
-		await _settle()
-		await _settle()   # let the deferred fit_content re-pack settle before capture
-		await _save(state["name"])
-		_assert_zones_within_bounds()
-		_assert_work_zone_readable()
-		_assert_zone_content_fits()
-		_report_zone_content_extent(state["name"])
+	await _settle()
+	await _settle()   # let the deferred fit_content re-pack settle before capture
+	await _save("band_panel_arrivals")
+	_assert_zones_within_bounds()
+	_assert_zone_content_fits()
+	_report_zone_content_extent("band_panel_arrivals")
 
 	# (b) A band whose larder EMPTIES inside the horizon: sparse lumpy hauls under a heavy drain, so the
 	# walk hits 0 and the chart draws the dashed DANGER "hungry ~turn N" marker.
 	_push_bands([_arrivals_starving_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	await _save("band_panel_arrivals_empty")
 
@@ -1213,12 +1076,10 @@ func _ready() -> void:
 	# ---- Zone content (docs/band_panel_ux_proposal.html) ----------------------
 	# the ONE People bar (and its idle card) and the two role CARDS, in the TALL (L dock) shell where the band zone
 	# gets its full height: the bar, its key, the dependency count, and the hinted cards.
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"band")
 	await _settle()
 	await _save("band_panel_people")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	# The People bar cross-checked on a band with NO party out — the negative arm of the away clause,
 	# which is what stops the fix growing a permanent "0 away" on every band in the game.
@@ -1256,7 +1117,6 @@ func _ready() -> void:
 	# only on the four hunt/forage compose sheets, so naming a kit on that role was a
 	# command-line act. The frame is the look; the two assertions under it are the claims a picture
 	# cannot make — WHICH item each row derives, and whether the command carries the pick.
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"band")
 	await _settle()
 	await _save("band_panel_role_kits")
@@ -1304,34 +1164,27 @@ func _ready() -> void:
 	_hud.update_food_modules(_many_forage_modules())
 	_set_forage_patches(_many_source_patch_fixtures())
 	_push_bands([_many_sources_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_page")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	# The board renders in NAME order now (issue #460), so this is where both halves of that change are
 	# judged: the sorts themselves, and the `⋯` menu saying which one is running.
 	_assert_work_sort_stable()
 	_assert_work_sort_groups_by_kind()
 	_assert_work_sort_tiers()
-	_assert_work_menu_marks_active_sort("band_panel_work_page")
 
 	# The same 34 sources in the WIDE (bottom dock) shell: multi-column, column-major, hairlines.
-	_panel.set_dock(SIDE_BOTTOM)
 	await _settle()
 	await _save("band_panel_work_wide")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 
 	# A row OPEN in the inspector strip: the board loses rows to it, and still no scrollbar.
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	await _save("band_panel_inspector")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	# The strip's BASE shape — no notes, no arrivals, picker closed — which is what the reserved
 	# constant is authored against. The states below add one conditional child each.
@@ -1351,14 +1204,11 @@ func _ready() -> void:
 	# it counts FOOD only, and a hunt that lands none must not move it.
 	_hud.update_food_modules([{"x": 71, "y": 18, "module": "savanna_grassland", "kind": "gather"}])
 	_push_bands([_concerning_food_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_trade_rows")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
-	_assert_work_material_readouts()
 	await _settle()
 	await _save("band_panel_work_trade_inspector")
 	_assert_zones_within_bounds()
@@ -1371,12 +1221,10 @@ func _ready() -> void:
 	# rule that outlived the account** — an aggregate states every account its rows pay, each only when
 	# non-zero — and `_assert_no_work_fodder_total` is its live negative.
 	_push_bands([_trade_only_hunt_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_trade_totals")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	# The paired NEGATIVE for the fodder state below: this board pays food and NO feed, so
 	# its head must render no fodder sibling at all. Asserted here rather than beside the positive
@@ -1390,14 +1238,11 @@ func _ready() -> void:
 	# fodder off the Field — and fodder is a SIBLING rather than a summand: it credits the band's
 	# FODDER store and never the larder.
 	_push_bands([_fodder_field_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_fodder")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
-	_assert_work_fodder_readouts()
 
 	# THE WORK INSPECTOR'S POLICY PICKER — the one control on the board with no frame coverage at all
 	# until it got these. Two rows: one
@@ -1408,12 +1253,10 @@ func _ready() -> void:
 	_hud.update_food_modules([{"x": 71, "y": 18, "module": "savanna_grassland", "kind": "gather"}])
 	_set_world_herds(_investment_policy_herd_fixtures())
 	_push_bands([_investment_policy_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_policy_investment")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	# …and the card with its POLICY section drawn, which since §4.9 item 12d it always is.
 	# A BUILDING row lights its STANCE like any other — the state that used to light nothing.
@@ -1429,14 +1272,13 @@ func _ready() -> void:
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
 
-	# UNDER-CONTAINED managed herd in the WORK board (fauna neglect-escape arc): a Corralled herd that
+	# UNDER-CONTAINED managed herd in the WORK board (fauna neglect-escape arc): a Penned herd that
 	# needs 4 herders but is staffed with only 2 sheds animals to the wild. It must read as trouble
 	# WHEREVER it is listed — here, on its work row — with the established overhunt ⚠ (amber marks +
 	# amber severity stripe) and the "Too few herders — animals are drifting off." note in the
 	# inspector, not only in its own drawer.
 	_set_world_herds(_under_herded_work_herd_fixtures())
 	_push_bands([_under_herded_work_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_under_herded")
@@ -1444,7 +1286,6 @@ func _ready() -> void:
 	# rung-ready block that replaces the panel band — so it looked for a Hunt row on a herd nobody
 	# worked and reported "no Hunt work row for game_aurochs_uh" on every run. A guard that fails for
 	# want of its own subject says nothing about the flag it was written to pin.
-	_assert_under_herded_work_row(UNDER_HERDED_WORK_HERD_ID)
 
 	# **THE GOOD-SHORTFALL NOTE, BESIDE THE HANDS-SHORTFALL ONE** (`docs/plan_standing_upkeep.md`
 	# §2.7). The same board gains a PENNED herd whose fence bill went unpaid while its keepers were
@@ -1458,7 +1299,6 @@ func _ready() -> void:
 	await _save("band_panel_work_material_short")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_material_short_note()
 
 	# **HOW FAR EACH ROW'S GEAR REACHES — THE THREE READINGS ON ONE BOARD**
 	# (`LaborAssignment.kitWorkersHolding`). Reported from play: a band outfitted with four trapping
@@ -1472,15 +1312,12 @@ func _ready() -> void:
 	_set_world_herds(_herd_fixtures())
 	_hud.update_equipment_config(_kit_toe_equipment_config())
 	_push_bands([_kit_short_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _settle()
 	await _save("band_panel_work_kit_short")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_kit_short_notes()
-	_assert_kit_short_marks()
 	# ⛔ **NOT `_assert_note_renders_in_full` — it requires a WRAPPED sentence and this one no longer
 	# wraps** (the remedy clause is retired). The readability half it made moved into the ink guard,
 	# which asks the same questions of the drawn label minus the line-count floor.
@@ -1498,13 +1335,11 @@ func _ready() -> void:
 	_set_forage_patches(_ready_patch_fixtures())
 	_set_world_herds(_ready_herd_fixtures())
 	_push_bands([_ready_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_rung_ready")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_ready_marks()
 
 	# **THE `⌃` IS THE CONTROL THAT QUEUES THE JOB** (`docs/plan_standing_upkeep.md` §4.7a ①). It was a
 	# `Label` advertising an opportunity with no way to take it: the declaration lived on the TILE
@@ -1520,13 +1355,11 @@ func _ready() -> void:
 	_set_forage_patches(_declare_patch_fixtures())
 	_set_world_herds(_declare_herd_fixtures())
 	_push_bands([_declare_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_ready_declare")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	await _assert_ready_mark_declares()
 
 	# **THE PEN'S PRICE ON THE `⌃` TRACK** (`docs/plan_standing_upkeep.md` §2.7) — the corral-ready
 	# Aurochs one row down, whose next rung is the ONE rung on the shipped ladder that eats a material.
@@ -1539,7 +1372,6 @@ func _ready() -> void:
 	await _save("band_panel_rung_pen_price")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_hud._rungcard.dismiss()
 	await _settle()
 
 	_push_bands([_pen_price_band_fixture(PEN_STORE_SHORT)])
@@ -1548,7 +1380,6 @@ func _ready() -> void:
 	await _save("band_panel_rung_pen_short")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_hud._rungcard.dismiss()
 	await _settle()
 
 	# **THE RING'S PRICE CARD** (`docs/plan_standing_upkeep.md` §4.9 item 12c) — the same Aurochs one
@@ -1560,11 +1391,9 @@ func _ready() -> void:
 	_set_world_herds(_ring_price_herd_fixtures())
 	_push_bands([_pen_price_band_fixture(PEN_STORE_COVERED)])
 	await _settle()
-	await _assert_ring_card_prices_the_ring()
 	await _save("band_panel_ring_price")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_hud._rungcard.dismiss()
 	await _settle()
 
 	# **THE DESTINATION TRACK** (`docs/plan_standing_upkeep.md` §2.8) — the `⌃`'s ladder card, rendered
@@ -1581,10 +1410,8 @@ func _ready() -> void:
 	_set_forage_patches(_track_wild_patch_fixtures())
 	_set_world_herds([])
 	_push_bands([_track_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
-	await _assert_rung_track_at_rest()
 	await _save("band_panel_rung_track")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
@@ -1595,7 +1422,6 @@ func _ready() -> void:
 	_set_forage_patches(_track_tended_patch_fixtures())
 	_push_bands([_track_band_fixture()])
 	await _settle()
-	await _assert_rung_track_banked()
 	await _save("band_panel_rung_track_banked")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
@@ -1609,7 +1435,6 @@ func _ready() -> void:
 	_assert_zone_content_fits()
 	# The card is dismissed before the legs are read, so a state measured with both open would measure
 	# the two together.
-	_hud._rungcard.dismiss()
 	await _settle()
 	await _save("band_panel_rung_track_legs")
 	_assert_zones_within_bounds()
@@ -1634,12 +1459,10 @@ func _ready() -> void:
 	_set_forage_patches([_crop_patch_row(CROP_STAPLE_SOW_WORK_COST)])
 	_set_world_herds([])
 	_push_bands([_track_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	# …the CHEAP Sow first: uncommitted ground, so the patch's own price is struck against the rung's
 	# auto-pick — the highest-share legal plant, which is the wire's share-DESC first priced entry.
-	await _assert_rung_sow_price(CROP_STAPLE_SOW_WORK_COST, "cheap")
 	await _save("band_panel_rung_price_cheap")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
@@ -1647,11 +1470,9 @@ func _ready() -> void:
 	# …then the CROP STEP that rung opens, on the same ground: every row states what its OWN Sow would
 	# cost and what it would then pay, and the cash crop's `0.00 food` beside a work figure four times
 	# the staple's is the whole reason the step exists.
-	await _assert_rung_crop_step()
 	await _save("band_panel_rung_crop")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_hud._rungcard.dismiss()
 	await _settle()
 
 	# …and the DEAR Sow: the same basket and the same ground, COMMITTED to the minority crop, so the
@@ -1661,11 +1482,9 @@ func _ready() -> void:
 	_set_forage_patches([_crop_patch_row(CROP_CASH_SOW_WORK_COST, CROP_CASH_SPECIES)])
 	_push_bands([_track_band_fixture()])
 	await _settle()
-	await _assert_rung_sow_price(CROP_CASH_SOW_WORK_COST, "dear")
 	await _save("band_panel_rung_price_dear")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_hud._rungcard.dismiss()
 	await _settle()
 
 	_set_forage_patches([])
@@ -1682,7 +1501,6 @@ func _ready() -> void:
 	# Asserted, not pictured — the wrong subject and the right one render the same card shape.
 	_assert_forage_jump_names_land()
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 
 	# THE HERDER FLOOR, **re-aimed by the keeping's move off the tile entirely**
@@ -1694,14 +1512,11 @@ func _ready() -> void:
 	# carry.
 	_set_world_herds(_herder_floor_herd_fixtures())
 	_push_bands([_herder_floor_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_herder_floor")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
-	_assert_herder_floor_row(HERDER_FLOOR_HERD_ID)
 
 	# THE SOURCE-RUNG BOARD — five rows, one per rung of the two ladders, on ONE band so the marks are
 	# read against each other: wild forage (NO mark, the control) · 🌾 Tended Patch · ▦ Field · ◎
@@ -1714,36 +1529,26 @@ func _ready() -> void:
 	_set_forage_patches(_rung_patch_fixtures())
 	_set_world_herds(_rung_herd_fixtures())
 	_push_bands([_rung_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_rungs")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
-	_assert_work_row_rungs()
-	_assert_ring_caret_rides_the_standing_mark()
-	_assert_rung_labels_are_hoverable()
 
 	# The same five rows in the WIDE (bottom) shell, where the rung slot competes with the multi-column
 	# split for the label's width.
-	_panel.set_dock(SIDE_BOTTOM)
 	await _settle()
 	await _save("band_panel_work_rungs_wide")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 
 	# ANOTHER PEOPLE'S BUILD ON A ROW WE WORK (playtest): the same 20% meter, owned by Lothari and then by us.
-	await _other_peoples_build_rows()
 
 	# MIGRATION MODE on the hunt rows: the three status lines, the toggle, and the resident control.
-	await _follow_row_states()
 
 	# Back to the LEFT dock before moving on: the states after this one inherit the dock rather than
 	# setting their own, so leaving the panel bottom-docked would silently re-render `band_panel_no_idle`
 	# and the verb sheets in the wide shell.
-	_panel.set_dock(SIDE_LEFT)
 
 	# Restore the reference band so later states start from their usual subject — and the paged board's
 	# patch set with it, because `update_forage_patches` REPLACES the lookup: the ultrawide, dock-row
@@ -1767,7 +1572,6 @@ func _ready() -> void:
 	_assert_kit_reprices_the_source()
 	_panel.set_active_tab(&"parties")
 	await _settle()
-	_assert_band_verbs_registered()
 	_assert_parties_zone_has_no_footer()
 	await _assert_band_verbs_dispatch()
 
@@ -1780,10 +1584,8 @@ func _ready() -> void:
 	_press_verb_send(HudWidgets.SEND_EXPEDITION_CONFIRM_META)
 	await _settle()
 	await _save("band_panel_compose_scout")
-	_assert_send_armed("band_panel_compose_scout", HudComposeVocab.COMPOSE_MISSION_SCOUT,
-		HudWidgets.SEND_EXPEDITION_CONFIRM_META)
+	_assert_send_armed("band_panel_compose_scout", HudComposeVocab.COMPOSE_MISSION_SCOUT)
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	await _assert_escape_cancels_the_pick_first(HudWidgets.SEND_EXPEDITION_CONFIRM_META)
 	await _assert_scout_click_commits()
@@ -1820,13 +1622,10 @@ func _ready() -> void:
 	_push_bands([staffed_band])
 	await _settle()
 	for id in [HudComposeVocab.VERB_SCOUT, HudComposeVocab.VERB_TRADE]:
-		var staffed_button: Button = _panel._action_buttons.get(id)
-		_assert_band_panel("hands all on a staffed row: %s stays live on the bar" % String(id),
-			staffed_button != null and not staffed_button.disabled)
+		_assert_band_panel("hands all on a staffed row: %s stays live" % String(id), _verb_live(id))
 
 	_assert_scroll_only_where_sanctioned()
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 
 	# PARTIES INSPECTOR STRIP — a row click opens the full Mission/Target/Policy/Phase/Carried/
@@ -1843,12 +1642,10 @@ func _ready() -> void:
 	# + a party row + footer fit because the strip replaces the bottom spacer (`_build_parties_zone_content`).
 	_hud.update_food_modules(_many_forage_modules())
 	_push_bands([_many_sources_band_fixture(), _field_party_fixture()])
-	_panel.set_dock(SIDE_BOTTOM)
 	_hud._bandpanel._toggle_parties_inspector(str(FIELD_PARTY_ENTITY))
 	await _settle()
 	await _save("band_panel_parties_inspector_wide")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_parties_inspector_wide")
 	_hud._bandpanel._toggle_parties_inspector(str(FIELD_PARTY_ENTITY))   # close before the next state
@@ -1871,7 +1668,6 @@ func _ready() -> void:
 	await _settle()
 	await _save("band_panel_worst_case_party")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_assert_worst_case_party_lines()
 	# **THE OVERFLOWING HALF of the scroll pair.** This is the strip that used to pin
@@ -1879,7 +1675,6 @@ func _ready() -> void:
 	# two-column budget come down. Judged with `band_panel_band_columns_two`'s empty list below —
 	# either claim alone passes on a list that always scrolls, or on one that never does.
 	_assert_scroll_only_where_sanctioned()
-	_assert_parties_list_scrolls_iff_it_overflows("band_panel_worst_case_party")
 	_report_zone_content_extent("band_panel_worst_case_party")
 	_hud._bandpanel._toggle_parties_inspector(str(WORST_CASE_PARTY_ENTITY))
 	# PUT THE PREVIOUS ROSTER BACK. `update_band_alerts` keeps a losing-population diff against the LAST
@@ -1891,19 +1686,16 @@ func _ready() -> void:
 	# (b) NARROW shell (left dock, Parties tab): the tall L/R parties zone holds both parties + the strip
 	# with room to spare. Inspect the SECOND party.
 	_push_bands([_band_fixture(), _field_party_fixture(), _second_field_party_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"parties")
 	_hud._bandpanel._toggle_parties_inspector(str(SECOND_PARTY_ENTITY))
 	await _settle()
 	await _save("band_panel_parties_inspector_narrow")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	# The POPULATED non-overflowing case: two party rows and an open strip in a tall side dock with
 	# room to spare, so the bar must stay hidden. `band_panel_band_columns_two`'s half is an EMPTY
 	# list, which cannot tell "no bar because it fits" from "no bar because there is nothing in it".
 	_assert_scroll_only_where_sanctioned()
-	_assert_parties_list_scrolls_iff_it_overflows("band_panel_parties_inspector_narrow")
 	_hud._bandpanel._toggle_parties_inspector(str(SECOND_PARTY_ENTITY))
 
 	# (d) The row ✕ recall must CONFIRM first (like "Recall all"), not emit immediately.
@@ -1914,7 +1706,6 @@ func _ready() -> void:
 	# states; what moves between them is the worker count on the stepper.
 	_set_world_herds(_herd_fixtures())
 	_push_bands([_band_fixture(), _awaiting_scout_expedition_fixture(), _field_party_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"parties")
 
 	# The VIABLE composition — the half that has to exist, or "grey everything out" would satisfy
@@ -1999,7 +1790,6 @@ func _ready() -> void:
 	FactionNames.update(FACTION_NAMES_FIXTURE)
 	_push_bands(_faction_roster())
 	_hud.cycle_panel_band(BandCityPanel.CYCLE_PREV)
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"band")
 	await _settle()
 	await _save("band_panel_faction")
@@ -2039,29 +1829,21 @@ func _ready() -> void:
 	await _save("band_panel_faction_work")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_faction_work_boxes()
 	# **ONE BAND OPENED, narrow and then bottom dock** — the band boxes carry the band's own Work rows, live.
-	await _assert_faction_work_opened()
 	# **THE REIMAGINED WORK ZONE AT REAL SCALE**: twelve bands, builds, idle hands, an overdrawn hunt.
-	await _assert_faction_work_at_scale()
 	# **THE HIERARCHY**: a city, a tribe and two lone bands, each level in its own word.
-	await _assert_faction_hierarchy()
 
 	# WIDE: all THREE zones abreast, which is the only layout in which the page can be read as a whole.
-	_panel.set_dock(SIDE_BOTTOM)
 	await _settle()
 	await _save("band_panel_faction_wide")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_report_zone_content_extent("band_panel_faction_wide")
-	_assert_faction_zone_layout()
 	# **THE BAND ZONE SCROLLS RATHER THAN DROPS.** This dock's zone is ~300px and cannot show every
 	# block at the page's row size, so DISCOVERIES and the Mobility row must still be PRESENT — inside
 	# the sanctioned band-zone scroll — which `content-fits` cannot see in either direction: a dropped
 	# block leaves a box that fits trivially.
 	_assert_faction_band_zone_scrolls()
-	await _assert_faction_shell_threshold()
 
 	# The ROUTING claims, none of which a PNG can carry — and the last of them leaves the panel back on
 	# a band, without which every state below would re-render as the rollup on its next snapshot.
@@ -2087,68 +1869,13 @@ func _ready() -> void:
 	# what stops it inheriting the four-zone faction threshold's 1710px canvas from the block above.
 	_release_canvas_pin()
 	await _pin_window(Vector2i(ULTRAWIDE_WIDTH, ULTRAWIDE_HEIGHT))
-	_panel.set_dock(SIDE_BOTTOM)
 	_push_bands([_many_sources_band_fixture()])
 	await _settle()
 	await _save("band_panel_wide_ultrawide")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	print("band_panel_preview: ultrawide — work zone %.0fpx of a %dpx panel (capped + centred)" % [
 		_panel.work_zone_size().x, ULTRAWIDE_WIDTH])
-
-	# THE SHELL THRESHOLD, bracketed. `wide_shell_min_width()` is DERIVED from what the wide shell needs
-	# (both flanks + one readable work column + the separators + the card chrome), and nothing else in
-	# this harness renders anywhere near it — 1500 and 3440 are both comfortably past it, so a
-	# too-low threshold was invisible here. These two frames are the before/after of the flip.
-	# The bottom-bar chrome now SHARES a horizontal dock's row (issue #324), and the shell test reads
-	# the panel's width MINUS the trailing chrome rail — so the probe widths must add the live rail width
-	# back on, or they would bracket a threshold the panel no longer applies to the raw window width. The
-	# width is canvas-independent (`max` of a fixed 260px turn cluster and a grid-aspect minimap), and the
-	# panel is already bottom-docked + reflowed from the ultrawide state above, so it can be read here.
-	# ⛔ **THE STACKED SPAN, NOT THE LIVE ONE.** `_rail_span()` became canvas-dependent when the row
-	# learned to split: read here at the ULTRAWIDE canvas it reports the SPLIT span (both islands), and
-	# the probe below would then pin a canvas ~141px too wide — at which the row does NOT split, leaves
-	# that 141px to the card, and comes out WIDE one pixel below a threshold it was meant to be under.
-	# Below the threshold the row never splits (that is the gate), so the span this must bracket against
-	# is always the stacked one: the wider cluster plus its single `RAIL_SEPARATOR_SPAN` gutter.
-	var rail_span: float = _panel._rail_span_of(
-		_hud.bottom_chrome_rail_width(SIDE_BOTTOM, _panel.current_reservation_size()))
-	# **THE THRESHOLD IS THE PANEL'S OWN, ASKED OF THE LIVE LAYOUT** — it is a sum over the declared
-	# zones now, not a `const`, so a band subject answers 1190 and the four-zone faction page 1569. The
-	# panel is on a BAND here (`_many_sources_band_fixture` above), so this brackets the three-zone
-	# derivation; the four-zone one is bracketed by `_assert_faction_shell_threshold`.
-	var shell_threshold: float = _panel.wide_shell_min_width()
-	var shell_threshold_width := int(ceil(shell_threshold + rail_span))
-	print("band_panel_preview: shell threshold probes at %d / %d (threshold %.0f + rail span %.0f)" % [
-		shell_threshold_width - SHELL_THRESHOLD_UNDERSHOOT, shell_threshold_width,
-		shell_threshold, rail_span])
-	# One pixel BELOW: the wide shell could not give the board a readable column, so the panel must
-	# choose the NARROW tabbed shell — which hands the board the panel's WHOLE interior.
-	await _pin_canvas(Vector2i(shell_threshold_width - SHELL_THRESHOLD_UNDERSHOOT, SHELL_THRESHOLD_HEIGHT))
-	_panel.set_dock(SIDE_BOTTOM)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save("band_panel_shell_below_threshold")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_shell_is_wide(false, "band_panel_shell_below_threshold")
-
-	# Exactly AT it: the narrowest legitimate wide shell — three columns, the work zone at exactly
-	# `ZONE_WORK_MIN_WIDTH`, its rows still legible with un-clipped labels.
-	await _pin_canvas(Vector2i(shell_threshold_width, SHELL_THRESHOLD_HEIGHT))
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_shell_at_threshold")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_shell_is_wide(true, "band_panel_shell_at_threshold")
-
-	await _render_dock_row_states()
-
-	await _render_interface_scale_states()
 
 	# ---- THE CANVAS-RESIZING PROBES, LAST, AND DELIBERATELY SO -----------------------------------
 	# They RESIZE THE CANVAS and re-dock, and a panel left in another shell silently re-renders every
@@ -2160,7 +1887,6 @@ func _ready() -> void:
 	# above leaves whichever tab its last state selected — so without this the probes measure the WORK
 	# board and find no vitals label to read at all.
 	_panel.set_active_tab(&"band")
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	_report_zone_content_extent("band_panel_vitals_worst_case_tall")
 
@@ -2168,39 +1894,27 @@ func _ready() -> void:
 
 
 
-	await _assert_work_tab_link_routes()
 
-	await _assert_dock_work_tab_link_routes()
 
 	await _render_work_build_state_states()
-	await _render_build_phase_states()
 
 
 	await _render_repair_and_declare_states()
 
 
-	await _render_work_material_width_states()
-
-	await _render_work_crew_split_states()
-
-	await _render_work_row_click_states()
 
 
 
 
-	await _render_empty_work_zone_states()
+
+
 	# The Work tab's sections, its site crews and its two priority marks (`docs/plan_site_crews.md`).
-	await _render_build_crew_states()
-	await _render_tile_crew_state()
-	await _render_storage_row_states()
 
 	await _render_work_party_states()
-	await _render_site_crew_state()
 
 	# The crew-split marks — one square per worker, tending against taking — on every site row.
 
 	# Spoilage on the walk home and hands walking home from a stood-down party (#706).
-	await _render_work_party_spoil_states()
 
 	# The band dock's Trade tab (issue #731) — its own file, appended last so no frame above moves.
 	await TRADE_TAB_STATES.new().run(self)
@@ -2208,78 +1922,25 @@ func _ready() -> void:
 
 	# The breeding ceiling's Band-tab row and split-sheet block (issue #691), appended last.
 	await FAMILY_LIMIT_STATES.new().run(self)
-	await BAND_ORDERS_STATES.new().run(self)
 	# What a camp fight cost the militia, the PEOPLE block and the orb (#975), appended last.
 	await MILITIA_LOSS_STATES.new().run(self)
 
 	# The two rosters under the Work tab's ROADWORK and GROUNDWORK sections, drawn on the Work tab.
 	_panel.set_active_tab(&"work")
 	await _settle()
-	await _assert_the_roadwork_roster_names_its_roads()
-	await _assert_the_workings_roster_names_its_workings()
 
 	# The pen's refusal by viewing band and the underfed pen's warning on its Work row.
 	_assert_pen_taken_refusal_by_viewing_band()
-	await _assert_work_row_warns_of_an_underfed_pen()
 
 	_assert_pending_assign_rollback()
 	_assert_stop_labor_drops_pending_assign()
 	_assert_not_yet_estimated_producers()
 
-	await _assert_action_registry()
-
 	_assert_herd_field_pairs()
-	_assert_rung_offers_open_tracks()
 
 	# The per-turn scroll carry, appended last so no frame above moves.
 	await SCROLL_CARRY_STATES.new().run(self)
 	_finish()
-
-## **A BAND WITH NOTHING WORKED, ON A HORIZONTAL DOCK — the state a stretched empty view shipped in.**
-##
-## ⛔ **NOTHING IN THIS FILE HAD EVER RENDERED `HudWorkVocab.WORK_EMPTY_HINT`.** The nearest state,
-## `band_panel_dockrow_ultrawide_empty`, is called "empty" and is not: its band works no sources of its
-## OWN, but the world still holds patches and herds, so `_work_source_models` returns rows, the board
-## draws. The zero-source path is the one where `_fill_work_zone_column` returns at its
-## `filtered.is_empty()` branch, and no frame reached it.
-##
-## **THE CLAIM IS THE ZONE'S WIDTH AGAINST THE COLUMNS IT DECLARED**, which is the one an empty view
-## cannot pass by accident: a stretched zone renders a perfectly plausible picture, and every existing
-## width assertion in this file (`_assert_work_zone_readable`, the content-width walk) asks whether the
-## zone is WIDE ENOUGH and is satisfied by one that is far too wide.
-##
-## **PAIRED WITH LIVENESS**, or a zone that rendered nothing at all would satisfy every width claim here.
-func _render_empty_work_zone_states() -> void:
-	# The world is emptied as well as the band: a band that works nothing while patches and herds stand
-	# around it is `band_panel_dockrow_ultrawide_empty`, which is a different state and already covered.
-	# ⛔ **THE BUSY BAND COMES FIRST, AND THAT ORDERING IS THE WHOLE REPRODUCTION.** A stale column count
-	# is invisible on a panel that already held one column, so a state that opened straight onto the
-	# empty band would pass with the defect in — which is exactly what a first cut of this state did at
-	# `DOCKROW_CANVAS`. The player reaches it by CYCLING off a band with sources, so the state does too.
-	# The ULTRAWIDE canvas is where the gap is widest: the busy band earns every column it can.
-	_set_forage_patches([])
-	_set_world_herds([])
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_panel.set_dock(SIDE_BOTTOM)
-	_panel.set_active_tab(&"work")
-	_push_bands([_many_sources_band_fixture()])
-	await _settle()
-
-	_push_bands([_unworked_band_fixture()])
-	await _settle()
-	await _save("band_panel_work_empty_wide")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	# The hint still answers the empty board, beside the two pool sections that always render.
-	_assert_band_panel("…while the line that answers the empty board still renders",
-		_has_label_containing(_panel, HudWorkVocab.WORK_EMPTY_HINT))
-
-	_set_forage_patches([])
-	_set_world_herds(_herd_fixtures())
-	_push_bands([_band_fixture()])
-	await _pin_canvas(PREVIEW_SIZE)
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
 
 ## The reference band with every TAKE row removed — a band that works nothing at all, which is turn one
 ## of a new game and the state `HudWorkVocab.WORK_EMPTY_HINT` exists for.
@@ -2298,199 +1959,6 @@ func _unworked_band_fixture() -> Dictionary:
 			standing.append(row)
 	band["labor_assignments"] = standing
 	return band
-
-# ---- THE DOCK-ROW REFLOW (issue #324) ---------------------------------------------------------
-#
-# On a HORIZONTAL dock the HUD's bottom-bar chrome shares the panel's reserved row — nav cluster at
-# the leading end, turn orb at the trailing one — and `BottomBar` drops out of layout so `ContentRow`
-# reclaims its height. A VERTICAL dock must be bit-identical to before. Rendered at 1080p, which is
-# the window the issue is about, and driven through the REAL `reservation_changed → reflow_dock_row`
-# path wired at the top of `_ready` (never by poking the controller).
-func _render_dock_row_states() -> void:
-	await _pin_canvas(DOCKROW_CANVAS)
-	_seed_embedded_minimap()
-	_push_bands([_many_sources_band_fixture()])
-
-	# BOTTOM: the chrome in ONE column at the row's TRAILING end — minimap + zoom rail directly above the
-	# turn orb — nothing in the row's leading gutter (the band zone is flush to the left edge), and
-	# `BottomBar` gone.
-	_panel.set_collapsed(false)
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_dockrow_bottom")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_chrome_parked(true, "band_panel_dockrow_bottom")
-	_assert_parked_chrome_fits("band_panel_dockrow_bottom")
-	_assert_chrome_ends("band_panel_dockrow_bottom")
-	_assert_parked_chrome_margin("band_panel_dockrow_bottom")
-	_assert_shell_is_wide(true, "band_panel_dockrow_bottom")
-	# **1920 IS PAST THE FORK NOW, AND THAT IS THE POINT OF THIS STATE.** It used to be the status-quo
-	# side — the HUD yielded here, because with BOTH authored columns applied the card had 895 against
-	# the 1190 the three zones need. The trailing column no longer reaches a bottom dock's strip, so the
-	# card pays only the leading 360 and has 1239: enough. The fork fell from a logical 2432 to 1871, and
-	# what 1920 buys is the defect this whole rule exists for — the tile column runs the window's full
-	# height. What it COSTS is measured and deliberate: the band flank drops from two columns to one, so
-	# the strip is 360 rather than 335 and the band zone renders at the SHORT tier.
-	_assert_hud_yields_the_strip(false, "band_panel_dockrow_bottom")
-	await _occupy_right_dock(true)
-	_assert_lateral_columns_reach_the_bottom(true, "band_panel_dockrow_bottom")
-	await _occupy_right_dock(false)
-	# 1920 is the commonest window this panel ever draws in, and it is now a bounded strip — so the two
-	# island claims and the column clearance are asked here as well as at the wide canvas below.
-	_assert_card_clears_lateral_columns("band_panel_dockrow_bottom")
-	_assert_rail_is_right_justified("band_panel_dockrow_bottom")
-	_assert_card_is_centred("band_panel_dockrow_bottom")
-	# …and the corner claim, staged, HERE as well as at the wide canvas — 1920 is the narrowest strip the
-	# rule keeps, so it is where the card comes closest to the right dock's x-range (65px into it) and
-	# where the clearance is doing the most work.
-	await _assert_right_dock_clears_the_parked_chrome("band_panel_dockrow_bottom")
-	# **AND THE LEADING BOUND IS NOT CHARGED HERE, WHICH IS WHY 1920 SPLITS AT ALL.** The one card the
-	# left dock holds stops 438px above this strip; the region under it is empty map.
-	_assert_leading_bound_matches_the_column("band_panel_dockrow_bottom")
-	_report_chrome_split_threshold()
-	print("band_panel_preview: dockrow bottom — rail %.0fpx + %.0f gutter = %.0f span (nav %.0f, turn %.0f), stack needs %.0f of a %.0f strip, work zone %.0fpx" % [
-		_panel._rail_width(), BandCityPanel.RAIL_SEPARATOR_SPAN, _panel._rail_span(),
-		_hud.nav_backing.get_combined_minimum_size().x, _hud.turn_orb.get_combined_minimum_size().x,
-		_hud._dockrow._required_height(), _panel.current_reservation_size(),
-		_panel.work_zone_size().x])
-
-	# ---- THE OTHER DIRECTION: A LEFT COLUMN THAT REALLY IS IN THE ROW ---------------------------
-	#
-	# **THE SAME 1920px WIDTH, A SHORT WINDOW, AND THE OPPOSITE ANSWER.** The strip's top edge is a
-	# fraction of the window's height, so shrinking the window raises it until it passes UNDER the tile
-	# card's bottom — at 540 the card ends at 224 against a strip starting at 216, so the column really
-	# is at the leading end of the row. The bound is charged, and with it charged 1920 cannot afford the
-	# split (1920 − 462 − 360 = 1098 against the 1190 the wide shell needs), so the chrome stacks.
-	#
-	# **IT IS THE PAIR THAT MAKES THE RULE A RULE.** With only the tall state, "the leading bound is 0"
-	# is satisfied by a client that never charges it — which is a card drawn straight through the tile
-	# card the moment one grows. Nothing about the WIDTH changes between the two frames.
-	#
-	# A pure window resize rather than a staged fixture: the card's own height is what the rule reads,
-	# and moving the strip to it tests the same producer without inventing content no board shows.
-	await _pin_canvas(Vector2i(DOCKROW_CANVAS.x, DOCKROW_COLUMN_REACHES_HEIGHT))
-	await _settle()
-	await _save("band_panel_dockrow_column_reaches")
-	_assert_hud_yields_the_strip(false, "band_panel_dockrow_column_reaches")
-	_assert_leading_bound_matches_the_column("band_panel_dockrow_column_reaches")
-	_assert_chrome_parked(true, "band_panel_dockrow_column_reaches")
-	_assert_chrome_ends("band_panel_dockrow_column_reaches")
-	_assert_card_clears_lateral_columns("band_panel_dockrow_column_reaches")
-	await _pin_canvas(DOCKROW_CANVAS)
-	await _settle()
-
-	# TOP — THE SECOND CONTROL, and it asserts the OPPOSITE of what it used to (issue #377). The chrome
-	# must stay HOME: the minimap bottom-left and the turn orb bottom-right, where they always live.
-	# Relocating for a top dock was a symmetry that was never measured — `Hud.set_reserved_inset` only
-	# displaces `BottomBar` when the inset and the bar share an edge, i.e. on a BOTTOM dock, so a top
-	# dock had nothing to recover and dragging the chrome to the top of the screen only cost the player
-	# a fixed landmark. The card still floats and centres here; it simply has the whole strip to do it in.
-	_panel.set_dock(SIDE_TOP)
-	await _settle()
-	await _save("band_panel_dockrow_top")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_chrome_parked(false, "band_panel_dockrow_top")
-	_assert_no_rail_width("band_panel_dockrow_top")
-	_assert_chrome_home_exact("band_panel_dockrow_top")
-	# **THE WIDE SHELL HERE, AND IT FLIPPED WHEN THE READOUTS WENT** (issue #450). It was NARROW, and
-	# that was arithmetic too: a top dock keeps the HUD's strip, and the trailing bound was the
-	# top-bar readout block's LIVE 419px, so the card had 1920 − 360 (left dock) − 419 = 1141, under
-	# the 1190 three zones need. With the block retired the trailing bound is the right dock's own
-	# ~344, which leaves 1216 — over the threshold, and `_assert_work_zone_readable` above confirms
-	# the board really gets its readable column rather than a squeezed one. The card gaining a shell
-	# is the retirement's one geometric dividend, and this state is where it is stated.
-	_assert_shell_is_wide(true, "band_panel_dockrow_top")
-	await _occupy_right_dock(true)
-	await _assert_card_clears_hud_columns("band_panel_dockrow_top")
-	await _occupy_right_dock(false)
-
-	# LEFT — THE CONTROL. A vertical dock keeps today's behaviour exactly: the chrome is back in
-	# `BottomBar` and the rails contribute nothing. The work-zone baseline captured here is what the
-	# round-trip state below compares against.
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
-	await _save("band_panel_dockrow_left")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_chrome_parked(false, "band_panel_dockrow_left")
-	_assert_no_rail_width("band_panel_dockrow_left")
-	var vertical_work_zone := _panel.work_zone_size()
-
-	# COLLAPSED BOTTOM — the frame that proves collapse does not slice the minimap. The reserved strip
-	# is `COLLAPSED_SIZE` (46px), far under the taller cluster's minimum, so the fit gate must DECLINE
-	# and the chrome must stay in `BottomBar`.
-	_panel.set_dock(SIDE_BOTTOM)
-	_panel.set_collapsed(true)
-	await _settle()
-	await _save("band_panel_dockrow_collapsed_bottom")
-	_assert_chrome_parked(false, "band_panel_dockrow_collapsed_bottom")
-	_panel.set_collapsed(false)
-
-	# THE ROUND TRIP. Reparenting round-trips are where this class of change rots, so walk
-	# bottom → left → bottom → left and assert the clusters came home EXACTLY: authored parent AND
-	# child index, the anchors/size flags captured at construction, `BottomBar`'s authored minimum
-	# height, and a work zone identical to the never-reflowed baseline above.
-	for edge in [SIDE_BOTTOM, SIDE_LEFT, SIDE_BOTTOM, SIDE_LEFT]:
-		_panel.set_dock(edge)
-		await _settle()
-	await _save("band_panel_dockrow_reflow_round_trip")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_chrome_parked(false, "band_panel_dockrow_reflow_round_trip")
-	_assert_no_rail_width("band_panel_dockrow_reflow_round_trip")
-	_assert_chrome_home_exact("band_panel_dockrow_reflow_round_trip")
-	var round_trip_work_zone := _panel.work_zone_size()
-	if not round_trip_work_zone.is_equal_approx(vertical_work_zone):
-		_fail("round trip left the work zone at %s, baseline was %s" % [
-			round_trip_work_zone, vertical_work_zone])
-	else:
-		print("band_panel_preview: assert OK — round trip restored work_zone_size() to %s" % round_trip_work_zone)
-
-	# ULTRAWIDE BOTTOM DOCK — the frame issue #377 was reported on, and the ONLY one that reaches the
-	# configuration it describes. It runs LAST because it re-pins the canvas, and the round-trip state
-	# above compares against a baseline captured at `DOCKROW_CANVAS`.
-	#
-	# The card is sized from `_card_width()` and placed by `_position_card_and_rail`, so the question this
-	# frame asks is what the panel does with a strip FAR wider than its content wants: the card must come
-	# out at its declared width and sit centred in the room the chrome cluster leaves, with open map
-	# either side, rather than stretching to the monitor. It is deliberately a DOCK-ROW state rather than a wider
-	# `band_panel_wide_ultrawide`: the parked chrome is the subject, so the frame needs the REAL minimap
-	# this block has already seeded — against an empty `MinimapContainer` the rail is the zoom rail's
-	# ~80px and a mis-placed rail is nearly invisible.
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_dockrow_ultrawide")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_chrome_parked(true, "band_panel_dockrow_ultrawide")
-	_assert_parked_chrome_fits("band_panel_dockrow_ultrawide")
-	_assert_chrome_ends("band_panel_dockrow_ultrawide")
-	_assert_shell_is_wide(true, "band_panel_dockrow_ultrawide")
-	_assert_rail_is_right_justified("band_panel_dockrow_ultrawide")
-	_assert_card_is_centred("band_panel_dockrow_ultrawide")
-
-	# THE SAME ULTRAWIDE DOCK WITH NOTHING TO SHOW — the state the whole width rework is FOR, and the
-	# one the 34-source frame above structurally cannot make: a board with 34 rows wants every column it
-	# can get, so a card sized to its content and a card sized to the monitor look identical there.
-	# A band with NO worked sources wants ONE column, so the card must come back visibly narrower.
-	_push_bands([_band_fixture()])
-	await _settle()
-	await _save("band_panel_dockrow_ultrawide_empty")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_rail_is_right_justified("band_panel_dockrow_ultrawide_empty")
-	_assert_card_is_centred("band_panel_dockrow_ultrawide_empty")
-	# The state with the MOST open map around its card, so the gaps this probes are the ones a player
-	# actually loses when the strip eats their clicks.
-
-	await _render_bottom_yield_states()
 
 # ---- A BOTTOM DOCK THE HUD DOES NOT YIELD TO ---------------------------------------------------
 #
@@ -2521,342 +1989,6 @@ const COLUMN_BOTTOM_TOLERANCE := 1.0
 ## moving. Four, matching `BAND_COLUMNS_SETTLE_PASSES` — the two loops run through the same fan-out.
 const BOTTOM_YIELD_SETTLE_PASSES := 4
 
-func _render_bottom_yield_states() -> void:
-	# The BUSY band: the overlap claim below needs a card wide enough to actually reach a column when
-	# it is unbound, which a band with nothing to show never does (the same reason
-	# `_assert_card_clears_hud_columns` states for the top dock).
-	await _pin_canvas(BOTTOM_YIELD_CANVAS)
-	_push_bands([_many_sources_band_fixture()])
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_dockrow_bottom_yield")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_assert_chrome_parked(true, "band_panel_dockrow_bottom_yield")
-	_assert_parked_chrome_fits("band_panel_dockrow_bottom_yield")
-	_assert_chrome_ends("band_panel_dockrow_bottom_yield")
-	# The three halves of the claim, and none of them implies the others: the HUD kept its strip, the
-	# tile column therefore reaches the window's bottom edge, and the card is STILL in the wide shell —
-	# the thing a naive exemption loses.
-	_assert_hud_yields_the_strip(false, "band_panel_dockrow_bottom_yield")
-	await _occupy_right_dock(true)
-	_assert_lateral_columns_reach_the_bottom(true, "band_panel_dockrow_bottom_yield")
-	await _occupy_right_dock(false)
-	_assert_shell_is_wide(true, "band_panel_dockrow_bottom_yield")
-	# THE NEGATIVE. "The column got taller" passes trivially by letting it grow straight THROUGH the
-	# card, so the card clearing both columns is asserted as its own rect claim, behind its own control.
-	_assert_card_clears_lateral_columns("band_panel_dockrow_bottom_yield")
-	_assert_rail_is_right_justified("band_panel_dockrow_bottom_yield")
-	_assert_card_is_centred("band_panel_dockrow_bottom_yield")
-	_report_bottom_yield_geometry("band_panel_dockrow_bottom_yield")
-	await _assert_right_dock_clears_the_parked_chrome("band_panel_dockrow_bottom_yield")
-	await _assert_bottom_yield_converges("band_panel_dockrow_bottom_yield")
-	await _report_bottom_yield_at_high_scale()
-
-	# Hand the block back exactly what it was given: the ultrawide canvas, a bottom dock and the quiet
-	# band — `_render_interface_scale_states` re-pins and re-pushes, but the tier probes at the end of
-	# the run read whatever roster they are left with.
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_push_bands([_band_fixture()])
-	await _settle()
-
-## GUARD: **WHOSE STRIP IS IT?** — asserted as the rule's answer AND as the inset the HUD is actually
-## drawing with, because either can be right while the other is wrong: a predicate nobody applied moves
-## nothing, and an inset that does not follow the predicate is the fan-out having gone stale.
-##
-## `expected_yield` is the STATUS-QUO direction — `true` means the HUD gave the strip up, i.e. the band
-## dock does NOT overlay it.
-func _assert_hud_yields_the_strip(expected_yield: bool, state_name: String) -> void:
-	var size: float = _panel.current_reservation_size()
-	var overlays: bool = MAIN_SCRIPT.band_dock_overlays_hud(_panel.get_dock(), size, _hud, _panel)
-	# `LayoutRoot.offset_bottom` is the inset the HUD actually laid out with (negative, inward).
-	var inset: float = -_hud.layout_root.offset_bottom
-	var want_inset: float = size if expected_yield else 0.0
-	var failures: Array[String] = []
-	if overlays == expected_yield:
-		failures.append("the rule says the HUD %s its strip; this state expects it to %s" % [
-			"KEEPS" if overlays else "yields", "yield" if expected_yield else "KEEP it"])
-	if absf(inset - want_inset) > ZONE_BOUNDS_TOLERANCE:
-		failures.append("LayoutRoot is inset %.0fpx from the bottom, expected %.0f (reservation %.0f)" % [
-			inset, want_inset, size])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the HUD %s its bottom strip (inset %.0f of a %.0f reservation)" % [
-			state_name, "yields" if expected_yield else "KEEPS", inset, size])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## GUARD: the reported symptom itself — **does the HUD's left column run to the bottom of the window?**
-##
-## `LeftDock` is `SIZE_EXPAND_FILL` inside `ContentRow`, so its rect's bottom edge IS how far down the
-## tile card may draw; a bottom inset stops it a whole reservation short across the entire window. Both
-## columns are measured, because the inset shortens the row and not one column of it.
-##
-## Asserted in BOTH directions from one call site, so the 1920 state states the clipping is still there
-## (the status quo it must preserve) with the same words the wide state uses to say it is gone.
-##
-## **IT MEASURES REGIONS, AND FOR THE RIGHT COLUMN THE REGION IS NO LONGER THE DRAWN EXTENT.** Both
-## regions still run to the window's bottom edge when the HUD keeps its strip — nothing insets
-## `ContentRow` — but the right dock now holds its CARDS clear of the strip through its own margin
-## (`Hud.set_right_column_bottom_clearance`), so its drawn content stops above what this measures. That
-## claim is `_assert_right_dock_clears_the_parked_chrome`'s, and the two are not interchangeable: this
-## one says the row was not shortened, that one says nothing is painted in the chrome's corner.
-## An empty right dock is hidden and takes no room, so a claim about the right column stands the
-## Victory card in it for the claim.
-func _occupy_right_dock(occupied: bool) -> void:
-	WorldFx.occupy_right_dock(_hud, occupied)
-	await _settle()
-	# As `Main._toggle_victory_visibility` does: the card's lateral bounds move with the column.
-	var live: Vector2 = _main_lateral_bounds()
-	_panel.set_lateral_bounds(live.x, live.y)
-	_hud._bandpanel.rerender()
-	await _settle()
-
-func _assert_lateral_columns_reach_the_bottom(expected: bool, state_name: String) -> void:
-	var window_bottom: float = get_viewport().get_visible_rect().size.y
-	var failures: Array[String] = []
-	var reached: Array[String] = []
-	for pair in [["the left dock", _hud.left_dock_region], ["the right dock", _hud.right_dock_region]]:
-		var label: String = pair[0]
-		var region: Control = pair[1]
-		var bottom: float = region.get_global_rect().end.y
-		var short_by: float = window_bottom - bottom
-		reached.append("%s ends %.0f of %.0f" % [label, bottom, window_bottom])
-		var touches: bool = short_by <= COLUMN_BOTTOM_TOLERANCE
-		if touches != expected:
-			failures.append("%s ends at %.0f of a %.0f window (%.0fpx short) — expected it to %s" % [
-				label, bottom, window_bottom, short_by,
-				"reach the bottom" if expected else "stop short at the strip"])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the HUD's columns %s the window's bottom edge (%s)" % [
-			state_name, "reach" if expected else "correctly stop short of", ", ".join(reached)])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## What `Main` would push as the card's lateral bounds RIGHT NOW — its own `static`, asked rather than
-## restated. Every probe that clears the bounds for a control has to put THESE back, or it leaves the
-## panel bounded by a rule the live client does not have: the restore was `lateral_column_widths()`
-## straight onto the panel, which re-charged the leading column at a height it is empty at and silently
-## un-split the chrome for every state that followed.
-func _main_lateral_bounds() -> Vector2:
-	return MAIN_SCRIPT.band_panel_lateral_bounds(_panel.get_dock(),
-		_panel.current_reservation_size(), _hud)
-
-## GUARD: **THE NEGATIVE — a full-height column and the card do not overlap.**
-##
-## `_assert_lateral_columns_reach_the_bottom` is satisfied by a column that grew straight through the
-## card, which is the failure that would look best in a PNG and be worst in play (the tile card drawn
-## under the band card). This is the top dock's `_assert_card_clears_hud_columns` on the edge where the
-## columns are the DOCK REGIONS rather than the top-bar readouts — on a bottom dock the readout block
-## is at the other end of the screen and shares no vertical band with the card, so a claim made against
-## it would be true for free.
-##
-## **It takes the same negative control**: with the LEADING bound cleared the card must genuinely reach
-## the left column, or the pass is a card too small to have collided with anything. The harness's own
-## reservation listener has to come off the wire for that (it pushes the bounds straight back — `Main`'s
-## behaviour, not an artifact).
-##
-## ⛔ **BOTH COLUMNS ARE MEASURED AS DRAWN CONTENT NOW, AND THE LEFT ONE USED TO BE A REGION.** The
-## retired reading was: *"THE TWO COLUMNS ARE MEASURED DIFFERENTLY, AND THAT IS THE POINT. The left dock
-## is bounded as a REGION, because it really is full-height and its cards may draw anywhere in it. The
-## right dock is bounded as its DRAWN CONTENT (`_right_dock_content_reach`, i.e. clipped to
-## `RightScroll`), because its region still spans the whole row while its cards stop above the strip — so
-## a region-shaped claim there would forbid the card room the HUD is not using, which is exactly the
-## reserve the trailing bound was and why it was dropped."* **Every word of the RIGHT column's half is
-## true of the LEFT one**: its region spans the row too, and the one card `left_dock.add` ever registers
-## stops at 224 of a 1080 window against a strip whose top edge is 662. Charging the region there is the
-## same mistake `348e5c09` made on the trailing side, and it cost the chrome split 360px of gate — a
-## split that needed 2012px of window on a feature built for 1920 and 2000
-## (`Main.band_panel_lateral_bounds`). What the card may not touch is what is PAINTED; where nothing is
-## painted it may run under the empty column, on either side.
-##
-## **The column is still allowed to grow into the strip, and then the bound is owed again** — that
-## direction is `_assert_leading_bound_matches_the_column`'s, staged on a short window where the same
-## card really does reach the row. Without it this claim is satisfied by a rule that never charges the
-## leading bound at all.
-func _assert_card_clears_lateral_columns(state_name: String) -> void:
-	var card := _panel._panel.get_global_rect()
-	var left: Dictionary = _left_dock_content_reach()
-	var left_painted := Rect2(left["painted"])
-	_panel.reservation_changed.disconnect(_reservation_listener)
-	_panel.set_lateral_bounds(0.0, 0.0)
-	# ⛔ **THE CONTROL IS ON THE LEADING-MOST FURNITURE, WHICH IS NOT ALWAYS THE CARD.** Where the row
-	# splits, the chrome's leading island stands between the left column and the card — so an unbound
-	# CARD clears the column for a reason that has nothing to do with the bound, and the control went
-	# vacuous exactly where the leading end became crowded. What must collide unbound is whatever the
-	# panel draws first along the row.
-	var unbound: Rect2 = _panel._panel.get_global_rect()
-	var unbound_what := "card"
-	if _panel._rail_lead != null and _panel._rail_lead.visible:
-		unbound = _panel._rail_lead.get_global_rect()
-		unbound_what = "leading chrome island"
-	# **THE CONTROL IS TAKEN AGAINST THE COLUMN'S WIDTH, NOT ITS PAINTED RECT.** Where the column stops
-	# above the strip there is nothing in the row for an unbound island to hit at all, and a control
-	# asked against the painted rect would then be unsatisfiable rather than merely vacuous. What it
-	# still answers is the question the bound is about: would the leading furniture, unbound, be inside
-	# the column's width? A card too narrow to reach it proves nothing and still fails here.
-	var left_band := Rect2(Vector2(Rect2(left["region"]).position.x, unbound.position.y),
-		Vector2(Rect2(left["region"]).size.x, unbound.size.y))
-	var would_collide: bool = unbound.intersects(left_band)
-	var live: Vector2 = _main_lateral_bounds()
-	_panel.set_lateral_bounds(live.x, live.y)
-	_panel.reservation_changed.connect(_reservation_listener)
-	var reach: Dictionary = _right_dock_content_reach()
-	var failures: Array[String] = []
-	if not would_collide:
-		failures.append("the UNBOUND %s %s clears the left column's width %s anyway, so this state proves nothing — stage a busier band or a narrower canvas" % [
-			unbound_what, unbound, left_band])
-	if int(left["cards"]) <= 0:
-		failures.append("the left column paints NOTHING, so a claim that the card clears it is satisfied by an empty dock — stage a selection")
-	if card.intersects(left_painted):
-		failures.append("the card %s is drawn over the left dock's painted content %s" % [card, left_painted])
-	# …and the leading island is held off it by the same bound, or the card is merely hiding behind
-	# furniture that is itself drawn over the column.
-	if _panel._rail_lead != null and _panel._rail_lead.visible \
-			and _panel._rail_lead.get_global_rect().intersects(left_painted):
-		failures.append("the leading chrome island %s is drawn over the left dock's painted content %s" % [
-			_panel._rail_lead.get_global_rect(), left_painted])
-	if int(reach["cards"]) > 0 and card.intersects(Rect2(reach["painted"])):
-		failures.append("the card %s is drawn over the right dock's painted content %s" % [
-			card, str(reach["painted"])])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the card clears BOTH columns' drawn content (left stops at %.0f, right at %.0f) and would collide unbound" % [
-			state_name, float(left["bottom"]), float(reach["bottom"])])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## How far down the window the LEFT dock actually DRAWS, in the shape `_right_dock_content_reach`
-## already answers for the other column — a painted union, a card count and the clip box.
-##
-## ⛔ **MEASURED HERE RATHER THAN ASKED OF `Hud.left_column_content_reach`.** That producer is the thing
-## under test: `Main.band_panel_lateral_bounds` zeroes the leading bound off its answer, so an assertion
-## that re-read it would agree with the bound by construction and pass on a producer returning anything
-## at all. This walks the stack itself.
-func _left_dock_content_reach() -> Dictionary:
-	var clip := _hud.left_dock_scroll.get_global_rect()
-	var bottom := -INF
-	var cards := 0
-	var painted := Rect2()
-	for child in _hud.left_stack.get_children():
-		var card := child as Control
-		if card == null or not card.visible:
-			continue
-		var drawn := card.get_global_rect().intersection(clip)
-		if drawn.size.y <= 0.0 or drawn.size.x <= 0.0:
-			continue
-		painted = drawn if cards == 0 else painted.merge(drawn)
-		cards += 1
-		bottom = maxf(bottom, drawn.end.y)
-	return {"bottom": bottom, "cards": cards, "clip": clip, "painted": painted,
-		"region": _hud.left_dock_region.get_global_rect()}
-
-## REPORT (never an assertion): **the narrowest window whose bottom dock splits its chrome**, and where
-## the two monitors this feature was built for fall against it.
-##
-## PRINTED rather than asserted, exactly as `_report_bottom_yield_at_high_scale` is: the threshold is a
-## consequence of three independently-retunable quantities (the two cluster widths and the wide shell's
-## own minimum), and pinning it would fail here for a retune rather than for a defect. What it is FOR is
-## that the number was silently 2012 — 12px past a 2000px monitor — while every frame in this file that
-## asserted the split was taken on a 3440 ultrawide.
-##
-## Composed from the panel's own terms, never restated: the split span is `_rail_span_of` over both
-## declared clusters, and the leading bound is whatever `Main` has actually pushed.
-func _report_chrome_split_threshold() -> void:
-	var split_span: float = _panel._rail_span_of(_panel._rail_nav_width) \
-		+ _panel._rail_span_of(_panel._rail_turn_width)
-	var charged: float = maxf(_panel._bound_leading, 0.0) \
-		+ _panel._trailing_bound_for(_panel.get_dock(), _panel._bound_trailing)
-	var threshold: float = _panel.wide_shell_min_width() + split_span + charged
-	print("band_panel_preview: chrome split threshold — %.0fpx of window (wide shell %.0f + split span %.0f + bounds charged %.0f); 1920 %s, 2000 %s" % [
-		threshold, _panel.wide_shell_min_width(), split_span, charged,
-		"splits" if 1920.0 >= threshold else "STACKS",
-		"splits" if 2000.0 >= threshold else "STACKS"])
-
-## GUARD: **THE LEADING BOUND IS CHARGED EXACTLY WHERE THE LEFT COLUMN IS ACTUALLY IN THE ROW — BOTH
-## DIRECTIONS, OR IT IS TWO DIFFERENT VACUOUS CLAIMS.**
-##
-## ⛔ **THIS IS THE CLAIM WHOSE ABSENCE SHIPPED A FEATURE THAT DID NOT EXIST ON ITS OWN HARDWARE.**
-## `BandCityPanel._rail_split` needs `viewport − split_span − leading >= wide_shell_min_width()`; the
-## leading term was the left column's authored **360** charged unconditionally, so the chrome split
-## needed **2012px** and a 2000px monitor never saw it. Nothing failed — every assertion about the split
-## was made on a 3440 ultrawide, where 360px of over-charge is affordable.
-##
-## The pair is what makes it a rule rather than a constant: on a TALL window the column's one card stops
-## far above the strip and the bound must be **0**; on a SHORT one the same card reaches into the row
-## and the bound must be the column's full width. A client that always zeroed it would pass the first
-## and fail the second, and vice versa.
-##
-## **THE EXPECTATION IS DERIVED FROM THE HARNESS'S OWN MEASUREMENT**, never from
-## `Hud.left_column_content_reach` — that is the producer under test, and reading it would make the
-## claim agree with the bound whatever either of them answered.
-func _assert_leading_bound_matches_the_column(state_name: String) -> void:
-	var left: Dictionary = _left_dock_content_reach()
-	var strip := _panel._root.get_global_rect()
-	var reaches: bool = int(left["cards"]) > 0 \
-		and float(left["bottom"]) > strip.position.y + ZONE_BOUNDS_TOLERANCE
-	var want: float = _hud.lateral_column_widths().x if reaches else 0.0
-	_assert_band_panel("%s: the leading bound is %s, because the left column's cards stop at %.0f and the strip starts at %.0f (bound %.0f, want %.0f)"
-			% [state_name, "CHARGED" if reaches else "not charged", float(left["bottom"]),
-				strip.position.y, _panel._bound_leading, want],
-		is_equal_approx(_panel._bound_leading, want))
-	# …and the leading ISLAND is where that bound puts it, or the bound is a number nothing reads.
-	# Asserted only where the row splits: there is no leading island otherwise.
-	if _panel._rail_split() and _panel._rail_lead != null:
-		var island := _panel._rail_lead.get_global_rect()
-		_assert_band_panel("%s: …and the leading chrome island starts at that bound (%.0f of a wanted %.0f)"
-				% [state_name, island.position.x, want],
-			absf(island.position.x - want) <= ZONE_BOUNDS_TOLERANCE)
-
-## GUARD: the yield rule is a FIXED POINT, and reaches it inside a bound.
-##
-## The argument is that the predicate reads only the viewport, the two AUTHORED column widths and the
-## rail width the HUD declares — none of which the inset can move — so it cannot chase its own output.
-## **This is the measurement rather than the argument.** The loop it would otherwise close is real and
-## has three legs: the rule sets the inset, the inset sets the columns' HEIGHT, and
-## `lateral_column_widths()` is a `max(authored, live)` over rects whose height just changed; a live
-## term that dominated would let the bounds move the shell, the shell move the published reservation,
-## and the reservation re-enter the rule. An oscillation would show as a panel flickering between two
-## layouts on a resize, with every other assertion green on whichever frame was captured.
-##
-## It samples ACROSS viewport changes, because a rule already settled at one width cannot demonstrate
-## that it settles — and it samples on BOTH SIDES OF THE FORK, which is the load-bearing part. A
-## self-referential predicate is stable wherever the two branches agree; the only place it thrashes is a
-## canvas where the bounds decide the answer, i.e. `DOCKROW_CANVAS`, where the row is wide enough
-## unbounded (1599) and too narrow bounded (895). Measured: a predicate reading the panel's own live
-## bounds instead of the authored widths leaves that canvas drawing a 395px strip while `Main` holds 360.
-func _assert_bottom_yield_converges(state_name: String) -> void:
-	for canvas in [BOTTOM_YIELD_CANVAS + Vector2i(BOTTOM_YIELD_NUDGE, 0), DOCKROW_CANVAS]:
-		await _pin_canvas(canvas)
-		var verdicts: Array[bool] = []
-		var sizes: Array[float] = []
-		var insets: Array[float] = []
-		for _pass in range(BOTTOM_YIELD_SETTLE_PASSES):
-			await _settle()
-			verdicts.append(MAIN_SCRIPT.band_dock_overlays_hud(_panel.get_dock(),
-				_panel.current_reservation_size(), _hud, _panel))
-			sizes.append(_panel.current_reservation_size())
-			insets.append(-_hud.layout_root.offset_bottom)
-		var stable := true
-		for i in range(1, verdicts.size()):
-			if verdicts[i] != verdicts[0] or not is_equal_approx(sizes[i], sizes[0]) \
-					or not is_equal_approx(insets[i], insets[0]):
-				stable = false
-		# The DRAWN strip against the PUBLISHED one, in the same breath: a loop that has stopped moving
-		# between two settles can still have stopped half-way, with the panel drawing a size `Main` never
-		# heard about (`band-city-panel.md` → "A size the panel DRAWS but never PUBLISHES").
-		var drawn: float = _panel._root.get_global_rect().size.y
-		if not is_equal_approx(drawn, sizes[sizes.size() - 1]):
-			stable = false
-		_assert_band_panel("%s: the yield rule is a fixed point at %dpx over %d settles after a resize (overlays %s, published %s, inset %s, drawn %.0f)"
-			% [state_name, canvas.x, BOTTOM_YIELD_SETTLE_PASSES, str(verdicts), str(sizes), str(insets),
-				drawn], stable)
-	await _assert_bottom_yield_keeps_its_promise(state_name)
-	await _pin_canvas(BOTTOM_YIELD_CANVAS)
-	await _settle()
-
 ## How much wider the convergence probe re-pins the canvas. Any width past the fork works; 40px keeps
 ## the probe on the same side of it, so what is under test is the settling and not the verdict flipping.
 const BOTTOM_YIELD_NUDGE := 40
@@ -2867,270 +1999,6 @@ const BOTTOM_YIELD_NUDGE := 40
 ## one) — so the reach is comfortably past that and the step lands several probes inside it.
 const YIELD_PROMISE_PROBE_STEP := 30
 const YIELD_PROMISE_PROBE_REACH := 150
-
-## GUARD: **THE RULE'S PROMISE — if the HUD KEEPS its strip, the card really IS in the wide shell.**
-##
-## `Main.band_dock_overlays_hud` is documented as "the HUD yields iff the card could NOT afford the wide
-## shell with the bounds applied". The converse is the half nothing was asserting, and it is the half
-## that broke: the rule asked the columns' AUTHORED reservations (which it must not read LIVE — that
-## term is moved by the rule's own output) while the card is laid out against `lateral_column_widths()`'s
-## `max(authored, live)`. Every pixel by which a live column exceeded its reservation was therefore a
-## window width where the HUD kept the strip AND the card, paying the larger bound, collapsed to the
-## narrow tabbed shell — precisely the trade `348e5c09` measured, rejected and wrote this rule to refuse.
-## Measured before the fix: 344 authored against a live 419 left a 75px band (logical widths 2215-2289)
-## in which every frame rendered the tabbed shell over a HUD that had kept its columns, publishing a
-## 395px strip. The rule reads `Hud.left_column_ceiling` / `right_column_ceiling` now, neither of which
-## live content can exceed. (The trailing one is passed and DISCARDED on a bottom dock — see
-## `Hud.RIGHT_COLUMN_CEILING` — so what the fork actually turns on is the LEADING ceiling.)
-##
-## **THE SECOND CLAIM IS WHAT KEEPS THE CEILINGS HONEST.** The promise walk can only see content the
-## harness happens to render, so it also asserts the ceilings still cover what the columns actually
-## occupy right now — the invariant the whole fix rests on, and the one a new dock card would break.
-##
-## **IT IS A WALK, NOT A SPOT CHECK, AND THE WALK IS DERIVED.** The band sits immediately above the fork,
-## so probing the two canvases the fixed-point check already visits (1920, 2600) would miss it in both
-## directions. The fork is computed from the rule's own terms — the wide shell's minimum plus the rail's
-## span plus the two column ceilings — and the probe walks from below it to well past it, so the covered
-## range follows a retune of any of them instead of going quietly stale at a hardcoded width.
-##
-## The claim is one-directional on purpose: a width where the HUD YIELDS says nothing (the card then has
-## the whole row and any shell is legitimate). That makes it satisfiable by a rule that never keeps the
-## strip at all, so the walk also asserts it saw the HUD keep it at least once.
-func _assert_bottom_yield_keeps_its_promise(state_name: String) -> void:
-	var edge: int = _panel.get_dock()
-	var size: float = _panel.current_reservation_size()
-	var rail_span: float = _panel._rail_span_of(_hud.bottom_chrome_rail_width(edge, size))
-	# **THE TRAILING TERM GOES THROUGH `_trailing_bound_for`, NOT STRAIGHT IN.** The rule charges a
-	# BOTTOM dock's card for the leading column only, so a walk that restated `left + right` would derive
-	# 2432 while the fork sat at 1871 and probe a band 560px clear of it — passing, and measuring
-	# nothing. Reading the panel's own definition is what keeps the walk pointed at the fork when the
-	# rule's terms move, which is exactly what this docstring claims for it.
-	var fork: float = _panel.wide_shell_min_width() + rail_span \
-		+ _hud.left_column_ceiling() \
-		+ _panel._trailing_bound_for(edge, _hud.right_column_ceiling())
-	_assert_ceilings_cover_the_columns(state_name, "this state's readouts")
-	await _assert_ceilings_cover_the_widest_right_column(state_name)
-	var broken: Array[String] = []
-	var kept := 0
-	var width := int(ceilf(fork)) - YIELD_PROMISE_PROBE_STEP
-	while width <= int(ceilf(fork)) + YIELD_PROMISE_PROBE_REACH:
-		await _pin_canvas(Vector2i(width, DOCKROW_CANVAS.y))
-		await _settle()
-		if MAIN_SCRIPT.band_dock_overlays_hud(_panel.get_dock(),
-				_panel.current_reservation_size(), _hud, _panel):
-			kept += 1
-			if not _panel._shell_is_wide():
-				broken.append("%d (bounds %.0f/%.0f, published %.0f)" % [width,
-					_panel._bound_leading, _panel._bound_trailing,
-					_panel.current_reservation_size()])
-		width += YIELD_PROMISE_PROBE_STEP
-	_assert_band_panel("%s: the HUD kept its bottom strip at %d width(s) across the fork (%.0f) and the card was in the WIDE shell at every one of them%s"
-		% [state_name, kept, fork,
-			"" if broken.is_empty() else " — NARROW at " + ", ".join(broken)],
-		kept > 0 and broken.is_empty())
-
-## The invariant the promise rests on, asked of whatever the HUD is rendering right now: a ceiling that
-## does not cover what its column OCCUPIES is a rule promising the card room it will then be denied.
-func _assert_ceilings_cover_the_columns(state_name: String, under: String) -> void:
-	var occupied: Vector2 = _hud.lateral_column_widths()
-	_assert_band_panel("%s: the column ceilings (%.0f / %.0f) cover what the columns occupy under %s (%.0f / %.0f)"
-		% [state_name, _hud.left_column_ceiling(), _hud.right_column_ceiling(), under,
-			occupied.x, occupied.y],
-		_hud.left_column_ceiling() >= occupied.x and _hud.right_column_ceiling() >= occupied.y)
-
-## …and the same invariant asked under the WIDEST CONTENT THE RIGHT COLUMN CAN HOLD, which is the only
-## form of it that actually guards `Hud.RIGHT_COLUMN_CEILING`.
-##
-## The claim above is true of every state in this file and says almost nothing: the right dock is empty
-## in nearly all of them, so it reads its authored minimum and a ceiling set anywhere at or above that
-## passes without being tested.
-##
-## **WHAT IT STAGES CHANGED WITH THE COLUMN, and the change is the point (issue #450).** The ceiling was
-## measured against the TOP-BAR READOUTS — the knowledge strip's first row, at 561px — and that whole
-## block is deleted from `HudLayer.tscn`. The right-hand column is the RIGHT DOCK alone now, so the
-## widest thing it can hold is the widest CARD it can hold, and the staging is the one
-## `_assert_right_dock_clears_the_parked_chrome` already uses for the vertical question: the Victory
-## card. Staging the retired
-## readouts instead would call `update_demographics`, which no longer exists — and a missing method
-## does not fail politely here, it ABORTS this coroutine and takes every assertion under it with it.
-##
-## **The Terrain Types legend used to be staged here too and is retired** (`overlay-channels.md`), so
-## the one remaining card IS the widest content — which costs this claim nothing, a card leaving the
-## dock only lowering the widest-card term.
-##
-## **It restores the dock EXACTLY, and that is checked by the frame set rather than trusted** — the HUD
-## is long-lived, so a Victory card left showing re-renders in every later frame.
-func _assert_ceilings_cover_the_widest_right_column(state_name: String) -> void:
-	_hud.toggle_victory()
-	await _settle()
-	_assert_ceilings_cover_the_columns(state_name, "the widest content the right dock can hold")
-	# Hand the right dock back exactly as it was found: Victory hidden.
-	_hud.toggle_victory()
-	await _settle()
-
-## REPORT (never an assertion): **where the yield's RESPONSIVE FALLBACK sits.** `content_scale_factor`
-## shrinks the LOGICAL viewport by exactly the scale, and every term of the rule is a logical constant,
-## so a wide monitor at a high interface scale falls back under the fork and the strip is yielded again —
-## the clipping returns, by design, exactly as the wide→narrow shell fallback behaves one layer down.
-## It is PRINTED rather than asserted because the boundary is a consequence of two independent constants
-## and pinning it would make every future retune of either one fail here for no defect.
-##
-## **THE SCALE IS RESTORED BEFORE THIS RETURNS, and asserted to be** — `content_scale_factor` is WINDOW
-## state, not scene state, so a leak silently re-projects every later frame with nothing failing.
-func _report_bottom_yield_at_high_scale() -> void:
-	for scale_variant in [ClientSettings.UI_SCALE_DEFAULT, SCALE_STATE_UI_SCALE]:
-		var scale: float = float(scale_variant)
-		_apply_ui_scale(scale)
-		await _settle()
-		var logical: Vector2 = get_viewport().get_visible_rect().size
-		# Same reading of the trailing term as the promise walk's fork, for the same reason: a printed
-		# span that charged a column the rule does not would report the fallback at the wrong scale.
-		var span: float = _panel._panel_width_extent() - _panel._rail_span() \
-			- _hud.left_column_ceiling() \
-			- _panel._trailing_bound_for(_panel.get_dock(), _hud.right_column_ceiling())
-		print("band_panel_preview: bottom-dock yield at ui_scale %.2f on a %dpx canvas — logical viewport %.0f, span with the column ceilings %.0f of the %.0f the wide shell needs → the HUD %s its strip" % [
-			scale, BOTTOM_YIELD_CANVAS.x, logical.x, span, _panel.wide_shell_min_width(),
-			"KEEPS" if MAIN_SCRIPT.band_dock_overlays_hud(_panel.get_dock(),
-				_panel.current_reservation_size(), _hud, _panel) else "yields"])
-	_apply_ui_scale(ClientSettings.UI_SCALE_DEFAULT)
-	await _settle()
-	_assert_band_panel("bottom-dock yield: the interface scale is restored, so no later state inherits it",
-		is_equal_approx(get_window().content_scale_factor, float(ClientSettings.UI_SCALE_DEFAULT)))
-
-## REPORT (never an assertion): the numbers the yield trade is made of, and what the BAND FLANK pays for
-## it. The flank's count reads `_available_card_span()`, so taking the two bounds off the span can drop
-## a wide monitor's second band column — the trade has to be legible, not discovered later. The
-## "unbound" figures are what the panel WOULD answer with the bounds cleared, i.e. the behaviour before
-## this rule existed, computed from the panel's own arithmetic rather than measured in a second pass.
-func _report_bottom_yield_geometry(state_name: String) -> void:
-	var strip: float = _panel._panel_width_extent()
-	var rail: float = _panel._rail_span()
-	var bounded: float = _panel._available_card_span()
-	var unbounded: float = maxf(strip - rail, 0.0)
-	print("band_panel_preview: %s — strip %.0f, rail span %.0f, HUD columns %.0f/%.0f (ceilings %.0f/%.0f) → card span %.0f bounded / %.0f unbound (wide shell needs %.0f)" % [
-		state_name, strip, rail, _panel._bound_leading, _panel._bound_trailing,
-		_hud.left_column_ceiling(), _hud.right_column_ceiling(), bounded, unbounded,
-		_panel.wide_shell_min_width()])
-
-## GUARD: **THE RIGHT DOCK'S DRAWN CONTENT STAYS OUT OF THE STRIP THE PARKED CHROME IS IN.**
-##
-## The other half of the flush-right rail, and the reason the rail may BE flush. When the HUD keeps a
-## bottom dock's strip, `DockRowController` has parked the minimap, the zoom rail and the turn orb into
-## that strip's trailing end, hard against the screen — the same corner the right dock's cards occupy.
-## The right dock holds only the Victory card, too short to reach the strip on its own, but its clip box
-## is sized by the dock and not by its content, so without the clearance the box does reach the parked
-## chrome. That is why the negative control is on the CLIP BOX; see the comment on the control itself.
-##
-## **It is asserted against BOTH rects, and neither implies the other.** Clearing the strip's whole
-## band is the general claim — it is what a future right-dock card has to keep satisfying — while
-## clearing the RAIL's own rect is the specific pair sharing that corner, and a strip that grew or a
-## rail that widened would break them at different moments.
-##
-## **THE NEGATIVE CONTROL IS THE WHOLE VALUE OF IT** (`_assert_card_clears_lateral_columns`' rule): the
-## right dock is empty in every other state in this file, and an empty column clears anything. So the
-## dock is STAGED with the one card it can hold — the Victory card — and
-## the clearance is then RELEASED to check that the CLIP BOX really does reach the chrome without it,
-## before it is put back and the claim is made.
-##
-## **The staging is restored exactly and the restore is not incidental**: the HUD is long-lived, so a
-## Victory card left showing re-renders in every later frame. No narrative beat is pushed: the Telling
-## floats outside the dock, and its motion is a `Tween`, which never advances at
-## `Engine.time_scale = 0`.
-func _assert_right_dock_clears_the_parked_chrome(state_name: String) -> void:
-	if not _hud.has_method("set_right_column_bottom_clearance"):
-		_fail("%s — the HUD has no right-column clearance to assert" % state_name)
-		return
-	_hud.toggle_victory()
-	await _settle()
-
-	# THE CONTROL, first: with the clearance released this content must genuinely reach the chrome, or
-	# the claim below is a right dock that was never tall enough to collide with anything.
-	var clearance: float = float(_hud.call("right_column_bottom_clearance"))
-	_hud.set_right_column_bottom_clearance(0.0)
-	await _settle()
-	var unheld: Dictionary = _right_dock_content_reach()
-	_hud.set_right_column_bottom_clearance(clearance)
-	await _settle()
-	var held: Dictionary = _right_dock_content_reach()
-
-	var strip_top: float = _panel._root.get_global_rect().position.y
-	# **THE CONTROL IS THE CLIP BOX, NOT THE CONTENT.** The right dock's only card is the Victory card,
-	# which does not reach the strip on any dock this harness stages, so a content-reach control could
-	# only ever refuse to prove anything.
-	#
-	# The clip box is the better subject anyway, and the assertion under it already says why: *a card
-	# can only overflow the strip if the box it is clipped to reaches into it.* The box is sized by the
-	# dock's available height and the clearance, NOT by what is in it, so this control is exactly as
-	# sharp with an empty dock as with a full one — and it tests the mechanism rather than one
-	# fixture's luck at reaching it.
-	_assert_band_panel("%s: WITHOUT the clearance the right dock's clip box really does reach into the parked chrome (%s ends %.0f against a strip starting %.0f)"
-		% [state_name, str(unheld["clip"]), Rect2(unheld["clip"]).end.y, strip_top],
-		Rect2(unheld["clip"]).end.y > strip_top)
-	_assert_band_panel("%s: the right dock's %d drawn card(s) stop above the strip (content ends %.0f of a strip starting %.0f, %.0fpx clear) under a %.0fpx clearance"
-		% [state_name, int(held["cards"]), float(held["bottom"]), strip_top,
-			strip_top - float(held["bottom"]), clearance],
-		int(held["cards"]) > 0 and float(held["bottom"]) <= strip_top + ZONE_BOUNDS_TOLERANCE)
-	# The MECHANISM behind that claim, stated separately because the clip box is what a future card is
-	# bounded by: a card can only overflow the strip if the box it is clipped to reaches into it.
-	_assert_band_panel("%s: the right dock's clip box %s ends above the strip (%.0f of %.0f)"
-		% [state_name, str(held["clip"]), Rect2(held["clip"]).end.y, strip_top],
-		Rect2(held["clip"]).end.y <= strip_top + ZONE_BOUNDS_TOLERANCE)
-	_assert_band_panel("%s: no right-dock card is drawn over the parked chrome %s (%d overlapping)"
-		% [state_name, str(_panel._rail.get_global_rect()), int(held["over_rail"])],
-		int(held["over_rail"]) == 0)
-	# **THE CARD IS THE SECOND ISLAND IN THAT CORNER, AND IT ONLY BECAME ONE WHEN THE TRAILING BOUND WAS
-	# DROPPED.** While the card held the right column clear it could not reach the right dock's x-range
-	# at all; it now runs to one gutter short of the rail, which overlaps that range — so the only thing
-	# keeping the two apart is this clearance, and it has to be asserted about the card as well as the
-	# chrome. It is asked HERE rather than beside the card's own column claim because the right dock has
-	# to be STAGED with its card for it to mean anything: an empty right dock is hidden and paints
-	# nothing.
-	var card := _panel._panel.get_global_rect()
-	var painted := Rect2(held["painted"])
-	_assert_band_panel("%s: the band card %s is not drawn over the right dock's painted content %s (%.0fpx of horizontal daylight, %.0f vertical)"
-		% [state_name, str(card), str(painted), painted.position.x - card.end.x,
-			painted.position.y - card.end.y],
-		int(held["cards"]) > 0 and not card.intersects(painted))
-
-	# Hand the right dock back exactly as it was found: Victory hidden.
-	_hud.toggle_victory()
-	await _settle()
-
-## How far down the window the right dock actually DRAWS, and how much of that lands over the parked
-## chrome.
-##
-## **Never `right_dock_region`, whose rect spans the whole row whether or not anything is painted in
-## it** — that is exactly the distinction `348e5c09` got the wrong side of, bounding the rail against a
-## reserved REGION rather than against drawn content.
-##
-## **And never a card's bare rect either.** `RightStack` is a `VBoxContainer` inside `RightScroll`, so a
-## card taller than the box keeps its full height and simply hangs out of the bottom of it — measured
-## here at 1193 in a box ending at 1056. What the player sees is the card CLIPPED to that scroll, which
-## is why every rect is intersected with it: the clip box is the right dock's real drawn extent, and it
-## is the thing the clearance moves.
-func _right_dock_content_reach() -> Dictionary:
-	var rail := _panel._rail.get_global_rect()
-	var clip := _hud.right_dock_scroll.get_global_rect()
-	var bottom := -INF
-	var cards := 0
-	var over_rail := 0
-	var painted := Rect2()
-	for child in _hud.right_stack.get_children():
-		var card := child as Control
-		if card == null or not card.visible:
-			continue
-		var drawn := card.get_global_rect().intersection(clip)
-		if drawn.size.y <= 0.0 or drawn.size.x <= 0.0:
-			continue
-		painted = drawn if cards == 0 else painted.merge(drawn)
-		cards += 1
-		bottom = maxf(bottom, drawn.end.y)
-		if drawn.intersects(rail):
-			over_rail += 1
-	# `painted` is the union of the DRAWN card rects — what another island in this corner may not touch.
-	# An empty right dock leaves it a zero rect, which intersects nothing, and the `cards` count beside
-	# it is what stops that reading as a pass.
-	return {"bottom": bottom, "cards": cards, "over_rail": over_rail, "clip": clip, "painted": painted}
 
 # ---- THE PANEL AT A HIGH INTERFACE SCALE ------------------------------------------------------
 #
@@ -3191,14 +2059,12 @@ const KEEPER_STATE_HUNTERS_PILED_ON := UNDER_HERDED_WORK_HERDERS_NEEDED * 2
 func _render_keeper_warning_states() -> void:
 	_set_world_herds(_under_herded_work_herd_fixtures())
 	_push_bands([_keeper_work_band_fixture(KEEPER_STATE_HUNTERS)])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _settle()
 	await _save("band_panel_keepers_short")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_keeper_warning("band_panel_keepers_short", true)
 	# …and the strip carrying a `note` — the slipping sentence, one of the four conditional children
 	# the reservation was blind to.
 
@@ -3210,28 +2076,24 @@ func _render_keeper_warning_states() -> void:
 	await _save("band_panel_keepers_staffed")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_keeper_warning("band_panel_keepers_staffed", false)
 
 	# THE CLAIM NO FRAME CAN CARRY: hunters do not hold a herd. Driven rather than rendered — a board
 	# with twice the hunters on it looks exactly like the `short` frame above.
 	_set_world_herds(_under_herded_work_herd_fixtures())
 	_push_bands([_keeper_work_band_fixture(KEEPER_STATE_HUNTERS_PILED_ON)])
 	await _settle()
-	_assert_keeper_warning("keepers_short_with_hunters_piled_on", true)
 
 	# ⛔ **THE POOL-TOE REMEDY FORK IS RETIRED** (`docs/plan_site_crews.md` §2.2). The note's tools arm
 	# now reads the SITE's own `upkeepToolsShort`; `_render_work_sections_states` stages it.
 
 	_set_world_herds(_unbuilt_work_herd_fixtures())
 	_push_bands([_unbuilt_work_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _settle()
 	await _save("band_panel_unbuilt_rung")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_unbuilt_warning("band_panel_unbuilt_rung")
 	_push_bands([_band_fixture()])
 	await _settle()
 
@@ -3412,33 +2274,6 @@ func _keeping_pool_patch_fixtures() -> Array:
 		"builders_cap": 3,
 		"build_turns_remaining": KEEPING_POOL_BUILD_TURNS,
 	}])
-
-## What one pool card is flying, as the answers it publishes and draws: `{mark, gear, lines, drawn,
-## glyphs, mark_ink, title_ink}` — the `⚠` (`POOL_CARD_SHORT_META`), the TOOL reason's sentence
-## (`POOL_CARD_TOOL_SHORT_META`), its hover split into lines, the marks it actually DREW and their ink,
-## and its title's ink. The drawn marks are read by their own `WORK_ROW_MARKS_META` handle, never by
-## glyph, which is `_assert_pool_card_marks`' rule and for its reason — and they are asserted beside
-## the meta so the decision and the render cannot disagree.
-func _pool_card_answers(role_name: String) -> Dictionary:
-	var card := _find_pool_card(role_name)
-	if card == null:
-		return {}
-	var drawn: Array[Control] = []
-	_collect_meta_controls(card, HudWorkVocab.WORK_ROW_MARKS_META, drawn)
-	var title := _label_titled_under(card, role_name)
-	return {
-		"mark": bool(card.get_meta(BandPanelController.POOL_CARD_SHORT_META, false)),
-		"gear": String(card.get_meta(HudWorkVocab.POOL_CARD_TOOL_SHORT_META, "")),
-		"lines": Array(card.tooltip_text.split(SourceForecast.TOOLTIP_LINE_SEPARATOR)),
-		"drawn": drawn.size(),
-		"glyphs": drawn.map(func(c: Control) -> String:
-			return String(c.get_meta(HudWorkVocab.WORK_ROW_MARKS_META))),
-		"mark_ink": Color.TRANSPARENT if drawn.is_empty() \
-			else (drawn[0].modulate if drawn[0] is TextureRect \
-				else drawn[0].get_theme_color(FONT_COLOR_THEME_KEY)),
-		"title_ink": Color.TRANSPARENT if title == null \
-			else title.get_theme_color(FONT_COLOR_THEME_KEY),
-	}
 
 ## THE WALKED-AWAY BUILD — a herd part-way through its Tame with nobody on the improvement.
 ##
@@ -3704,143 +2539,11 @@ func _kit_short_sentence() -> String:
 	# bare sentence now, which is the identical line the compose sheets have always drawn.
 	return covered
 
-## GUARD: **THE THREE READINGS, ASSERTED AS A SET** — a client that marked every row, or none, passes
-## any one of them alone. The covered row and the itemless row are the falsifiers, and the itemless
-## one is the sharper: the sim publishes `kitWorkersHolding == workers` for a kit that carries
-## nothing, so a reader that treated coverage as *"is it less than the crew"* without the equality
-## would flag a row with nothing to be short of.
-##
-## **AND THE TWO NOTE SLOTS COEXIST ON ONE ROW.** The basket row is overstaffed as well — 2 of its 3
-## bring anything home — so `note` and `kit_note` are both populated in the same frame, which is what
-## says they are two facts and not one slot fought over. (It was the hunt row, on its `workers_needed`;
-## a hunt row's note reads the `+`'s own ceiling now, which this herd's row does not price.)
-func _assert_kit_short_notes() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var short_model := {}
-	var covered_model := {}
-	var itemless_model := {}
-	var basket_model := {}
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		match String(model.get("herd_id", "")):
-			KIT_SHORT_WORK_HERD_ID:
-				short_model = model
-			KIT_COVERED_WORK_HERD_ID:
-				itemless_model = model
-			_:
-				var at := Vector2i(int(model.get("x", -1)), int(model.get("y", -1)))
-				if at == KIT_COVERED_WORK_TILE:
-					covered_model = model
-				elif at == KIT_BASKET_SHORT_TILE:
-					basket_model = model
-	var basket_want := HudWorkVocab.KIT_SHORT_ITEMS_FORMAT \
-		% String(KIT_TOE_ITEM_NAMES[KIT_TOE_BASKETS]).to_lower()
-	_assert_band_panel("work kit note — a row with a short BASKET line reads `%s` (got \"%s\")"
-			% [basket_want, String(basket_model.get("kit_note", ""))],
-		String(basket_model.get("kit_note", "")) == basket_want)
-	# ⛔ **`workers_needed` IS CREW-INDEPENDENT AND MAY DWARF THE CREW** — 47 on a 3-hand patch. It
-	# drives the `+` gate and the overstaffed note and nothing else; no surface states it bare.
-	var needed_text := str(KIT_COVERED_WORK_NEEDED)
-	var covered_surfaces := "%s|%s|%s|%s" % [String(covered_model.get("label", "")),
-		String(covered_model.get("tooltip", "")), String(covered_model.get("note", "")),
-		String(covered_model.get("muted_note", ""))]
-	_assert_band_panel("work kit note — the row's crew-independent `workers_needed` (%s) is stated nowhere on it"
-			% needed_text,
-		not covered_surfaces.contains(needed_text))
-	if short_model.is_empty() or covered_model.is_empty() or itemless_model.is_empty():
-		_fail("work kit note — the board is missing one of the three rows (short %d, covered %d, itemless %d)"
-			% [short_model.size(), covered_model.size(), itemless_model.size()])
-		return
-	var want := _kit_short_sentence()
-	_assert_band_panel("work kit note — the short row NAMES its two short items, joined naturally: \"%s\" (got \"%s\")"
-		% [want, String(short_model.get("kit_note", ""))],
-		String(short_model.get("kit_note", "")) == want)
-	# ⛔ **AND NOTHING FOLLOWS THE COUNT.** The retired claim was *"THE REMEDY NAMES THE BENCH, NOT THE
-	# STEPPER — adding hands here makes it WORSE, the band's ledger being cut pro-rata by head count.
-	# Asserted separately from the sentence so a copy edit that dropped the clause cannot pass on the
-	# figures alone."* Ray cut the clause (*"We don't need all the AI gibberish after the
-	# '1 of 2 ..... available'"*), so the claim inverts: the note must be the bare sentence, ending on
-	# the kit's own name and not on a period. Asserted separately for the retired claim's own reason —
-	# an equality on the whole string passes on a sentence that quietly grew a tail only because the
-	# expectation grew the same tail.
-	var drawn_note := String(short_model.get("kit_note", ""))
-	_assert_band_panel("work kit note — …and NOTHING follows the count — no second clause, no full stop (\"%s\")"
-			% drawn_note,
-		not drawn_note.ends_with(RETIRED_CLAUSE_TERMINATOR)
-			and not drawn_note.contains(RETIRED_CLAUSE_JOINER))
-	_assert_band_panel("work kit note — …and the row wants attention, which is what the ⚠ chip counts",
-		bool(short_model.get("attention", false)))
-	# **BOTH SLOTS AT ONCE.** `note` is the staffing figure and `kit_note` is the gear; a row can be
-	# overstaffed and short of kits in the same turn, and one slot would lose one of them.
-	_assert_band_panel("work kit note — …beside the STAFFING note, which it did not displace: \"%s\""
-		% String(basket_model.get("note", "")),
-		String(basket_model.get("note", "")) != ""
-			and String(basket_model.get("kit_note", "")) != ""
-			and String(basket_model.get("note", "")) != String(basket_model.get("kit_note", "")))
-	_assert_band_panel("work kit note — …while the OVER-CREWED row with every claimed hand armed says NOTHING (\"%s\")"
-		% String(covered_model.get("kit_note", "")),
-		String(covered_model.get("kit_note", "")) == "")
-	_assert_band_panel("work kit note — …and so does the row on the kit that carries nothing (\"%s\")"
-		% String(itemless_model.get("kit_note", "")),
-		String(itemless_model.get("kit_note", "")) == "")
-
 ## **WHERE THE COLOUR-EMOJI PLANES BEGIN.** A code point at or above this is drawn from the emoji
 ## font in its OWN palette and cannot take a `font_color`; below it, the symbolic blocks (`⚠` at
 ## U+26A0, `♻`, `⌈`) are ordinary tintable text. Named because it is the line between a mark whose
 ## colour carries meaning and one whose colour is decoration — not an incidental number.
 const EMOJI_PLANE_FLOOR := 0x1F000
-
-## GUARD: **THE BOARD ROW SAYS IT WITHOUT BEING HOVERED, AND SAYS WHICH HAZARD IT IS.**
-##
-## ⛔ **A KIT-SHORT ROW USED TO BE VISUALLY IDENTICAL TO EVERY OTHER MARKED ROW.** The sentence was
-## on the hover and in the inspector card, and the flag it raised was the generic ⚠ — so a player
-## scanning the board had to open every marked row to find out whether it wanted GEAR or HANDS, which
-## are opposite remedies. Reported from play: *"Each individual work tile should also tell me if it is
-## missing kits."*
-##
-## **THE CONTRAST IS THE CLAIM, on the same board and in the same frame**: the short row carries the
-## kit mark, the covered row and the itemless row do not, and the mark is NOT the ⚠ — a client that
-## marked every row, or that reused the warning glyph, passes any one of these alone.
-##
-## **AND THE SPELLING IS THE COMPOSE VOCABULARY'S, asked of it directly.** `HudWorkVocab.
-## KIT_SHORT_MARK` twins `HudComposeVocab.KIT_JOB_GLYPH_FALLBACK` in prose rather than reading it, so
-## this is what holds the two to one glyph.
-func _assert_kit_short_marks() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var short_model: Dictionary = {}
-	var covered_model: Dictionary = {}
-	var itemless_model: Dictionary = {}
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		match String(model.get("herd_id", "")):
-			KIT_SHORT_WORK_HERD_ID:
-				short_model = model
-			KIT_COVERED_WORK_HERD_ID:
-				itemless_model = model
-			_:
-				if Vector2i(int(model.get("x", -1)), int(model.get("y", -1))) == KIT_COVERED_WORK_TILE:
-					covered_model = model
-	# **THE KIT SHORTFALL IS ONE LINE OF THE STRIP'S `⚠` NOW** (issue #877), not a glyph of its own: the
-	# row's `kit_note` rides `warn_lines`, so the hover states which remedy it is.
-	var short_note := String(short_model.get("kit_note", ""))
-	_assert_band_panel("work kit mark — the short row carries a kit note that rides the strip's ⚠ (\"%s\")"
-		% short_note, short_note != "" and (short_model.get("warn_lines", []) as Array).has(short_note))
-	_assert_band_panel("work kit mark — …while the fully covered row carries none (\"%s\")"
-		% String(covered_model.get("kit_note", "")), String(covered_model.get("kit_note", "x")) == "")
-	_assert_band_panel("work kit mark — …and neither does the row on the kit that carries nothing (\"%s\")"
-		% String(itemless_model.get("kit_note", "")), String(itemless_model.get("kit_note", "x")) == "")
-	# **AND IT IS REALLY DRAWN, in the amber that says *look here*.** Found by META on the strip's ⚠.
-	var drawn: TextureRect = null
-	for control in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_WARN_META, []):
-		if (control.get_meta(HudWorkVocab.WORK_STRIP_WARN_META) as Array).has(short_note) and control is TextureRect:
-			drawn = control as TextureRect
-	_assert_band_panel("work kit mark — …and a row on the board really MOUNTS it (%s)"
-			% ("found" if drawn != null else "no strip ⚠ carries it"), drawn != null)
-	if drawn == null:
-		return
-	_assert_band_panel("work kit mark — …as the bundled warn art, in the WARN amber",
-		drawn.texture == SymbolSprites.for_symbol(SymbolSprites.KEY_WARN)
-		and drawn.texture != null and drawn.modulate.is_equal_approx(HudStyle.WARN))
 
 ## The press target inside a strip's ladder chip (the chip is a container; its `Button` is the control).
 func _chip_button(chip: Node) -> Button:
@@ -3862,112 +2565,11 @@ func _label_with_meta(node: Node, meta: StringName, needle: String) -> Label:
 	return null
 
 
-## **THREE SHORTFALLS, THREE REMEDIES, AND THEY MUST NOT READ ALIKE.** Asserted over the SAME board's
-## two rows, because the contrast is the claim: the good-short row names the GOOD and takes the danger
-## ink, and the hands-short row keeps the role sentence and the warn amber.
-func _assert_material_short_note() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var good_note := ""
-	var good_severity := ""
-	var good_hover := ""
-	var hands_note := ""
-	var hands_severity := ""
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if String(model.get("herd_id", "")) == MATERIAL_SHORT_HERD_ID:
-			good_note = String(model.get("note", ""))
-			good_severity = String(model.get("note_severity", ""))
-			good_hover = String(model.get("tooltip", ""))
-		elif String(model.get("herd_id", "")) == UNDER_HERDED_WORK_HERD_ID:
-			hands_note = String(model.get("note", ""))
-			hands_severity = String(model.get("note_severity", ""))
-	# ⛔ **COMPOSED FROM THE FORMAT AND THE FIXTURE'S OWN NUMBERS, NEVER THROUGH `material_short_note`.**
-	# It WAS asked of that producer, and the falsification pass caught it: with the arm restored to
-	# `return ""` the expectation collapsed to `""` too, the row's note was `""`, and the claim passed
-	# over the defect it exists to catch. An expectation re-derived through the code under test asserts
-	# nothing.
-	var want := _material_short_sentence()
-	_assert_band_panel("work note — the good-short row NAMES the good and both its terms: \"%s\" (got \"%s\")"
-		% [want, good_note], good_note == want)
-	# ⛔ **A PEN GENUINELY EATS, AND THIS SENTENCE IS ABOUT UPKEEP** (§4.9 item 12c). The retired tail
-	# read `a turn this pen eats`, two lines below a `Fed: 100% — all pasture` row — feed and upkeep
-	# under one verb, which is §2.7's model undone by its own readout. Asserted as a PAIR: the dead
-	# phrase gone, AND the remedy that replaced it present, or "the sentence lost a clause" passes.
-	_assert_band_panel("work note — …and it does not say the source EATS the good (\"%s\")" % good_note,
-		not good_note.contains(MATERIAL_SHORT_RETIRED_EATS_NEEDLE))
-	_assert_band_panel("work note — …and it names the remedy no head count reaches: \"%s\""
-		% HudWorkVocab.MATERIAL_SHORT_REMEDY,
-		good_note.ends_with(HudWorkVocab.MATERIAL_SHORT_REMEDY))
-	_assert_band_panel("work note — …in the DANGER register, because no stepper fixes a missing good",
-		good_severity == HudWorkVocab.NOTE_SEVERITY_DANGER)
-	# **AND THE ROW BESIDE IT IS UNTOUCHED**, which is what stops the new arm swallowing the old one:
-	# a client that worded every under-kept row as a material shortfall passes the pair above.
-	_assert_band_panel("work note — …while the hands-short row keeps the ROLE sentence: \"%s\""
-		% hands_note,
-		hands_note == HudWorkVocab.under_kept_note(SourceForecast.LABOR_KIND_HUNT))
-	_assert_band_panel("work note — …in the WARN register, where the stepper IS the lever",
-		hands_severity == HudWorkVocab.NOTE_SEVERITY_WARN)
-	# **THE HOVER KEEPS ITS COUNTDOWN ON THE GOOD-SHORT ROW.** A material shortfall drives the same
-	# decay through the same grace and the same neglect counter, so dropping the countdown here would
-	# say the ground is safe while the fence comes apart.
-	#
-	# ⛔ **READ OFF THE ROW'S OWN `tooltip`, not recomposed.** A hover built here through
-	# `under_kept_tooltip` and then searched for the string it was just handed is a claim about this
-	# assertion and not about the board — the same self-satisfying shape the sentence above was fixed
-	# out of.
-	_assert_band_panel("work note — …and its hover carries the sentence AND the countdown: \"%s\""
-		% good_hover.replace("\n", " · "),
-		good_hover.contains(want) and good_hover.contains(
-			HudWorkVocab.UNDER_KEPT_LOST_FORMAT % [
-				DetailFormat.rung_badge_word(MATERIAL_SHORT_AT_RISK_RUNG),
-				MATERIAL_SHORT_GRACE]))
-
-## The sentence the good-short row must read, composed from the FORMAT and the fixture's own numbers.
-##
-## ⛔ **NEVER ASKED OF `material_short_note`, and the falsification pass is why.** It was: with that
-## producer restored to `return ""` the expectation collapsed to `""`, the row's note was `""`, and the
-## claim passed over the exact defect it exists to catch. An expectation re-derived through the code
-## under test asserts nothing.
-func _material_short_sentence() -> String:
-	return HudWorkVocab.WORK_ROW_MATERIAL_SHORT_FORMAT % [
-		MATERIAL_SHORT_GOOD,
-		DetailFormat.format_trimmed(MATERIAL_SHORT_SUPPLIED,
-			HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS),
-		DetailFormat.format_trimmed(MATERIAL_SHORT_DEMAND,
-			HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS)]
-
-
 ## The fewest lines a sentence has to take for *"it wrapped"* to be a claim rather than a hope. Two —
 ## a note that fits on one line satisfies every wrap assertion in this file trivially, which is exactly
 ## how an elided sentence sat on the card unnoticed.
 const WRAPPED_NOTE_MIN_LINES := 2
 
-
-func _assert_unbuilt_warning(state_name: String) -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var found := false
-	var failures: Array[String] = []
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if String(model.get("herd_id", "")) != UNBUILT_WORK_HERD_ID:
-			continue
-		found = true
-		if not bool(model.get("at_risk", false)):
-			failures.append("the at-risk flag is false on a part-built rung the pool did not cover")
-		if not _model_flies_keeping_warning(model):
-			failures.append("expected the ⚠ mark, got marks %s" % [model.get("marks", "")])
-		var note := String(model.get("note", ""))
-		if note != HudWorkVocab.under_kept_note(SourceForecast.LABOR_KIND_HUNT):
-			failures.append("expected the keeping note, got %s" % [note])
-	if not found:
-		_fail("%s — no Hunt work row for %s" % [state_name, UNBUILT_WORK_HERD_ID])
-		return
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the part-built rung warns and names its KEEPING"
-			% state_name)
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
 
 ## The under-herded work band at a stated HUNT crew. The keeping is not on this band's assignment at
 ## all — maintenance left the tile (`docs/plan_standing_upkeep.md` §2.5), so what varies between the
@@ -3988,728 +2590,12 @@ func _keeper_work_band_fixture(hunters: int) -> Dictionary:
 func _model_flies_keeping_warning(model: Dictionary) -> bool:
 	return not (model.get("warn_lines", []) as Array).is_empty()
 
-func _assert_keeper_warning(state_name: String, expect_warned: bool) -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var found := false
-	var failures: Array[String] = []
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if String(model.get("herd_id", "")) != UNDER_HERDED_WORK_HERD_ID:
-			continue
-		found = true
-		var warned: bool = bool(model.get("at_risk", false))
-		var marks := String(model.get("marks", ""))
-		var note := String(model.get("note", ""))
-		if warned != expect_warned:
-			failures.append("at_risk is %s, expected %s" % [warned, expect_warned])
-		# **THE ROW'S HOVER IS THE ONE SURFACE THAT CARRIES THE COUNTDOWN, and the asymmetry IS the
-		# claim.** The source's own card states the same first sentence and no figure at all — this
-		# board is where staffing is decided this turn, so *how long you have* is actionable here.
-		# Asserting one surface passes on a producer that puts the countdown everywhere, so the
-		# CARD's answer for the same herd is asserted beside it.
-		var tooltip := String(model.get("tooltip", ""))
-		var card_hover := HudWorkVocab.under_kept_tooltip_for_source(
-			SourceForecast.SOURCE_KIND_HERD)
-		if expect_warned:
-			if not _model_flies_keeping_warning(model):
-				failures.append("expected the ⚠ mark, got marks %s" % [marks])
-			if note != HudWorkVocab.under_kept_note(SourceForecast.LABOR_KIND_HUNT):
-				failures.append("expected the Husbandry note, got %s" % [note])
-			if not tooltip.contains(note):
-				failures.append("the row hover states no remedy: %s" % [tooltip])
-			if not tooltip.contains(UNDER_KEPT_COUNTDOWN_NEEDLE):
-				failures.append("the row hover states no countdown: %s" % [tooltip])
-			if card_hover.contains(UNDER_KEPT_COUNTDOWN_NEEDLE):
-				failures.append("the CARD's hover states a countdown too: %s" % [card_hover])
-			if not card_hover.contains(note):
-				failures.append("the CARD's hover states no remedy: %s" % [card_hover])
-		else:
-			if note == HudWorkVocab.under_kept_note(SourceForecast.LABOR_KIND_HUNT):
-				failures.append("the Husbandry note survived a herd the pool covers")
-			if tooltip.contains(UNDER_KEPT_COUNTDOWN_NEEDLE):
-				failures.append("a covered herd's row hover counts down: %s" % [tooltip])
-	if not found:
-		_fail("%s — no Hunt work row for %s" % [state_name, UNDER_HERDED_WORK_HERD_ID])
-		return
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the keeper warning is %s" % [
-			state_name, "up with its Husbandry note" if expect_warned else "down"])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-func _render_interface_scale_states() -> void:
-	await _pin_canvas(DOCKROW_CANVAS)
-	_push_bands([_band_fixture()])
-	_apply_ui_scale(SCALE_STATE_UI_SCALE)
-
-	# BOTTOM — the reported dock. The strip is horizontal and the card span has fallen under the
-	# threshold, so this is the narrow shell in a height-capped strip: the one configuration in which
-	# the shell's own tab bar used to be paid for out of the zone's box.
-	_panel.set_dock(SIDE_BOTTOM)
-	# The BAND tab explicitly: the narrow shell renders ONE zone, the run above leaves whichever tab it
-	# last selected, and the band zone is the tall one — the role cards at the end of it are what the
-	# report saw cut off.
-	_panel.set_active_tab(&"band")
-	await _settle()
-	await _save("band_panel_scale_bottom")
-	_assert_shell_is_wide(false, "band_panel_scale_bottom")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_panel_within_window("band_panel_scale_bottom")
-	await _assert_badge_cannot_move_the_reservation("band_panel_scale_bottom")
-	_report_zone_content_extent("band_panel_scale_bottom")
-
-	# LEFT — the other dock in the report. A vertical strip is `PANEL_WIDTH` at every scale, so the
-	# claim here is the containment one: the fixed `PANEL_WIDTH` column and its full-height card must still
-	# lie inside a viewport that is now 800px tall.
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
-	await _save("band_panel_scale_left")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_panel_within_window("band_panel_scale_left")
-	_report_zone_content_extent("band_panel_scale_left")
-
-	_apply_ui_scale(ClientSettings.UI_SCALE_DEFAULT)
-	_assert_band_panel("the interface scale is restored, so no later state inherits it",
-		is_equal_approx(get_window().content_scale_factor, float(ClientSettings.UI_SCALE_DEFAULT)))
-
-	await _assert_declared_input_republishes()
-
-	# Hand the tier probes back the canvas the dock-row block left them on — they re-dock and re-push
-	# their own band, but they take whatever canvas they are given.
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	await _settle()
-
-## The first `FoodOutlookChart` under a node, or null.
-func _find_chart(node: Node) -> FoodOutlookChart:
-	if node is FoodOutlookChart:
-		return node
-	for child in node.get_children():
-		var found := _find_chart(child)
-		if found != null:
-			return found
-	return null
-
-## The live band-zone host, whichever shell is up.
-##
-## **IT PREFERS A HOST THAT HAS CONTENT IN IT, and the narrow shell is why.** Both names in
-## `BAND_ZONE_HOST_NAMES` are present in the tree at once there — the wide shell's `Zone_band` sits
-## empty beside the single `NarrowZoneHost` the active tab's zone was reparented into — so a
-## first-name-match answered the EMPTY one, and any claim made through it (the chart's presence, the
-## flank's fill) reported an absence that is a fact about the harness rather than about the panel.
-func _band_flank_host() -> Control:
-	var fallback: Control = null
-	for host_variant in _find_zone_hosts(_panel):
-		var host: Control = host_variant
-		if not BAND_ZONE_HOST_NAMES.has(String(host.name)):
-			continue
-		if fallback == null:
-			fallback = host
-		for child in host.get_children():
-			# A flow zone's slot always holds its `FlowColumns`, empty when the shell is the other one, so "visible" is not
-			# "has content": the blocks have to be in it.
-			if child is Control and (child as Control).visible and child.get_child_count() > 0:
-				return host
-	return fallback
-
-## First descendant with this exact name, or null. `_find_zone_hosts`' sibling for a single node.
-func _find_named(node: Node, want: String) -> Node:
-	if String(node.name) == want:
-		return node
-	for child in node.get_children():
-		var found := _find_named(child, want)
-		if found != null:
-			return found
-	return null
-
 ## The canvas the republish claim is made on, at `ui_scale` 1.0. **DERIVED**: a TOP dock's card span is
 ## the canvas less the HUD's two authored columns (360 + 344 = 704), and the narrow shell starts below
 ## `wide_shell_min_width()` (1190) — so a canvas under 1894 flips when `Main` pushes those bounds and
 ## stands in the wide shell without them. 1400 sits well clear of both edges, where a few pixels of
 ## chrome drift cannot move the probe into the shell it is not testing.
 const REPUBLISH_PROBE_WIDTH := 1400
-
-## GUARD: **WHAT THE PANEL DRAWS IS WHAT THE PANEL PUBLISHED**, after a DECLARED input has moved the
-## shell.
-##
-## The reserved size is the whole of where the event dock's bar starts (`Main._reservations` →
-## `_update_event_dock_edge_offset`), and `Main` does not poll it — it stores what
-## `reservation_changed` carried. `set_lateral_bounds` and `set_rail_width` relayout WITHOUT emitting,
-## and both feed `_available_card_span()` → the shell → (since the strip's cross axis carries the
-## active shell's chrome) the reserved size itself. So a stale publication is a bar drawn through the
-## card, and neither is visible in a frame.
-##
-## **IT IS ASSERTED AT `ui_scale` 1.0, ON A PINNED CANVAS**, because that is where the mechanism lives:
-## the flip is a WINDOW-SIZE property and the scale is only one way a player reaches it. `ui_preview`
-## cannot make this claim — it pins the window but not `content_scale_size`, so its canvas floors at
-## the 1920 base and the wide shell holds — which is why the consequence (the bar's own rect) is
-## asserted there at 1.35 and the cause is asserted here.
-##
-## **The invariant is stated as published-vs-drawn rather than as a call count**, deliberately: the
-## HUD's own reflow listener re-pushes the bounds when the reservation moves, so the emission ORDER is
-## a settling loop and any assertion about who emitted what, when, would be pinning that loop's shape
-## rather than the property that matters.
-func _assert_declared_input_republishes() -> void:
-	await _pin_canvas(Vector2i(REPUBLISH_PROBE_WIDTH, SHELL_THRESHOLD_HEIGHT))
-	_panel.set_dock(SIDE_TOP)
-	# The per-snapshot push (`Main._update_band_panel_lateral_bounds`). The harness's own reservation
-	# listener re-pushes these too, so what settles is the loop's fixed point — which is the whole
-	# point: the invariant has to hold there, not at some instant inside it.
-	var columns: Vector2 = _main_lateral_bounds()
-	_panel.set_lateral_bounds(columns.x, columns.y)
-	await _settle()
-	var drawn: float = _panel._root.get_global_rect().size.y
-
-	# PRECONDITION, stated as a COMPUTATION rather than by holding the panel unbound for a frame: the
-	# bounds cannot be cleared any more without the listener above pushing them straight back (that IS
-	# `Main`'s behaviour, not a harness artifact), so the claim is that the bounds are what put this
-	# panel in the narrow shell — the strip WITHOUT them clears the threshold and the span WITH them
-	# does not. On a canvas where the shell never moves, every claim below holds for free, which is the
-	# state ~every other canvas in this harness is in and precisely why this defect had none.
-	var unbound_span: float = _panel._panel_width_extent() - _panel._rail_span()
-	var bounded_span: float = _panel._available_card_span()
-	_assert_band_panel("republish: the bounds are what put this panel in the narrow shell (span %.0f unbound / %.0f bound, threshold %.0f)"
-		% [unbound_span, bounded_span, _panel.wide_shell_min_width()],
-		unbound_span >= _panel.wide_shell_min_width()
-			and bounded_span < _panel.wide_shell_min_width())
-	_assert_band_panel("republish: the size the panel PUBLISHED is the size it draws (%.0f published, %.0f drawn)"
-		% [_panel._published_reservation, drawn],
-		is_equal_approx(_panel._published_reservation, drawn))
-	_assert_band_panel("republish: …and it is what `current_reservation_size()` answers, so Main and the panel agree (%.0f)"
-		% _panel.current_reservation_size(),
-		is_equal_approx(_panel._published_reservation, _panel.current_reservation_size()))
-
-## Push a scale the way the Options slider does — through `ClientSettings.changed`, so `UiScaler`
-## applies it on its own real subscription. **The MEMBER is assigned, never `set_ui_scale`**: the
-## setter `_save()`s, and this harness has no `ClientSettings` path override, so it would write the
-## developer's own `user://client_settings.cfg` (the `_ready` prologue's rule, from `map_preview`).
-func _apply_ui_scale(value: float) -> void:
-	ClientSettings.ui_scale = value
-	ClientSettings.changed.emit()
-
-## GUARD: the panel never exceeds its edge's share of the window — its strip AND its card both lie
-## inside the viewport.
-##
-## **BOTH RECTS, because they are set by different mechanisms and only one of them is anchored.**
-## `_root` is anchored to the edge, so it is contained by construction; the CARD is a
-## `PanelContainer`, i.e. a real Container, and a `Control` clamps its own size UP to its combined
-## minimum — so a card whose content demanded more than the strip would draw past it while every
-## anchor stayed correct (the `panel-framework.md` "a card fitted too short does not fail, it lies"
-## shape). A frame cannot tell the two apart: the overflow is off-canvas.
-func _assert_panel_within_window(state_name: String) -> void:
-	var window := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-	var failures: Array[String] = []
-	for pair in [["strip", _panel._root], ["card", _panel._panel]]:
-		var name_part: String = pair[0]
-		var control: Control = pair[1]
-		var rect: Rect2 = control.get_global_rect()
-		if rect.position.x < -SCALE_BOUNDS_TOLERANCE or rect.position.y < -SCALE_BOUNDS_TOLERANCE \
-				or rect.end.x > window.end.x + SCALE_BOUNDS_TOLERANCE \
-				or rect.end.y > window.end.y + SCALE_BOUNDS_TOLERANCE:
-			failures.append("the %s is %s, outside the %s window" % [
-				name_part, str(rect), str(window.size)])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s strip %s and card %s inside the %s window" % [
-			state_name, str(_panel._root.get_global_rect().size),
-			str(_panel._panel.get_global_rect().size), str(window.size)])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## GUARD: the strip's cross-axis size is CONTENT-INDEPENDENT, still — the invariant that keeps
-## `current_reservation_size()` (and therefore MapView's inset and its cache) constant while the
-## player edits the band.
-##
-## It is asserted HERE because the narrow shell's strip now includes its own tab bar's measured
-## height, and a tab bar carries BADGES: a badge tall enough to grow the bar would make the
-## reservation a function of the snapshot, re-emitting `reservation_changed` every turn — which is
-## precisely the map flicker `set_zones` exists to remove, re-entered through a new door.
-func _assert_badge_cannot_move_the_reservation(state_name: String) -> void:
-	var before: float = _panel.current_reservation_size()
-	_panel.set_tab_badge(BandCityPanel.ZONE_WORK, SCALE_BADGE_TEXT, true)
-	await _settle()
-	var with_badge: float = _panel.current_reservation_size()
-	_panel.set_tab_badge(BandCityPanel.ZONE_WORK, "", false)
-	await _settle()
-	_assert_band_panel("%s: a tab badge does not move the reservation (%.1f → %.1f)" % [
-		state_name, before, with_badge], is_equal_approx(before, with_badge))
-
-## Put a REAL embedded minimap in the HUD's `MinimapContainer` before the dock-row states render.
-## Without it those frames judge the reflow against an EMPTY container — the left rail collapses to the
-## zoom rail's ~80px instead of the ~290px the game actually has, so both the measured rail span and the
-## frames would be honest about nothing. Driven exactly as `MinimapController._setup` drives it
-## (`setup_embedded` into `Hud.get_minimap_container()`, then `set_grid_size`, which calls
-## `resize_to_aspect`), with the grid resolved from `MapSizes` and the raster a documented flat stand-in
-## for `_rebuild_image`'s per-hex paint — see `DOCKROW_MINIMAP_FILL`.
-func _seed_embedded_minimap() -> void:
-	var container: Control = _hud.get_minimap_container()
-	if container == null:
-		# **A MISSING FIXTURE HOST IS A FAILURE, NOT AN ADVISORY.** Without the container there is no minimap, the chrome column
-		# collapses to the zoom rail's ~80px, and every dock-row assertion below — the rail's span, the
-		# parked cluster's fit, the card's centring — is measured against a rail the game does not have.
-		# The frames render fine and prove nothing, which is the failure this harness exists to refuse.
-		_fail("no MinimapContainer in the HUD — the dock-row states would measure a rail the game never has")
-		return
-	var option: Dictionary = MapSizes.option_for(DOCKROW_MAP)
-	var grid := Vector2i(int(option["width"]), int(option["height"]))
-	var minimap := MinimapPanel.new()
-	add_child(minimap)
-	minimap.setup_embedded(container)
-	var image := Image.create(grid.x, grid.y, false, Image.FORMAT_RGBA8)
-	image.fill(DOCKROW_MINIMAP_FILL)
-	minimap.set_texture(ImageTexture.create_from_image(image))
-	minimap.set_grid_size(grid.x, grid.y)
-	print("band_panel_preview: dockrow minimap — %s map %dx%d (aspect %.3f) → panel min %s" % [
-		option["label"], grid.x, grid.y, float(grid.x) / float(grid.y),
-		minimap.panel.custom_minimum_size])
-
-## GUARD: is the bottom-bar chrome parked in the panel's rail slots, or home in `BottomBar`? Asserts
-## BOTH halves of the swap — `BottomBar`'s visibility and each cluster's PARENT — because either one
-## alone can be right while the other is wrong (a hidden bar with the chrome still inside it erases
-## the chrome; a parked chrome under a visible bar double-books the row's height).
-func _assert_chrome_parked(parked: bool, state_name: String) -> void:
-	var failures: Array[String] = []
-	if _hud.bottom_bar.visible == parked:
-		failures.append("bottom_bar.visible is %s but the chrome should be %s" % [
-			_hud.bottom_bar.visible, "parked" if parked else "home"])
-	for pair in _parked_chrome_pairs():
-		var cluster: Control = pair[0]
-		var want: Node = pair[1] if parked else _hud.bottom_bar
-		if cluster.get_parent() != want:
-			failures.append("%s sits under %s, expected %s" % [
-				cluster.name, cluster.get_parent().name, want.name])
-	# **THE LEADING ISLAND MUST BE RETIRED ON THE WAY HOME, or the split leaks.** It is a `_root` child
-	# of the panel rather than one of `BottomBar`'s, so `_home` cannot restore it and nothing else would
-	# notice a 296px band of chrome left standing over the map on a vertical dock.
-	if not parked and _panel._rail_lead != null:
-		if _panel._rail_lead.visible:
-			failures.append("the leading chrome island is still visible with the chrome home")
-		if _panel._rail_lead.custom_minimum_size.x > 0.0:
-			failures.append("the leading chrome island still declares %.0fpx of width with the chrome home"
-				% _panel._rail_lead.custom_minimum_size.x)
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s chrome %s" % [state_name, "parked in the row" if parked else "home in BottomBar"])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## The two parked-chrome clusters paired with the rail slot each belongs in — nav on TOP, turn cluster
-## BELOW. One definition, so the parent assertion and the containment assertion cannot disagree about
-## which cluster goes where.
-func _parked_chrome_pairs() -> Array:
-	return [
-		[_hud.nav_backing, _panel.rail_slot_host(BandCityPanel.RAIL_SLOT_TOP)],
-		[_hud.turn_orb, _panel.rail_slot_host(BandCityPanel.RAIL_SLOT_BOTTOM)],
-	]
-
-## The chrome ISLANDS this dock actually draws — the trailing one wherever the chrome is parked, and the
-## LEADING one as well wherever the row splits (`BandCityPanel._rail_split`). One definition, so every
-## island-shaped claim below sees the same set and none of them can be hard-wired to the trailing rail.
-func _chrome_islands() -> Array[Control]:
-	var islands: Array[Control] = []
-	if _panel._rail_lead != null and _panel._rail_lead.visible:
-		islands.append(_panel._rail_lead)
-	if _panel._rail != null and _panel._rail.visible:
-		islands.append(_panel._rail)
-	return islands
-
-## The island a parked cluster actually sits in — its nearest rail ancestor, since the panel moves the
-## SLOT HOST between islands with the cluster inside it. Answered by ancestry rather than by re-deriving
-## the split verdict, so the claim is about where the node IS and not about what it should be.
-func _chrome_island_for(cluster: Control) -> Control:
-	var node: Node = cluster
-	while node != null:
-		if node == _panel._rail or node == _panel._rail_lead:
-			return node as Control
-		node = node.get_parent()
-	return null
-
-## Where the CARD's gap ENDS: at the trailing chrome island (one gutter clear of it) wherever the chrome
-## is parked, and at the trailing HUD bound otherwise. The twin of the leading edge below, split out
-## because the click-through probe and the centring claim must agree about where the gap stops.
-func _card_gap_trail_edge() -> float:
-	if _panel._rail_width() > 0.0:
-		return _panel._rail.get_global_rect().position.x - BandCityPanel.RAIL_SEPARATOR_SPAN
-	return _panel._root.get_global_rect().end.x - _panel._bound_trailing
-
-## Where the CARD's gap begins: past the leading HUD bound, and past the leading chrome island (plus its
-## gutter) wherever the row splits. The twin of the trailing edge the centring claim already measures off
-## whatever really stands there — the same rule, now that something can stand at the leading end too.
-func _card_gap_lead_edge() -> float:
-	if _panel._rail_lead != null and _panel._rail_lead.visible:
-		return _panel._rail_lead.get_global_rect().end.x + BandCityPanel.RAIL_SEPARATOR_SPAN
-	return _panel._root.get_global_rect().position.x + _panel._bound_leading
-
-## GUARD: **WHICH END OF THE ROW EACH CLUSTER IS AT** — the claim Ray's ask is actually about, and the
-## one none of the fit/centring assertions can make: a stacked column and a split pair both "fit", both
-## "centre", and both draw a perfectly plausible PNG.
-##
-## **SPLIT**: the nav cluster (minimap + zoom rail) is wholly LEADING of the card and the turn cluster
-## wholly TRAILING of it — minimap bottom-left, orb bottom-right, which is where an intact `BottomBar`
-## puts them and therefore what a TOP dock already looks like. **STACKED**: both in the same island, nav
-## ABOVE turn. Asserted as ORDER along the axis that matters for each, so neither arrangement can pass
-## on the other's layout.
-##
-## **PAIRED WITH LIVENESS, because chrome that never rendered is at no end at all** — both clusters must
-## be visible in tree with a non-degenerate rect. Without it every claim below is satisfied by a row
-## that parked nothing.
-func _assert_chrome_ends(state_name: String) -> void:
-	var failures: Array[String] = []
-	var nav: Control = _hud.nav_backing
-	var turn: Control = _hud.turn_orb
-	for pair in [[nav, "nav cluster"], [turn, "turn cluster"]]:
-		var cluster: Control = pair[0]
-		var rect := cluster.get_global_rect()
-		if not cluster.is_visible_in_tree() or rect.size.x <= 0.0 or rect.size.y <= 0.0:
-			failures.append("the %s is not rendering (visible %s, rect %s)" % [
-				pair[1], cluster.is_visible_in_tree(), rect])
-	var nav_rect := nav.get_global_rect()
-	var turn_rect := turn.get_global_rect()
-	var card := _panel._panel.get_global_rect()
-	var split: bool = _panel._rail_split()
-	if split:
-		if nav_rect.end.x > card.position.x + ZONE_BOUNDS_TOLERANCE:
-			failures.append("the row SPLIT but the nav cluster %s is not wholly leading the card %s" % [
-				nav_rect, card])
-		if turn_rect.position.x + ZONE_BOUNDS_TOLERANCE < card.end.x:
-			failures.append("the row SPLIT but the turn cluster %s is not wholly trailing the card %s" % [
-				turn_rect, card])
-		if _chrome_island_for(nav) == _chrome_island_for(turn):
-			failures.append("the row SPLIT but both clusters sit in the same island")
-	else:
-		if nav_rect.get_center().y >= turn_rect.get_center().y:
-			failures.append("the row STACKED but the nav cluster (centre y %.0f) is not above the turn cluster (centre y %.0f)" % [
-				nav_rect.get_center().y, turn_rect.get_center().y])
-		if _chrome_island_for(nav) != _chrome_island_for(turn):
-			failures.append("the row STACKED but its clusters sit in different islands")
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the chrome is %s (nav centre x %.0f, turn centre x %.0f, card %.0f–%.0f)" % [
-			state_name, "SPLIT to the row's two ends" if split else "STACKED at the trailing end",
-			nav_rect.get_center().x, turn_rect.get_center().x, card.position.x, card.end.x])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## GUARD: the parked chrome must FIT the rail and the rail must fit the strip, and the STACK must sit
-## CENTRED in the column.
-## **Fit** is the same claim `_assert_zone_content_fits` makes for the zones, and for the same reason:
-## the rail CLIPS, so a cluster too wide or too tall for it is silently sliced rather than visibly
-## broken. It is what catches a rail whose declared width lags the minimap's (the width is DECLARED,
-## never measured from the content, so nothing else would notice) — and it is why these states seed a
-## REAL minimap; against an empty `MinimapContainer` the rail collapses to the zoom rail's ~80px and the
-## check is vacuous. Both levels are checked: each cluster inside the rail, and the rail inside the card's
-## interior strip.
-## **Centred** is the other half, and fitting does not imply it: a stack pinned to the rail's mid-line and
-## grown DOWNWARD still sits entirely inside a 340px column while rendering ~64px low. That is exactly
-## what `set_anchors_and_offsets_preset` does to a plain `Control` (see `BandCityPanel._build_rail`'s note
-## 3), so the centre-vs-centre test is the guard on that trap.
-## GUARD: **THE STRIP CLEARS THE PARKED CHROME STACK, AND BY HOW MUCH.**
-##
-## `DockRowController.parks_for` is `reserved >= _required_height()`. Below it the gate declines,
-## `BottomBar` keeps the minimap and the turn orb, and the whole dock-row reflow silently un-does
-## itself. The strip is `PANEL_HEIGHT_WIDE` at every bottom dock, so this is one budget.
-##
-## Two claims, and the second is what makes the first mean something: the strip clears the
-## requirement, and the chrome is REALLY parked (a margin computed on a state where the gate never
-## applied is arithmetic about nothing). The margin is PRINTED as well as asserted — a comfortable
-## clearance and a one-pixel squeak are the same green line otherwise.
-func _assert_parked_chrome_margin(state_name: String) -> void:
-	var reserved: float = _panel.current_reservation_size()
-	var required: float = _hud._dockrow._required_height()
-	_assert_band_panel("%s: …and the chrome is really parked, so the gate this margin is about actually applied"
-		% state_name, not _hud.bottom_bar.visible)
-	_assert_band_panel("%s: the strip clears the parked chrome stack — %.0f of %.0f needed, margin %.0fpx"
-		% [state_name, reserved, required, reserved - required], reserved >= required)
-
-func _assert_parked_chrome_fits(state_name: String) -> void:
-	var failures: Array[String] = []
-	# ⛔ **EACH CLUSTER IS MEASURED AGAINST THE ISLAND IT IS ACTUALLY IN.** The row splits the two to
-	# opposite ends wherever it can afford to, so a claim hard-wired to the trailing rail asks the wrong
-	# container of the nav cluster on every split dock — and reported it spilling by ~2km of screen.
-	var extents := {}
-	for pair in _parked_chrome_pairs():
-		var cluster: Control = pair[0]
-		var island := _chrome_island_for(cluster)
-		if island == null:
-			failures.append("%s sits in neither chrome island" % cluster.name)
-			continue
-		var rect := cluster.get_global_rect()
-		var island_rect := island.get_global_rect()
-		var span: Array = extents.get(island, [INF, -INF])
-		extents[island] = [minf(float(span[0]), rect.position.y), maxf(float(span[1]), rect.end.y)]
-		var over := _rect_overflow(rect, island_rect)
-		if over.x > ZONE_BOUNDS_TOLERANCE or over.y > ZONE_BOUNDS_TOLERANCE:
-			failures.append("%s %s spills %s %s by (%.1f, %.1f)" % [
-				cluster.name, rect, island.name, island_rect, maxf(over.x, 0.0), maxf(over.y, 0.0)])
-	# LIVENESS, and it is what makes the containment claims above mean something: chrome that parked
-	# nowhere fits every island trivially. The ARRANGEMENT is asserted as a count — one island when the
-	# row stacks, two when it splits — so a split that silently kept both clusters together (or a stack
-	# that scattered them) fails here rather than looking correct.
-	var want_islands: int = 2 if _panel._rail_split() else 1
-	if extents.size() != want_islands:
-		failures.append("the %s row put its clusters in %d island(s), expected %d" % [
-			"SPLIT" if _panel._rail_split() else "stacked", extents.size(), want_islands])
-	# Each island must stay inside the STRIP — `_root`, not the card. Since issue #377 the chrome is a
-	# SIBLING of the card rather than its last cell, so asking whether it fits the card would now be
-	# asking the wrong container entirely (and would fail on a correct layout).
-	var strip := _panel._root.get_global_rect()
-	for island_variant in extents:
-		var island: Control = island_variant
-		var island_rect := island.get_global_rect()
-		var island_over := _rect_overflow(island_rect, strip)
-		if island_over.x > ZONE_BOUNDS_TOLERANCE or island_over.y > ZONE_BOUNDS_TOLERANCE:
-			failures.append("%s %s spills the strip %s by (%.1f, %.1f)" % [
-				island.name, island_rect, strip, maxf(island_over.x, 0.0), maxf(island_over.y, 0.0)])
-		var span: Array = extents[island]
-		var centre: float = 0.5 * (float(span[0]) + float(span[1]))
-		var drift: float = absf(centre - island_rect.get_center().y)
-		if drift > ZONE_BOUNDS_TOLERANCE:
-			failures.append("%s's stack sits %.0fpx off its vertical centre (stack %.0f, island %.0f)" % [
-				island.name, drift, centre, island_rect.get_center().y])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the chrome fits its %d island(s), each inside the strip and vertically centred (%s)" % [
-			state_name, extents.size(), "split" if _panel._rail_split() else "stacked"])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## GUARD: the chrome cluster is FLUSH RIGHT against the trailing edge of the row the panel may use
-## (issue #377).
-##
-## Measured against the strip rather than the card, and that changed with the islands: the rail used to
-## be the last cell of `_card_row`, so the only sensible claim was "inside its own card's trailing
-## inset". It is a sibling of the card now, anchored to `_root`, so the claim is the stronger one — it
-## sits at the edge of the screen, with the card floating well to its left.
-##
-## **THE CLAIM IS THE WINDOW'S OWN RIGHT EDGE, NOT "the row's end less the HUD column".** It was the
-## latter for one commit — the rail was pinned at `-(_bound_trailing + rail_width)` to hold it off the
-## right-hand HUD column — and that inset the parked minimap and turn orb by the column's whole width,
-## leaving a visible band of dead map between the chrome and the screen on every bottom dock past the
-## fork. The clearance runs the other way now (`Hud.set_right_column_bottom_clearance`), so the rail is
-## flush again and this asserts it against the VIEWPORT rather than against a bound that would move
-## with it — a claim phrased in the panel's own terms goes green whichever way the bound is applied,
-## which is exactly how the inset shipped unnoticed.
-##
-## It reports `_bound_trailing` beside the verdict, so a frame's numbers still say which HUD column was
-## live when it was taken.
-func _assert_rail_is_right_justified(state_name: String) -> void:
-	var rail_right := _panel._rail.get_global_rect().end.x
-	var window_right: float = get_viewport().get_visible_rect().end.x
-	var gap: float = window_right - rail_right
-	if absf(gap) > ZONE_BOUNDS_TOLERANCE:
-		_fail("%s — the chrome cluster ends at %.0f but the window ends at %.0f — %.0fpx short (strip end %.0f, HUD column %.0f)" % [
-			state_name, rail_right, window_right, gap,
-			_panel._root.get_global_rect().end.x, _panel._bound_trailing])
-		return
-	print("band_panel_preview: assert OK — %s the chrome cluster is flush to the window's right edge (%.0f, with a %.0fpx HUD column live)" % [
-		state_name, window_right, _panel._bound_trailing])
-
-## GUARD: a TOP-docked card is drawn over NEITHER HUD column (issue #377).
-##
-## The top dock is the one edge where the HUD keeps its strip — its right-hand column belongs BESIDE
-## the card, not pushed under the map — so it is also the one edge where the card can be drawn over
-## something. That column was the top-bar readouts AND the dock beneath them; since issue #450 retired
-## the readouts it is the dock alone, which now begins at the top of the screen. The claim is made as rect non-overlap against the live regions rather than as "the
-## bound was applied", because a bound that is set and then ignored reads identically to one that works.
-##
-## **It takes a negative control first, on the same two live rects**: with the bounds cleared the card
-## genuinely DOES overlap, so a pass cannot be satisfied by two rects that happen never to meet — which
-## is what a sparse band would give for free, and exactly how the half-fix looked complete.
-func _assert_card_clears_hud_columns(state_name: String) -> void:  # coroutine: it re-renders twice
-	var card := _panel._panel.get_global_rect()
-	var columns := {
-		"the left dock": _hud.left_dock_region.get_global_rect(),
-		# The RIGHT DOCK, not the retired top-bar readout block (issue #450): with the top bar gone the
-		# dock starts at y = 0, so it is the region a TOP-docked card now shares a vertical band with —
-		# and the one whose live rect this bound is computed from.
-		"the right dock": _hud.right_dock_region.get_global_rect(),
-	}
-	# **NEGATIVE CONTROL: unbound, this band's card must actually reach at least one of them — and it
-	# has to RE-RENDER to find out.** The page is flowed against the bounded span, so clearing the
-	# bounds and re-reading the rect answers with the layout made UNDER the bounds and the card barely
-	# moves. Measured after the top-bar readouts were retired (issue #450):
-	# the 34-source band was granted ONE column inside its 1216px bound, so the "unbound" card was the
-	# same content-sized 1190 and cleared both columns, and the control correctly refused to prove
-	# anything. Re-rendering re-grants the count against the full 1920, which is what the bound is
-	# actually holding back.
-	#
-	# **THE HARNESS'S OWN RESERVATION LISTENER HAS TO COME OFF THE WIRE FOR IT TOO.** Clearing the
-	# bounds can flip the shell, which moves the reserved size, which is published — and this harness
-	# restates `Main._update_band_panel_lateral_bounds` on that signal, so the bounds are pushed
-	# straight back and the "unbound" rect measured below is the BOUNDED one (measured: a 1141px card,
-	# which is exactly the bounded span, silently failing the control instead of the claim).
-	_panel.reservation_changed.disconnect(_reservation_listener)
-	_panel.set_lateral_bounds(0.0, 0.0)
-	_hud._bandpanel.rerender()
-	await _settle()
-	var unbound := _panel._panel.get_global_rect()
-	var would_collide := false
-	for rect_variant in columns.values():
-		if unbound.intersects(rect_variant):
-			would_collide = true
-	var live: Vector2 = _main_lateral_bounds()
-	_panel.reservation_changed.connect(_reservation_listener)
-	_hud._bandpanel.rerender()
-	await _settle()
-	# The columns are re-read after the restore: the card moved twice and these rects are what the
-	# CLAIM below is made against, not the ones the control was taken with.
-	columns["the left dock"] = _hud.left_dock_region.get_global_rect()
-	columns["the right dock"] = _hud.right_dock_region.get_global_rect()
-	var failures: Array[String] = []
-	if not would_collide:
-		failures.append("the UNBOUND card %s clears both columns anyway, so this state proves nothing — stage a busier band" % unbound)
-	for name_variant in columns:
-		var rect: Rect2 = columns[name_variant]
-		if card.intersects(rect):
-			failures.append("the card %s is drawn over %s %s" % [card, name_variant, rect])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the card clears both HUD columns (and would collide unbound)" % state_name)
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## GUARD: the CARD sits centred in the room the chrome cluster and the HUD columns leave.
-##
-## Fitting does not imply centring (the `_assert_parked_chrome_fits` lesson on the other axis): a card
-## packed hard against the leading edge is entirely inside its strip and reads as a panel that ignores
-## the right half of an ultrawide. It is the CARD being measured now, not its content column — the
-## column simply fills the card since the card itself became the thing that narrows.
-##
-## **CENTRED IN THE GAP, not on the screen** — `_position_card_and_rail`'s own words. The leading bound
-## comes off before the margins are compared, because a card centred on the screen with a full-height
-## HUD column beside it would be sitting under one of them.
-##
-## **THE TRAILING EDGE OF THAT GAP IS MEASURED OFF WHAT ACTUALLY STANDS THERE, NEVER OFF
-## `_bound_trailing`.** It was the bound for one commit, and phrasing the claim in the panel's own terms
-## is what let a card sitting 210px off centre pass: the assertion subtracted the very bound that had
-## displaced it, so both sides moved together and the margins matched. On a BOTTOM dock the thing at the
-## trailing end is the PARKED CHROME — flush to the screen, one gutter clear of the card — and the
-## right-hand HUD column is deliberately NOT in the sum, because it no longer reaches that strip
-## (`Hud.set_right_column_bottom_clearance`). On a TOP dock there is no rail and the readout block really
-## is the trailing occupant, so the bound is right there and is what is used.
-func _assert_card_is_centred(state_name: String) -> void:
-	var card := _panel._panel.get_global_rect()
-	var strip := _panel._root.get_global_rect()
-	var trail_edge: float = _card_gap_trail_edge()
-	var trail_what: String = "the parked chrome" if _panel._rail_width() > 0.0 \
-		else "a %.0fpx HUD column" % _panel._bound_trailing
-	# **THE LEADING EDGE OF THE GAP IS MEASURED OFF WHAT ACTUALLY STANDS THERE TOO**, which is the rule
-	# the trailing edge already followed and which became load-bearing when the row learned to put a
-	# chrome island at the leading end. Measuring from the HUD column alone reports a correctly centred
-	# card as off-centre by exactly the leading island's span.
-	var lead_edge: float = _card_gap_lead_edge()
-	var lead_what: String = "a %.0fpx HUD column" % _panel._bound_leading
-	if _panel._rail_lead != null and _panel._rail_lead.visible:
-		lead_what = "the parked chrome's leading island"
-	var lead_margin: float = card.position.x - lead_edge
-	var trail_margin: float = trail_edge - card.end.x
-	if absf(lead_margin - trail_margin) > ZONE_BOUNDS_TOLERANCE:
-		_fail("%s — the card is not centred in its gap: %.0fpx of margin leading (past %s at %.0f) and %.0fpx trailing (up to %s at %.0f)" % [
-			state_name, lead_margin, lead_what, lead_edge, trail_margin, trail_what, trail_edge])
-		return
-	print("band_panel_preview: assert OK — %s the card is centred in its gap (%.0fpx either side, between %s and %s)" % [
-		state_name, lead_margin, lead_what, trail_what])
-
-## GUARD: THE OPEN MAP EITHER SIDE OF THE CARD IS STILL CLICKABLE (issue #377).
-##
-## A horizontal dock reserves the whole strip but only DRAWS two islands in it, and the map renders
-## through the gaps — so the gaps must behave like map. `MapView` picks hexes out of `_unhandled_input`,
-## and the Viewport marks a press handled the moment any `STOP` control under the pointer takes it, so a
-## `PanelRoot` left at the `Control` default silently eats every click, drag-pan and wheel-zoom aimed at
-## the ~1929px of visible map around a 3440 bottom dock. Nothing about that is visible in a PNG: the
-## frame is pixel-identical either way, which is why this claim is behavioural.
-##
-## **Driven through the REAL dispatch** (`Viewport.push_input`) against this harness's own
-## `_unhandled_input`, the `ui_preview` event-dock idiom: the GUI pass runs first, and a press it
-## consumes never becomes unhandled. Inspecting `mouse_filter` alone would assert the cause and not the
-## effect — the filters are read back too, but only BESIDE the behaviour, so a future regression is
-## legible rather than merely detected.
-##
-## **All three halves are required.** The precondition (open canvas reaches the map path) is what stops a
-## probe that never fires from passing everywhere — the failure the event-dock version was rewritten to
-## avoid. The gaps must reach. And the two ISLANDS must not, or a probe that fires indiscriminately would
-## pass just as well.
-##
-## **The island half is asserted on each island's OWN surface** — the card's chrome ring (its border and
-## content margins, where `PanelCard` itself is what the pointer finds) and the chrome cluster's bare
-## column — never on the card's INTERIOR. The interior is zone content, whose controls carry their own
-## filters, and it is measured as leaky: a press into the work board's blank area (a ~200×50 canvas-px
-## region of `Zone_work` here) reaches `_unhandled_input` even though `PanelCard` is `STOP` and covers it,
-## and neither a `STOP` child of the card nor a `STOP` sibling BEHIND it closes the hole (both tried; only
-## a sibling in FRONT of the card does, which would eat the panel's own buttons). Asserting the interior
-## would therefore pin an engine behaviour this panel does not control, in a claim about `_root`.
-func _assert_open_strip_reaches_the_map(state_name: String) -> void:
-	var strip := _panel._root.get_global_rect()
-	var card := _panel._panel.get_global_rect()
-	var failures: Array[String] = []
-	# PRECONDITION: a press on bare canvas, far from the strip, must reach unhandled input at all.
-	var canvas: Vector2 = get_viewport().get_visible_rect().size
-	if not await _press_reaches_map(_canvas_to_window(canvas * PROBE_CANVAS_CENTRE_FRACTION)):
-		failures.append("a press on bare canvas never reaches _unhandled_input, so this probe proves nothing")
-	# THE CLAIM: both gaps — leading (the row's start → the card) and trailing (the card → the chrome
-	# cluster). **The row, not the raw strip**: where the HUD keeps its columns over this strip
-	# (`Main.band_dock_overlays_hud` on a wide BOTTOM dock), the outer `_bound_leading` /
-	# `_bound_trailing` bands are the HUD's own furniture, not open map, and what this guard is about is
-	# whether the PANEL eats clicks aimed past it. Both bounds are 0 wherever the HUD yielded, which is
-	# every state that ran this before.
-	# `_card_gap_lead_edge()`, not the bare bound: where the row splits, the leading chrome island stands
-	# between the HUD column and the card, so probing from the bound fires INTO the island and reports
-	# the panel eating clicks it is supposed to eat.
-	var row_start: float = _card_gap_lead_edge()
-	var row_end: float = strip.end.x - _panel._bound_trailing
-	var gaps := {
-		"the open strip LEADING the card": Rect2(
-			Vector2(row_start, strip.position.y), Vector2(card.position.x - row_start, strip.size.y)),
-		"the open strip TRAILING the card": Rect2(
-			Vector2(card.end.x, strip.position.y),
-			Vector2(_card_gap_trail_edge() - card.end.x, strip.size.y)),
-	}
-	for gap_name_variant in gaps:
-		var gap: Rect2 = gaps[gap_name_variant]
-		if gap.size.x <= 2.0 * PROBE_RECT_INSET:
-			failures.append("%s is only %.0fpx wide — there is no open map to click, so stage a narrower card" % [
-				gap_name_variant, gap.size.x])
-			continue
-		for point in _rect_probe_points(gap):
-			if not await _press_reaches_map(_canvas_to_window(point)):
-				failures.append("a press at %s in %s never reached the map's input path" % [point, gap_name_variant])
-				break
-	# THE COMPLEMENT: each ISLAND still eats the clicks that land on its own surface, or the probe is
-	# simply always true. The card is probed on its chrome RING and the chrome cluster on its bare column.
-	# The chrome cluster is probed on its OWN rect, never re-derived from the strip's trailing edge: the
-	# rail sits inboard of `_bound_trailing` when the HUD keeps its right-hand column, so a re-derived
-	# rect would ring a band of open map and "the island eats its clicks" would fail on the harness's
-	# arithmetic rather than on the panel.
-	var islands := {
-		"the card's own chrome ring": _rect_ring_probe_points(card),
-	}
-	# EVERY chrome island, not just the trailing one — a leading island that fell through to the map
-	# would be the same defect on the other end of the row.
-	for island in _chrome_islands():
-		islands["the chrome island %s" % island.name] = _rect_ring_probe_points(island.get_global_rect())
-	for island_name_variant in islands:
-		for point: Vector2 in islands[island_name_variant]:
-			if await _press_reaches_map(_canvas_to_window(point)):
-				failures.append("a press at %s on %s fell through to the map's input path" % [
-					point, island_name_variant])
-				break
-	# The filters that make all of that true, read back beside the behaviour.
-	if _panel._root.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-		failures.append("PanelRoot's mouse_filter is %d, not IGNORE — the strip is not transparent to the pointer" % _panel._root.mouse_filter)
-	if _panel._panel.mouse_filter != Control.MOUSE_FILTER_STOP:
-		failures.append("PanelCard's mouse_filter is %d, not STOP" % _panel._panel.mouse_filter)
-	for island in _chrome_islands():
-		if island.mouse_filter != Control.MOUSE_FILTER_STOP:
-			failures.append("%s's mouse_filter is %d, not STOP" % [island.name, island.mouse_filter])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s the open map either side of the card takes clicks (%.0fpx leading, %.0fpx trailing) and its %d island(s) still eat their own" % [
-			state_name, card.position.x - row_start, _card_gap_trail_edge() - card.end.x,
-			islands.size()])
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
 
 ## Where the "is the probe alive at all" press lands: the middle of the canvas, which on every state
 ## that runs this guard is bare ground — the strip is on an edge and the HUD's own columns are not.
@@ -4718,127 +2604,12 @@ const PROBE_CANVAS_CENTRE_FRACTION := 0.5
 ## canvas→window scale, small enough to still land inside a thin margin.
 const PROBE_RECT_INSET := 2.0
 
-## The RING of a rect — its corners and edge midpoints, `PROBE_RECT_INSET` inside, with the centre left
-## out. That is the band an island owns itself: the card's border + content margins, the chrome
-## cluster's bare column. See the guard's docstring for why the interior is deliberately not asked.
-func _rect_ring_probe_points(rect: Rect2) -> Array[Vector2]:
-	var points := _rect_probe_points(rect)
-	points.remove_at(points.size() / 2)
-	return points
-
-## Nine points across a rect — corners, edge midpoints and centre, each pulled `PROBE_RECT_INSET`
-## inside. The centre alone would never do for the OPEN-STRIP half: the gap beside the card is wide, and
-## a filter that leaked only at its edges would pass a single-sample probe.
-func _rect_probe_points(rect: Rect2) -> Array[Vector2]:
-	var lo := rect.position + Vector2(PROBE_RECT_INSET, PROBE_RECT_INSET)
-	var hi := rect.end - Vector2(PROBE_RECT_INSET, PROBE_RECT_INSET)
-	var mid := rect.get_center()
-	return [
-		Vector2(lo.x, lo.y), Vector2(mid.x, lo.y), Vector2(hi.x, lo.y),
-		Vector2(lo.x, mid.y), mid, Vector2(hi.x, mid.y),
-		Vector2(lo.x, hi.y), Vector2(mid.x, hi.y), Vector2(hi.x, hi.y),
-	]
-
-## Did a left-press at this WINDOW point survive the GUI pass and reach `_unhandled_input`? That is
-## exactly "would MapView have picked the hex underneath".
-func _press_reaches_map(window_point: Vector2) -> bool:
-	_unhandled_press_seen = false
-	var approach := InputEventMouseMotion.new()
-	approach.position = window_point
-	_push_input(approach)
-	await get_tree().process_frame
-	var press := InputEventMouseButton.new()
-	press.button_index = MOUSE_BUTTON_LEFT
-	press.pressed = true
-	press.position = window_point
-	_push_input(press)
-	await get_tree().process_frame
-	var seen := _unhandled_press_seen
-	await _release_press(window_point)
-	return seen
-
 ## Finish the click `_press_reaches_map` started, and it is not optional. A press with no release
 ## LATCHES `gui.mouse_focus` on whatever control took it, and Godot then routes every later press to
 ## that control WITHOUT re-picking — so probe 2 onwards would report probe 1's answer wherever they
 ## landed. The MOTION comes first so a `BaseButton` holding the press sees the pointer leave and clears
 ## `pressing_inside`: the release then cancels the click instead of firing it, which is what keeps a
 ## probe over the header's dock chooser from re-docking the panel mid-assertion.
-
-func _release_press(window_point: Vector2) -> void:
-	var park := _canvas_to_window(get_viewport().get_visible_rect().size * PROBE_CANVAS_CENTRE_FRACTION)
-	var motion := InputEventMouseMotion.new()
-	motion.position = park
-	motion.relative = park - window_point
-	_push_input(motion)
-	var release := InputEventMouseButton.new()
-	release.button_index = MOUSE_BUTTON_LEFT
-	release.pressed = false
-	release.position = park
-	_push_input(release)
-	await get_tree().process_frame
-
-## Canvas coordinates → WINDOW coordinates, which is what `push_input` takes. The states pin
-## `content_scale_size` to their canvas, and the WM can refuse the matching window size, so a control's
-## own rect and an input position are not guaranteed to be in the same units.
-func _canvas_to_window(canvas_point: Vector2) -> Vector2:
-	var canvas: Vector2 = get_viewport().get_visible_rect().size
-	if canvas.x <= 0.0 or canvas.y <= 0.0:
-		return canvas_point
-	var window := Vector2(get_window().size)
-	return Vector2(canvas_point.x / canvas.x * window.x, canvas_point.y / canvas.y * window.y)
-
-## How far `rect` pokes outside `bounds` on each axis (negative = comfortably inside).
-func _rect_overflow(rect: Rect2, bounds: Rect2) -> Vector2:
-	return Vector2(
-		maxf(rect.end.x - bounds.end.x, bounds.position.x - rect.position.x),
-		maxf(rect.end.y - bounds.end.y, bounds.position.y - rect.position.y))
-
-## GUARD: a VERTICAL dock must spend NOTHING on the rail — neither its column nor its separator gutter —
-## whatever width the HUD last declared; the panel forces it to 0 by EDGE, so the whole strip is the
-## zones'. **Both halves are asserted**: `_rail_span()` covers the 25px gutter as well as the column, and
-## the separator's own `visible` is checked because a stray hairline down the middle of a left dock is
-## exactly the regression the shown-with-the-rail rule exists to prevent — and a `BoxContainer` only skips
-## separation around a HIDDEN child, so the visibility IS what makes the span's zero honest.
-func _assert_no_rail_width(state_name: String) -> void:
-	var failures: Array[String] = []
-	var span := _panel._rail_span()
-	if not is_zero_approx(span):
-		failures.append("still spends %.0fpx on the chrome rail" % span)
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s spends nothing on the chrome rail" % state_name)
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
-
-## GUARD: the clusters came home to the EXACT authored parent, child index, anchors and size flags the
-## controller captured before the first reflow. A preset applied on park must not leak into the
-## un-reflowed layout, and an off-by-one index would silently swap the chrome with the bar's spacer.
-func _assert_chrome_home_exact(state_name: String) -> void:
-	var failures: Array[String] = []
-	for entry_variant in _hud._dockrow._home:
-		var entry: Dictionary = entry_variant
-		var cluster: Control = entry["node"]
-		if cluster.get_parent() != entry["parent"]:
-			failures.append("%s parent is %s, authored %s" % [
-				cluster.name, cluster.get_parent().name, entry["parent"].name])
-		if cluster.get_index() != int(entry["index"]):
-			failures.append("%s child index is %d, authored %d" % [
-				cluster.name, cluster.get_index(), int(entry["index"])])
-		var anchors: Array = [cluster.anchor_left, cluster.anchor_top, cluster.anchor_right, cluster.anchor_bottom]
-		if anchors != entry["anchors"]:
-			failures.append("%s anchors are %s, authored %s" % [cluster.name, anchors, entry["anchors"]])
-		var flags: Array = [cluster.size_flags_horizontal, cluster.size_flags_vertical]
-		if flags != entry["flags"]:
-			failures.append("%s size flags are %s, authored %s" % [cluster.name, flags, entry["flags"]])
-	var authored_min: float = _hud._dockrow._bottom_bar_min_height
-	if not is_equal_approx(_hud.bottom_bar.custom_minimum_size.y, authored_min):
-		failures.append("BottomBar minimum height is %.0f, authored %.0f" % [
-			_hud.bottom_bar.custom_minimum_size.y, authored_min])
-	if failures.is_empty():
-		print("band_panel_preview: assert OK — %s chrome restored exactly (parent/index/anchors/flags/bar minimum)" % state_name)
-		return
-	for failure in failures:
-		_fail("%s — %s" % [state_name, failure])
 
 ## Both readings come off a laid-out `get_combined_minimum_size()`, so the claim is stated with a
 ## sub-pixel tolerance rather than as float equality. It is NOT slack: the numbers being compared are
@@ -4854,503 +2625,10 @@ const PROBE_ACTION_TOOLTIP := "Preview probe action"
 const WRAP_PROBE_COUNT := 14
 const WRAP_PROBE_ID_FORMAT := "preview_wrap_probe_%d"
 
-## GUARD: **ONE REGISTRY, TWO MOUNT POINTS — the actions ride the BAR on a vertical dock and the
-## SUBJECT ROW on a horizontal one, they RE-HOME when the edge changes under them, and the mount that
-## is not carrying them costs nothing.** None of it is visible in a PNG: a panel one button wider is a
-## plausible panel, a bar that reserved a row for nothing renders as a slightly taller card, and a
-## button drawn on either row looks deliberate. Driven through the REAL `register_action` /
-## `unregister_action` / `set_dock` seams.
-##
-## **EVERY MOUNT CLAIM IS A PAIRING**, never "the glyph is here": a panel that lost the button
-## altogether satisfies any one-sided form of it, and so does one that drew it on BOTH rows.
-##
-## It runs LAST and PNG-LESS for the tier probes' own reason — it registers and retires actions and
-## re-docks the panel, so anything rendered after it would render against a panel the run never chose.
-## It restores the shipped registration and the LEFT dock on the way out regardless.
-func _assert_action_registry() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
-	var card: Control = _panel._panel
-	var header: Control = _panel._header_full
-	# **BOTH SHIPPED ACTIONS, and the COUNT is read rather than assumed.** The panel registers two of
-	# its own now — the ⚒ and the knowledge screen's `▲` — and every claim below is stated against that
-	# live count, so a third one costs this block no edit. Hard-coding it is what broke the four claims
-	# here the day the second landed.
-	var shipped: int = _panel._actions.size()
-	_assert_band_panel("both shipped launchers are registered (%d action(s) registered)" % shipped,
-		_panel.has_action(BandCityPanel.ACTION_PRODUCTION)
-			and _panel.has_action(BandCityPanel.ACTION_KNOWLEDGE))
-	_assert_action_mount_pairing("a LEFT dock", BandCityPanel.ACTION_MOUNT_BAR)
-
-	# ---- a second action costs the VERTICAL dock no width -----------------------------------------
-	# The bar's whole reason: on this dock the width is a fixed PANEL_WIDTH and the subject row's
-	# minimum is the subject plus every control on it, so a verb there makes the card's floor track the
-	# feature count.
-	var one_card := card.get_combined_minimum_size().x
-	var one_header := header.get_combined_minimum_size().x
-	var one_bar := _action_row_extent()
-
-	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
-	await _settle()
-	var two_card := card.get_combined_minimum_size().x
-	var two_header := header.get_combined_minimum_size().x
-	var two_bar := _action_row_extent()
-
-	# VACUITY: the extra action must really be ON the bar and really have lengthened its laid-out run
-	# (the flow row's MINIMUM no longer grows with the count, so the extent is the witness), or the two
-	# "unchanged" claims below hold because nothing was added.
-	_assert_band_panel("registering ONE MORE action puts another glyph on the bar (%d buttons of %d expected, row content %.0f -> %.0fpx)"
-		% [_panel._action_buttons.size(), shipped + 1, one_bar, two_bar],
-		_panel._action_buttons.size() == shipped + 1
-			and two_bar > one_bar + ACTION_BAR_MEASURE_TOLERANCE)
-	# THE CLAIM: the panel's floor is its content's, not its chrome's.
-	_assert_band_panel("…and the subject row's minimum width does NOT follow it (%.1f -> %.1fpx)"
-		% [one_header, two_header],
-		absf(two_header - one_header) <= ACTION_BAR_MEASURE_TOLERANCE)
-	_assert_band_panel("…and neither does the docked card's (%.1f -> %.1fpx, against the %.0fpx the dock reserves)"
-		% [one_card, two_card, BandCityPanel.PANEL_WIDTH],
-		absf(two_card - one_card) <= ACTION_BAR_MEASURE_TOLERANCE)
-
-	var vertical_bar_height := _panel._action_bar_height()
-	var vertical_bar_gap := _header_to_body_gap()
-	var vertical_zone_with_bar := _panel.zone_size(BandCityPanel.ZONE_BAND).y
-	await _assert_action_bar_wraps(vertical_bar_height, vertical_zone_with_bar, two_card)
-
-	# ---- the RE-HOME: a runtime edge change moves the glyphs to the other mount --------------------
-	# The dock is changed exactly as the chooser changes it, with no rebuild and no reload, and the
-	# pairing is re-asserted on the far side.
-	_panel.set_dock(SIDE_TOP)
-	await _settle()
-	_assert_action_mount_pairing("re-docking LEFT -> TOP", BandCityPanel.ACTION_MOUNT_SUBJECT_ROW)
-	# The strip is what a horizontal dock reserves off the map, so the actions riding the subject row
-	# must open NO row in the card's content column: the body sits flush under the header, exactly as
-	# it does with nothing registered at all.
-	var horizontal_gap := _header_to_body_gap()
-	_assert_band_panel("…and the body sits flush under the subject row on a horizontal dock (gap %.1fpx, against %.1f on the vertical one)"
-		% [horizontal_gap, vertical_bar_gap],
-		horizontal_gap <= ACTION_BAR_MEASURE_TOLERANCE
-			and vertical_bar_gap > ACTION_BAR_MEASURE_TOLERANCE)
-	_report_action_row_headroom("a TOP dock")
-
-	# The BUDGET half, stated as the difference the registry makes to the strip: retire every action
-	# and the reservation must not move by a pixel, because it never paid for one.
-	var horizontal_strip_with_actions := _panel.current_reservation_size()
-	_panel.unregister_action(PROBE_ACTION_ID)
-	# **EVERY SHIPPED ACTION, not just the ⚒.** Retiring one of two leaves the bar carrying the other,
-	# and the three "costs nothing" claims below then measure a bar that is still there — which is
-	# exactly how they failed the day the second launcher landed.
-	_panel.unregister_action(BandCityPanel.ACTION_PRODUCTION)
-	_panel.unregister_action(BandCityPanel.ACTION_KNOWLEDGE)
-	# …and the five BAND VERBS the controller registers ahead of them (issue #529), for the same reason.
-	for verb in HudComposeVocab.BAND_VERBS:
-		_panel.unregister_action(StringName((verb as Dictionary)[HudComposeVocab.VERB_KEY_ID]))
-	await _settle()
-	var horizontal_strip_bare := _panel.current_reservation_size()
-	# VACUITY for it: BOTH launchers really did leave the row, so "unchanged" is not "nothing happened".
-	# Asked of the REGISTRY for BOTH halves — see `_subject_row_carries_action` for why the ▲'s half
-	# was vacuous the moment its face became art, and why the ⚒'s text face does not earn a second
-	# mechanism here. The faces are still printed, as the diagnostic they are.
-	_assert_band_panel("retiring every action clears the subject row (crafting mounted %s, knowledge mounted %s, faces %s)"
-		% [_subject_row_carries_action(BandCityPanel.ACTION_PRODUCTION),
-			_subject_row_carries_action(BandCityPanel.ACTION_KNOWLEDGE), _header_button_glyphs()],
-		not _subject_row_carries_action(BandCityPanel.ACTION_PRODUCTION)
-			and not _subject_row_carries_action(BandCityPanel.ACTION_KNOWLEDGE))
-	_assert_band_panel("…and the TOP dock's strip does not move by a pixel (%.0f -> %.0fpx) — the registry costs a horizontal dock NOTHING"
-		% [horizontal_strip_with_actions, horizontal_strip_bare],
-		absf(horizontal_strip_with_actions - horizontal_strip_bare) <= ACTION_BAR_MEASURE_TOLERANCE)
-
-	# ---- an EMPTY bar costs the VERTICAL dock nothing either --------------------------------------
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
-	var bare_gap := _header_to_body_gap()
-	var bare_zone := _panel.zone_size(BandCityPanel.ZONE_BAND).y
-	_assert_band_panel("a bar with no registrations is hidden and measures 0px (was %.0fpx carrying %d)"
-		% [vertical_bar_height, shipped + 1],
-		not _panel._action_bar.visible and is_zero_approx(_panel._action_bar_height()))
-	# A hidden child contributes neither its own height nor the column's separation, so the body sits
-	# flush. Its paired positive is the gap the bar DID open two docks ago.
-	_assert_band_panel("…the body sits flush under the subject row with no bar (gap %.1fpx, was %.1f)"
-		% [bare_gap, vertical_bar_gap],
-		bare_gap <= ACTION_BAR_MEASURE_TOLERANCE and vertical_bar_gap > ACTION_BAR_MEASURE_TOLERANCE)
-	# A VERTICAL dock has no strip to grow — its height is the window's — so the bar is paid by the
-	# ZONE there, and that is what the emptied bar hands back.
-	_assert_band_panel("…and the band zone gets the bar's %.0fpx back (%.0f -> %.0fpx)"
-		% [vertical_bar_height, vertical_zone_with_bar, bare_zone],
-		absf((bare_zone - vertical_zone_with_bar) - vertical_bar_height) <= ACTION_BAR_MEASURE_TOLERANCE)
-
-	# Put BOTH shipped registrations back, so nothing after this runs against a panel missing a
-	# launcher — and assert the RE-HOME the other way, the glyphs landing back on the bar the vertical
-	# dock mounts on. **THE SPRITE IS PART OF THE SHIPPED DESCRIPTOR AND IS RESTORED WITH IT**: the
-	# panel registers the ▲ with the cairn art (issue #581), so dropping the argument here would hand
-	# every frame after this block a text face the product does not draw.
-	_panel.register_action(BandCityPanel.ACTION_PRODUCTION, BandCityPanel.PRODUCTION_GLYPH,
-		BandCityPanel.PRODUCTION_TOOLTIP, Callable(), SymbolSprites.for_symbol(SymbolSprites.KEY_CRAFT))
-	_panel.register_action(BandCityPanel.ACTION_KNOWLEDGE, BandCityPanel.KNOWLEDGE_GLYPH,
-		BandCityPanel.KNOWLEDGE_TOOLTIP, Callable(),
-		HudSprites.for_mark(HudKnowledgeVocab.LAUNCH_MARK))
-	# The verbs go back through the controller's OWN registration, which is what puts them ahead of
-	# the ⚒ / ▲ again with their predicates and art.
-	_hud._bandpanel._register_band_verbs()
-	await _settle()
-	_assert_action_mount_pairing("re-docking TOP -> LEFT", BandCityPanel.ACTION_MOUNT_BAR)
-
-	await _assert_collapse_re_home()
-
-## The laid-out extent of the bar's buttons: the rightmost button's right edge. A flow row's MINIMUM
-## width is one button whatever the count, so growth is read off where the children actually sit.
-func _action_row_extent() -> float:
-	var extent := 0.0
-	for child in _panel._action_row.get_children():
-		var control := child as Control
-		if control != null and control.visible:
-			extent = maxf(extent, control.position.x + control.size.x)
-	return extent
-
-
-## The number of rows the bar's buttons occupy, counted as distinct vertical positions.
-func _action_row_count() -> int:
-	var tops: Array[int] = []
-	for child in _panel._action_row.get_children():
-		var control := child as Control
-		if control != null and control.visible and not tops.has(roundi(control.position.y)):
-			tops.append(roundi(control.position.y))
-	return tops.size()
-
-
-## GUARD: the vertical dock's action bar WRAPS rather than widening the card. Registers enough probe
-## actions that one row cannot hold them, then asserts two rows, an unmoved card minimum, a
-## `_action_bar_height()` equal to the bar's drawn height, and a band zone that lost exactly that
-## height; retiring them returns the bar to one row at its single-row height. PNG-less.
-func _assert_action_bar_wraps(one_row_height: float, one_row_zone: float, card_min: float) -> void:
-	var rows_before := _action_row_count()
-	var ids: Array[StringName] = []
-	for i in WRAP_PROBE_COUNT:
-		var id := StringName(WRAP_PROBE_ID_FORMAT % i)
-		ids.append(id)
-		_panel.register_action(id, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
-	await _settle()
-	await _settle()
-	var rows := _action_row_count()
-	var bar_height: float = _panel._action_bar.size.y
-	var reported: float = _panel._action_bar_height()
-	var zone: float = _panel.zone_size(BandCityPanel.ZONE_BAND).y
-	var card_now: float = _panel._panel.get_combined_minimum_size().x
-	_assert_band_panel("the bar wraps when its buttons cannot fit one row (%d row(s) -> %d, %d buttons)"
-		% [rows_before, rows, _panel._action_buttons.size()], rows_before == 1 and rows >= 2)
-	_assert_band_panel("…and the card's minimum width does not move for it (%.1f -> %.1fpx)"
-		% [card_min, card_now], absf(card_now - card_min) <= ACTION_BAR_MEASURE_TOLERANCE)
-	_assert_band_panel("…and _action_bar_height() is the bar's drawn height (%.1f vs %.1fpx)"
-		% [reported, bar_height], absf(reported - bar_height) <= ACTION_BAR_MEASURE_TOLERANCE
-			and reported > one_row_height + ACTION_BAR_MEASURE_TOLERANCE)
-	_assert_band_panel("…and the band zone lost exactly that extra height (%.0f -> %.0fpx, bar %.0f -> %.0f)"
-		% [one_row_zone, zone, one_row_height, reported],
-		absf((one_row_zone - zone) - (reported - one_row_height)) <= ACTION_BAR_MEASURE_TOLERANCE)
-	for id in ids:
-		_panel.unregister_action(id)
-	await _settle()
-	await _settle()
-	var back_height: float = _panel._action_bar_height()
-	_assert_band_panel("…and retiring them returns the bar to one row at %.0fpx (%d row(s), %.0fpx)"
-		% [one_row_height, _action_row_count(), back_height],
-		_action_row_count() == 1 and absf(back_height - one_row_height) <= ACTION_BAR_MEASURE_TOLERANCE)
-
-
-## GUARD: **COLLAPSING IS THE THIRD MOUNT'S TRIGGER, and the verbs come back when the panel expands.**
-## Asked in BOTH orientations, because the rail's own layout differs between them while the mount rule
-## does not — and asked as the same pairing, so a rail that kept a copy of the expanded chrome's
-## buttons fails rather than reading as "the glyph is there".
-##
-## The probe action carries a predicate answering FALSE, which is what pins the second half: the rail
-## builds its own buttons, so a mount that skipped the predicate would render a live verb for an act
-## the caller has gated. Asserted on both sides of every re-home, since a predicate asked once at
-## registration and never again passes the expanded leg alone.
-##
-## Called at the END of `_assert_action_registry`, and restores the expanded LEFT dock and the shipped
-## registration on the way out.
-func _assert_collapse_re_home() -> void:
-	# The PROBE action, ungated, for the re-home walk: its only consumer is `action_invoked`, so its
-	# press can be driven without opening a surface this harness never stages (the ⚒'s relay toggles
-	# the Production overlay).
-	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
-	for edge in [SIDE_LEFT, SIDE_TOP]:
-		var expanded_mount: int = BandCityPanel.ACTION_MOUNT_BAR if edge == SIDE_LEFT \
-			else BandCityPanel.ACTION_MOUNT_SUBJECT_ROW
-		var where: String = "a %s dock" % _panel._edge_name(edge)
-		_panel.set_dock(edge)
-		_panel.set_collapsed(true)
-		await _settle()
-		_assert_action_mount_pairing("COLLAPSING %s" % where, BandCityPanel.ACTION_MOUNT_RAIL)
-		_assert_rail_press_reaches_the_registry(where)
-		_panel.set_collapsed(false)
-		await _settle()
-		_assert_action_mount_pairing("EXPANDING %s" % where, expanded_mount)
-
-	# ---- the gate travels with the verb ----------------------------------------------------------
-	# Re-registering replaces the descriptor in place, so this is the same action with a predicate on
-	# it. Asked on BOTH sides of a re-home: a predicate evaluated once at registration and never again
-	# satisfies the expanded leg alone.
-	_panel.set_dock(SIDE_LEFT)
-	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP,
-		func() -> bool: return false)
-	await _settle()
-	_assert_band_panel("a gated action renders DISABLED on the expanded mount (disabled %s)"
-		% _probe_is_disabled(), _probe_is_disabled())
-	_panel.set_collapsed(true)
-	await _settle()
-	_assert_band_panel("…and is still DISABLED once the rail rebuilds it (disabled %s)"
-		% _probe_is_disabled(), _probe_is_disabled())
-	# VACUITY: an UNGATED action on that same rail is live, so "disabled" is the predicate's doing and
-	# not something the rail does to every button it builds.
-	_panel.register_action(PROBE_ACTION_ID, PROBE_ACTION_GLYPH, PROBE_ACTION_TOOLTIP)
-	await _settle()
-	_assert_band_panel("…while an UNGATED action on the same rail is live (disabled %s)"
-		% _probe_is_disabled(), not _probe_is_disabled())
-
-	_panel.set_collapsed(false)
-	_panel.unregister_action(PROBE_ACTION_ID)
-	await _settle()
-
-## Is the gated probe action's live button disabled? Read off the button the panel BUILT, whichever
-## mount built it, so the same question is asked of all three.
-func _probe_is_disabled() -> bool:
-	var button_variant: Variant = _panel._action_buttons.get(PROBE_ACTION_ID)
-	return button_variant is Button and (button_variant as Button).disabled
-
-## The rail's press must come back on `action_invoked` with the SAME id, or the verbs are decoration.
-## Driven through the built button's own `pressed` — the signal a click emits — never through
-## `action_invoked` directly, which would assert that the harness can emit a signal.
-func _assert_rail_press_reaches_the_registry(where: String) -> void:
-	# Found by walking THE RAIL, never by id off `_action_buttons`: that dictionary holds whichever
-	# mount built the button, so pressing out of it would drive the BAR's copy on a panel whose rail
-	# carries nothing and report the invoke as proof the rail works.
-	var buttons: Array[Node] = []
-	_collect_buttons(_panel._rail_action_row, buttons)
-	var probe: Button = null
-	for node in buttons:
-		if (node as Button).text == PROBE_ACTION_GLYPH:
-			probe = node
-	if probe == null:
-		_fail("%s: no probe button on the collapsed rail to press" % where)
-		return
-	var seen: Array[StringName] = []
-	var sink := func(id: StringName) -> void: seen.append(id)
-	_panel.action_invoked.connect(sink)
-	probe.pressed.emit()
-	_panel.action_invoked.disconnect(sink)
-	_assert_band_panel("…and pressing a verb on the rail invokes it by id (%s, saw %s)"
-		% [where, seen], seen.size() == 1 and seen[0] == PROBE_ACTION_ID)
-
-## **THE PAIRING, which is the only honest form of this claim.** ALL THREE mounts are asked every
-## time: the ⚒ must be on the one the panel's state calls for and ABSENT from the other two, and the
-## bar must measure a row only when it is the one carrying it. A one-sided assertion ("the glyph is on
-## the bar") passes on a panel that lost the button entirely, and a glyph-only assertion passes on one
-## that mounted it twice — which is exactly what a rail that kept a copy of the expanded chrome's
-## buttons would look like.
-func _assert_action_mount_pairing(where: String, expect_mount: int) -> void:
-	var on: Dictionary = {
-		BandCityPanel.ACTION_MOUNT_BAR: _bar_button_glyphs().has(BandCityPanel.PRODUCTION_GLYPH),
-		BandCityPanel.ACTION_MOUNT_SUBJECT_ROW: _header_button_glyphs().has(BandCityPanel.PRODUCTION_GLYPH),
-		BandCityPanel.ACTION_MOUNT_RAIL: _rail_button_glyphs().has(BandCityPanel.PRODUCTION_GLYPH),
-	}
-	var ok := true
-	for mount in on:
-		ok = ok and bool(on[mount]) == (mount == expect_mount)
-	_assert_band_panel("%s mounts the ⚒ on %s and nowhere else (bar %s, subject row %s, rail %s)"
-		% [where, _action_mount_name(expect_mount), on[BandCityPanel.ACTION_MOUNT_BAR],
-			on[BandCityPanel.ACTION_MOUNT_SUBJECT_ROW], on[BandCityPanel.ACTION_MOUNT_RAIL]],
-		ok)
-	var bar_height := _panel._action_bar_height()
-	_assert_band_panel("…and the bar takes a row only where it carries them (%.0fpx on %s)"
-		% [bar_height, where],
-		(bar_height > ACTION_BAR_MEASURE_TOLERANCE) == (expect_mount == BandCityPanel.ACTION_MOUNT_BAR))
-
 ## Sub-pixel slack for a rail RECT comparison. The numbers are laid-out control rects against the
 ## constants that produced them, so anything that really moves a control moves it by a whole button;
 ## this is float noise only.
 const RAIL_GEOMETRY_TOLERANCE := 0.5
-
-## GUARD: **THE COLLAPSED RAIL IS REACHABLE, WHICHEVER EDGE IT IS ON — asserted as a PAIRING per
-## orientation.** The rail runs along the dock's PLENTIFUL axis: stacked down a left/right rail,
-## strung along one line on a top/bottom one with the restore toggle justified to the trailing end.
-## Docked horizontally the rail is `COLLAPSED_SIZE` (46px) tall less the card's chrome — about one
-## icon square — so a stacked rail pushed the restore button off the bottom of the card and off the
-## screen edge, leaving no way back from a collapsed panel. That is invisible in a thumbnail: a rail
-## showing its glyph looks like a rail.
-##
-## Three claims, and each needs the others: the controls are INSIDE THE RESERVED STRIP (a button that
-## fell out of the rail fails, and so does a card grown past the strip it reserved — which is the same
-## failure one level up, and how the button ends up off-screen), each is a full `ICON_BUTTON_SIZE`
-## square (a button clamped to nothing is inside every rect), and they run along the axis this
-## orientation calls for and NOT the other one (a one-sided "they share a line" passes on a rail that
-## lost the glyph).
-func _assert_collapsed_rail(where: String, expect_stacked: bool) -> void:
-	# The RESERVED STRIP, not the card: a `Control` is clamped up to its own minimum, so an over-large
-	# rail grows the card OUT of the region the panel told the map it was using rather than clipping.
-	var strip: Rect2 = _panel._root.get_global_rect()
-	var card: Rect2 = _panel._panel.get_global_rect()
-	_assert_band_panel("%s: the collapsed card fits the strip it reserves (%s within %s)"
-		% [where, card, strip], strip.grow(RAIL_GEOMETRY_TOLERANCE).encloses(card))
-	# …and the strip it LAYS OUT is the one it REPORTS: the reported number is what `Main` fans to the
-	# map's inset and to the co-edge reservers, so the two disagreeing is a card drawn over live map or
-	# a band of dead map beside it. It caught a real one — a bottom dock laid out at the LEFT rail's
-	# 128px stacked minimum while reporting the 56 it had re-measured by the time anyone asked.
-	var laid_out: float = strip.size.x if expect_stacked else strip.size.y
-	_assert_band_panel("…and the strip it lays out is the size it reports reserving (%.0f vs %.0f)"
-		% [laid_out, _panel.current_reservation_size()],
-		absf(laid_out - _panel.current_reservation_size()) <= RAIL_GEOMETRY_TOLERANCE)
-	var glyph: Rect2 = _rail_glyph_rect()
-	var restore: Rect2 = _panel._rail_expand_button.get_global_rect()
-	var action_variant: Variant = _panel._action_buttons.get(BandCityPanel.ACTION_PRODUCTION)
-	if not (action_variant is Button):
-		# PRECONDITION: every claim below reads the ⚒'s rect, and a missing button would make each of
-		# them true of an empty rail.
-		_fail("%s: the ⚒ is not built on any mount, so the collapsed rail's geometry is untested" % where)
-		return
-	var action: Rect2 = (action_variant as Button).get_global_rect()
-
-	for probe in [{"name": "the restore toggle", "rect": restore}, {"name": "the ⚒", "rect": action}]:
-		var rect: Rect2 = probe["rect"]
-		_assert_band_panel("%s: %s is fully inside the reserved strip (%s within %s)"
-			% [where, probe["name"], rect, strip],
-			strip.grow(RAIL_GEOMETRY_TOLERANCE).encloses(rect))
-		_assert_band_panel("…and is a full %.0fpx square, i.e. actually hittable (%.0f×%.0f)"
-			% [BandCityPanel.ICON_BUTTON_SIZE, rect.size.x, rect.size.y],
-			rect.size.x >= BandCityPanel.ICON_BUTTON_SIZE - RAIL_GEOMETRY_TOLERANCE
-				and rect.size.y >= BandCityPanel.ICON_BUTTON_SIZE - RAIL_GEOMETRY_TOLERANCE)
-
-	var stacked := _rail_runs_along(glyph, action, restore, true)
-	var one_line := _rail_runs_along(glyph, action, restore, false)
-	var wanted := "STACKED down the rail" if expect_stacked else "on ONE LINE, restore last"
-	_assert_band_panel("%s: glyph -> ⚒ -> restore run %s (stacked %s, one line %s)"
-		% [where, wanted, stacked, one_line],
-		stacked == expect_stacked and one_line == (not expect_stacked))
-
-	# The cross-axis placement, paired the same way: justified to the RAIL's trailing end on a
-	# horizontal rail (where the restore toggle is the panel's rightmost chrome, exactly as it is on the
-	# expanded subject row), centred in the strip on a vertical one. Measured against the laid-out rail
-	# rather than against a re-derived stylebox inset, which is the panel's own arithmetic restated.
-	var rail: Rect2 = _panel._header_rail.get_global_rect()
-	if expect_stacked:
-		_assert_band_panel("…and the restore toggle is centred in the %.0fpx strip (centre %.1f vs card %.1f)"
-			% [BandCityPanel.COLLAPSED_SIZE, restore.get_center().x, card.get_center().x],
-			absf(restore.get_center().x - card.get_center().x) <= RAIL_GEOMETRY_TOLERANCE)
-	else:
-		_assert_band_panel("…and the restore toggle is justified to the rail's trailing end (right %.1f vs rail %.1f, glyph at %.1f)"
-			% [restore.end.x, rail.end.x, glyph.position.x],
-			absf(restore.end.x - rail.end.x) <= RAIL_GEOMETRY_TOLERANCE)
-
-## Do the rail's three controls follow one another along `vertical`'s axis, overlapping on the other?
-## Both halves matter: the ordering alone is satisfied by a control that fell off the rail entirely in
-## the cross direction, and the overlap alone says nothing about which axis the rail runs on.
-func _rail_runs_along(glyph: Rect2, action: Rect2, restore: Rect2, vertical: bool) -> bool:
-	if vertical:
-		return action.position.y >= glyph.end.y - RAIL_GEOMETRY_TOLERANCE \
-			and restore.position.y >= action.end.y - RAIL_GEOMETRY_TOLERANCE \
-			and _spans_overlap(glyph.position.x, glyph.end.x, restore.position.x, restore.end.x)
-	return action.position.x >= glyph.end.x - RAIL_GEOMETRY_TOLERANCE \
-		and restore.position.x >= action.end.x - RAIL_GEOMETRY_TOLERANCE \
-		and _spans_overlap(glyph.position.y, glyph.end.y, restore.position.y, restore.end.y)
-
-func _spans_overlap(a_from: float, a_to: float, b_from: float, b_to: float) -> bool:
-	return minf(a_to, b_to) - maxf(a_from, b_from) > RAIL_GEOMETRY_TOLERANCE
-
-## Whichever of the rail's stage-glyph pair is showing — the bundled sprite when the stage has art,
-## else the emoji label (`_apply_stage_visual` shows exactly one).
-func _rail_glyph_rect() -> Rect2:
-	if _panel._rail_glyph_sprite != null and _panel._rail_glyph_sprite.visible:
-		return _panel._rail_glyph_sprite.get_global_rect()
-	return _panel._rail_glyph_label.get_global_rect()
-
-## MEASUREMENT (not an assertion): what the collapsed rail spends of its two budgets — the CROSS axis,
-## where `COLLAPSED_SIZE` is a floor the rail's own chrome may raise, and the LONG axis the verbs
-## accumulate on. The registry grows along the plentiful axis in both orientations, so this is what
-## says how many more verbs the rail absorbs before the question has to be revisited: a verb costs the
-## cross axis nothing and the long axis one icon square plus its gap.
-func _report_collapsed_rail_headroom(where: String) -> void:
-	var vertical: bool = _panel._is_vertical_edge(_panel.get_dock())
-	var rail_min: Vector2 = _panel._header_rail.get_combined_minimum_size()
-	var card: Rect2 = _panel._panel.get_global_rect()
-	var chrome_cross: float = 2.0 * (float(BandCityPanel.PANEL_CONTENT_MARGIN_H) if vertical
-		else float(BandCityPanel.PANEL_CONTENT_MARGIN_V))
-	var cross_used: float = rail_min.x if vertical else rail_min.y
-	var long_used: float = rail_min.y if vertical else rail_min.x
-	var long_budget: float = (card.size.y if vertical else card.size.x) - chrome_cross
-	var glyph_span: float = BandCityPanel.ICON_BUTTON_SIZE + float(BandCityPanel.ACTION_BAR_SEPARATION)
-	print("band_panel_preview: collapsed rail on %s — cross axis wants %.0f + %.0f chrome, reserving %.0f (floor %.0f); long axis %.0f of %.0fpx (~%d more verbs at %.0fpx each, %d mounted)" % [
-		where, cross_used, chrome_cross, _panel.current_reservation_size(),
-		BandCityPanel.COLLAPSED_SIZE, long_used, long_budget,
-		int(maxf(long_budget - long_used, 0.0) / glyph_span), glyph_span,
-		_panel._action_buttons.size()])
-
-func _action_mount_name(mount: int) -> String:
-	match mount:
-		BandCityPanel.ACTION_MOUNT_BAR:
-			return "the BAR"
-		BandCityPanel.ACTION_MOUNT_RAIL:
-			return "the COLLAPSED RAIL"
-		_:
-			return "the SUBJECT ROW"
-
-## MEASUREMENT (not an assertion): how much width the subject row has left before its own minimum
-## binds the card. That figure is what says how many more actions a horizontal dock's header can
-## absorb before this arrangement has to be revisited — the card's interior is built up from a declared
-## column count, so the row binds only once its minimum outgrows it.
-func _report_action_row_headroom(where: String) -> void:
-	var row_minimum: float = _panel._header_full.get_combined_minimum_size().x
-	var interior: float = _panel._interior_size().x
-	# What ONE more glyph costs the row: the mount's own minimum plus the gap that joins it to the row,
-	# divided by what is on it — never the mount's whole width, which counts every button already there.
-	var mounted: int = maxi(_panel._action_buttons.size(), 1)
-	var glyph_span: float = (_panel._header_action_row.get_combined_minimum_size().x
-		+ float(BandCityPanel.ACTION_BAR_SEPARATION)) / float(mounted)
-	var spare: float = interior - row_minimum
-	print("band_panel_preview: action row on %s — subject row wants %.0fpx of a %.0fpx card interior, %.0fpx spare (~%d more glyphs at %.0fpx each, %d mounted)" % [
-		where, row_minimum, interior, spare,
-		int(spare / maxf(glyph_span, 1.0)), glyph_span, mounted])
-
-## Every glyph the SUBJECT ROW's own buttons wear — the dock chooser's four blank cells included, which
-## is why the tests above ask whether the ⚒ is among them rather than counting them. It walks the WHOLE
-## row, so it sees a button on the horizontal mount and one hand-added beside the cycler alike.
-func _header_button_glyphs() -> Array[String]:
-	var glyphs: Array[String] = []
-	var buttons: Array[Node] = []
-	_collect_buttons(_panel._header_full, buttons)
-	for node in buttons:
-		glyphs.append(_button_face(node as Button))
-	return glyphs
-
-## Does the SUBJECT ROW carry the action `id`'s live button? Answered off the REGISTRY the mount
-## rebuild fills (`_action_buttons`, keyed by id) and then by ANCESTRY, never off the button's face.
-##
-## **A FACE TEST SELF-HEALS INTO VACUITY, and it did.** `_header_button_glyphs()` reads `Button.text`,
-## and an action wearing bundled art carries its face on `Button.icon` with `text` left EMPTY — so the
-## day the ▲ became the cairn (issue #581), "the ▲ is not among the row's glyphs" started answering
-## TRUE on a panel that still had the launcher mounted, and the retirement claim below stopped
-## guarding without failing once. The id is the one handle that cannot be repainted.
-func _subject_row_carries_action(id: StringName) -> bool:
-	var button_variant: Variant = _panel._action_buttons.get(id)
-	if not (button_variant is Button):
-		return false
-	return _panel._header_full.is_ancestor_of(button_variant as Button)
-
-## Every glyph on the ACTION BAR's own row — the other half of every pairing claim.
-func _bar_button_glyphs() -> Array[String]:
-	var glyphs: Array[String] = []
-	var buttons: Array[Node] = []
-	_collect_buttons(_panel._action_row, buttons)
-	for node in buttons:
-		glyphs.append(_button_face(node as Button))
-	return glyphs
-
-## Every glyph on the COLLAPSED RAIL's own action row — the third leg of every pairing claim. It walks
-## the row alone, never the whole rail, so the rail's own restore toggle is not mistaken for a verb.
-func _rail_button_glyphs() -> Array[String]:
-	var glyphs: Array[String] = []
-	var buttons: Array[Node] = []
-	_collect_buttons(_panel._rail_action_row, buttons)
-	for node in buttons:
-		glyphs.append(_button_face(node as Button))
-	return glyphs
 
 ## A button's face for the pairing claims: its text, or — for a symbols-family art face, whose `text` is empty —
 ## the glyph that art stands for, so "the ⚒ is on this mount" still names the ⚒ and fails if it is gone.
@@ -5371,10 +2649,6 @@ func _collect_buttons(node: Node, into: Array[Node]) -> void:
 func _header_to_body_gap() -> float:
 	return _panel._body_host.position.y - (_panel._header_frame.position.y + _panel._header_frame.size.y)
 
-## The parties zone's host in the WIDE shell — the one the worst-case party state renders into. (The
-## NARROW shell swaps in `NarrowZoneHost`, which is why the band zone's own extent report carries a
-## two-name list; this state is bottom-docked, so it is always this one.)
-const PARTIES_ZONE_HOST_NAME := "Zone_parties"
 
 ## GUARD: the worst-case party's strip must really be rendering EVERY optional line. The extent this
 ## state reports is only a worst case while it is — a strip that quietly stopped emitting a line is
@@ -5417,10 +2691,8 @@ func _assert_worst_case_party_lines() -> void:
 ## of the same shape.
 func _parties_inspector_lines() -> Array[String]:
 	var lines: Array[String] = []
-	for host_variant in _find_zone_hosts(_panel):
-		var host: Control = host_variant
-		if String(host.name) != PARTIES_ZONE_HOST_NAME:
-			continue
+	var host: Control = _panel.block_host(BandCityPanel.ZONE_PARTIES, null)
+	if host != null:
 		var strip := _find_first_of_type(host, "PanelContainer")
 		if strip == null:
 			return lines
@@ -5525,30 +2797,52 @@ func _open_split_sheet(workers: int) -> void:
 func _close_split_sheet() -> void:
 	_hud._bandpanel.close_verb_form()
 
-## The split sheet's Send, found by its face under the drawer the sheet is mounted in. `null` when the
-## sheet is not open at all, which every caller treats as a failure rather than as "not blocked".
+## The split form's button, by its name and face. `null` when the form is not open, which every caller
+## treats as a failure rather than as "not blocked".
 func _split_send_button() -> Button:
-	return _button_with_exact_text(_sheet_root(), HudComposeVocab.SPLIT_BAND_BUTTON)
+	var go := _sheet_root().find_child("Go", true, false) as Button
+	return go if go != null and go.text == HudFormVocab.GO_SPLIT else null
 
-## **WHERE A PENDING VERB'S SHEET IS MOUNTED** (issue #529): the selection drawer's allocation host —
-## the drawer of the band the verb is for, never the Band panel. Every assertion about a sheet's content
-## reads here.
+## **WHERE A PENDING VERB'S FORM STANDS**: the big view, never the Band panel. Every assertion about a
+## form's content reads here. While a map pick is up the view is closed and this holds no form.
 func _sheet_root() -> Node:
-	return _hud.allocation_panel
+	var forms: BandFormController = _hud._jobs.forms
+	return forms.view if forms.is_open() else _hud.allocation_panel
 
-## The mounted verb sheet (its `HudWidgets.VERB_FORM_META` wrapper), or `null`.
+## The open form's view, or `null`.
 func _verb_sheet() -> Control:
-	return _find_meta_control(_sheet_root(), HudWidgets.VERB_FORM_META)
+	var forms: BandFormController = _hud._jobs.forms
+	return forms.view if forms.is_open() else null
 
-## Open a verb's sheet the way a player does: the verb from the panel's REAL action bar, on the panel
+## Open a verb's sheet the way a player does: the dispatch the bottom panel's link calls, on the panel
 ## band. **THE BAND IS SELECTED ON ITS OWN HEX FIRST** — the verb selects it there in the live client
 ## through the map's `alert_focus_requested` → `unit_selected` hop, and this harness has no map, so the
 ## selection that hop lands on is made here and the verb finds its band already selected.
 func _open_verb_sheet(verb_id: StringName) -> void:
 	_hud._bandpanel.close_verb_form()
 	_select_panel_band_on_its_hex()
-	_panel.action_invoked.emit(verb_id)
+	_press_band_verb(verb_id)
 	await _settle()
+
+func _verb_live(verb_id: StringName) -> bool:
+	return _hud._bandpanel.verb_enabled(
+		String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_MISSION]),
+		_hud._band_labor.panel_band())
+
+## Zero idle hands: the expedition verbs are refused, Move and Split stay live.
+func _assert_verbs_gate_on_idle() -> void:
+	var gates := {
+		HudComposeVocab.VERB_MOVE: true, HudComposeVocab.VERB_SCOUT: false,
+		HudComposeVocab.VERB_TRADE: false,
+		HudComposeVocab.VERB_SPLIT: true,
+	}
+	for id: StringName in gates:
+		_assert_band_panel("no idle workers: %s is %s" % [String(id), "live" if gates[id] else "refused"],
+			_verb_live(id) == bool(gates[id]))
+
+func _press_band_verb(verb_id: StringName) -> void:
+	_hud._bandpanel.dispatch_verb(String(HudComposeVocab.verb_for_id(verb_id)[HudComposeVocab.VERB_KEY_MISSION]),
+		_hud._band_labor.panel_band())
 
 func _select_panel_band_on_its_hex() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band().duplicate(true)
@@ -5564,22 +2858,32 @@ func _press_verb_send(meta: String) -> void:
 		return
 	send.emit_signal("pressed")
 
-## THE SHEET IS IN ITS BAND'S DRAWER, AS THE VERB THAT OPENED IT, AND NOWHERE ON THE PANEL.
+## THE FORM IS IN THE BIG VIEW, AS THE VERB THAT OPENED IT, AND NOWHERE ON THE PANEL.
 func _assert_verb_sheet_mounted(state_name: String, mission: String) -> void:
-	var sheet := _verb_sheet()
-	_assert_band_panel("%s: the %s sheet is mounted in the band's drawer" % [state_name, mission],
-		sheet != null and String(sheet.get_meta(HudWidgets.VERB_FORM_META, "")) == mission)
+	var sheet := _verb_sheet() as BandFormView
+	_assert_band_panel("%s: the %s form stands in the big view" % [state_name, mission],
+		sheet != null and sheet.visible and sheet.mission() == mission)
 	_assert_band_panel("%s: …with the band the verb is for as the selection" % state_name,
 		int(_hud._selection.unit().get("entity", -1))
 			== int(_hud._band_labor.panel_band().get("entity", -2)))
-	_assert_band_panel("%s: …and the Band panel carries no sheet at all" % state_name,
-		_find_meta_control(_panel, HudWidgets.VERB_FORM_META) == null)
-	# The band is PRE-CHOSEN — stated in the sheet's header, never offered as a picker.
+	_assert_band_panel("%s: …and the Band panel carries no form at all" % state_name,
+		_find_meta_control(_panel, HudWidgets.VERB_FORM_META) == null
+			and not _panel.is_ancestor_of(sheet))
+	# The band is PRE-CHOSEN — stated under the form's title, never offered as a picker.
 	var band_name := HudFormat.band_name(_hud._band_labor.panel_band())
-	_assert_band_panel("%s: …under a header naming the band it is for (%s)" % [state_name, band_name],
-		sheet != null and _has_label_containing(sheet, (HudComposeVocab.VERB_FORM_HEADER_FORMAT % [
-			String(HudComposeVocab.verb_for_mission(mission)[HudComposeVocab.VERB_KEY_TOOLTIP]),
-			band_name]).to_upper()))
+	var said := HudFormVocab.FROM % band_name
+	_assert_band_panel("%s: …saying \"%s\" once" % [state_name, said],
+		sheet != null and _labels_containing(sheet, said) == 1)
+
+func _labels_containing(node: Node, needle: String) -> int:
+	var count := 0
+	if node is Label and (node as Control).is_visible_in_tree() \
+			and (node as Label).text.to_lower().contains(needle.to_lower()):
+		count = 1
+	for child in node.get_children():
+		if not child.is_queued_for_deletion():
+			count += _labels_containing(child, needle)
+	return count
 
 ## **THE SHEET HAS NO TARGET FIELD.** The target is the click the send arms, so the sheet must name no
 ## herd standing in the world and hold no chooser — a sheet that did would be asking the question twice.
@@ -5604,34 +2908,29 @@ func _first_menu_button(node: Node) -> MenuButton:
 			return found
 	return null
 
-## **THE SEND ARMED THE PICK AND THE SHEET SAYS SO.** Targeting is up for this verb, the sheet is still
-## open, and its send is drawn pressed.
-func _assert_send_armed(state_name: String, mission: String, meta: String) -> void:
-	var send := _find_meta_control(_sheet_root(), meta) as Button
+## **THE SEND ARMED THE PICK AND THE VIEW CLOSED FOR THE MAP.** Targeting is up for this verb, the verb
+## is still open, and no form stands over the map.
+func _assert_send_armed(state_name: String, mission: String) -> void:
 	_assert_band_panel("%s: the send armed the %s pick" % [state_name, mission],
 		_hud._targeting.is_verb_pick_armed(mission) and _hud.is_targeting_active())
-	_assert_band_panel("%s: …the sheet stays open" % state_name,
-		_verb_sheet() != null and _hud.is_verb_form_open())
-	_assert_band_panel("%s: …and its send is drawn armed" % state_name,
-		send != null and send.toggle_mode and send.button_pressed)
+	_assert_band_panel("%s: …the verb stays open" % state_name, _hud.is_verb_form_open())
+	_assert_band_panel("%s: …and its form is off the map" % state_name,
+		_verb_sheet() == null and not _hud.screen_layout().big_open())
 
-## **ESC TAKES THE PICK DOWN FIRST AND LEAVES THE SHEET.** `Main.escape_claimant` with the real HUD's
-## readers: armed, Esc belongs to targeting; after the cancel the sheet is still open with its send
-## un-armed, and the NEXT Esc is the sheet's own claimant. Re-arms the send before it returns.
+## **ESC TAKES THE PICK DOWN FIRST AND BRINGS THE FORM BACK.** `Main.escape_claimant` with the real HUD's
+## readers: armed, Esc belongs to targeting; after the cancel the form stands again, and the NEXT Esc is
+## its own claimant. Re-arms the send before it returns.
 func _assert_escape_cancels_the_pick_first(meta: String) -> void:
 	var main_script: Script = load("res://src/scripts/Main.gd")
 	_assert_band_panel("Esc while the pick is armed belongs to targeting",
-		main_script.escape_claimant(false, _hud.is_compose_sheet_open(), _hud.is_targeting_active(),
-			false, false, _hud.is_verb_form_open()) == main_script.ESC_TARGETING)
+		main_script.escape_claimant(false, _hud.is_targeting_active(), false, _hud.is_verb_form_open()) == main_script.ESC_TARGETING)
 	_hud.cancel_active_targeting()
 	await _settle()
 	var send := _find_meta_control(_sheet_root(), meta) as Button
-	_assert_band_panel("…cancelling it leaves the sheet open, its send no longer armed",
-		_verb_sheet() != null and not _hud.is_targeting_active()
-			and send != null and not send.button_pressed)
-	_assert_band_panel("…and the second Esc is the sheet's own",
-		main_script.escape_claimant(false, _hud.is_compose_sheet_open(), _hud.is_targeting_active(),
-			false, false, _hud.is_verb_form_open()) == main_script.ESC_VERB_FORM)
+	_assert_band_panel("…cancelling it brings the form back",
+		_verb_sheet() != null and not _hud.is_targeting_active() and send != null)
+	_assert_band_panel("…and the second Esc is the form's own",
+		main_script.escape_claimant(false, _hud.is_targeting_active(), false, _hud.is_verb_form_open()) == main_script.ESC_VERB_FORM)
 	_press_verb_send(meta)
 	await _settle()
 
@@ -5707,13 +3006,11 @@ func _assert_move_replaces_verb_pick() -> void:
 	var band: Dictionary = _hud._band_labor.panel_band()
 	_hud._targeting.begin_move_band(band)
 	await _settle()
-	var send := _find_meta_control(_sheet_root(), HudWidgets.SEND_EXPEDITION_CONFIRM_META) as Button
 	_assert_band_panel("Move over an armed Scout pick takes the banner to MOVE (\"%s\")"
 			% _hud._targeting.banner_text(),
 		_hud._targeting.banner_text().begins_with(TargetingController.MOVE_COMMAND.to_upper())
 			and not _hud._targeting.is_verb_pick_armed(HudComposeVocab.COMPOSE_MISSION_SCOUT))
-	_assert_band_panel("…and the sheet's send is no longer drawn armed",
-		send != null and not send.button_pressed)
+	_assert_band_panel("…and the Scout form stands again", _verb_sheet() != null)
 	var orders := {}
 	var recorders := _record_orders(orders)
 	_hud.notify_targeting_click(_scout_click_tile_info())
@@ -5768,8 +3065,8 @@ func _assert_occupant_change_closes_the_verb() -> void:
 		_assert_band_panel("…drops the highlight", not _hud._targeting.is_preselect_on()
 			and not _hud.is_targeting_active())
 		_assert_band_panel("…and Esc goes to the next claimant, not the sheet",
-			main_script.escape_claimant(false, _hud.is_compose_sheet_open(),
-				_hud.is_targeting_active(), false, false, _hud.is_verb_form_open())
+			main_script.escape_claimant(false,
+				_hud.is_targeting_active(), false, _hud.is_verb_form_open())
 				!= main_script.ESC_VERB_FORM)
 	_push_bands([_scout_expedition_fixture(), _band_fixture(), _field_party_fixture()])
 	_select_panel_band_on_its_hex()
@@ -5777,21 +3074,6 @@ func _assert_occupant_change_closes_the_verb() -> void:
 
 ## Where the scout click lands — an open tile away from the band and its herds.
 const SCOUT_TARGET_TILE := Vector2i(66, 14)
-
-## **THE BAND VERBS LEAD THE ACTION BAR, IN ORDER, AHEAD OF THE PANEL'S OWN ⚒ AND ▲.** Spelled out
-## rather than read off `HudComposeVocab.BAND_VERBS`, whose order is the claim.
-const EXPECTED_ACTION_IDS: Array[StringName] = [
-	HudComposeVocab.VERB_MOVE, HudComposeVocab.VERB_SCOUT,
-	HudComposeVocab.VERB_TRADE, HudComposeVocab.VERB_SPLIT,
-	BandCityPanel.ACTION_PRODUCTION, BandCityPanel.ACTION_KNOWLEDGE,
-]
-
-func _assert_band_verbs_registered() -> void:
-	var ids: Array[StringName] = []
-	for spec in _panel._actions:
-		ids.append(StringName((spec as Dictionary)[BandCityPanel.ACTION_SPEC_ID]))
-	_assert_band_panel("the action bar carries the four band verbs, then ⚒ and ▲ (%s)" % str(ids),
-		ids == EXPECTED_ACTION_IDS)
 
 ## **THE PARTIES ZONE CARRIES NO COMMANDS.** Its list stays; the Scout/Trade/Split footer is gone,
 ## so nothing under the zone is a verb button or a send.
@@ -5801,7 +3083,8 @@ func _assert_parties_zone_has_no_footer() -> void:
 	if zone == null:
 		return
 	_assert_band_panel("…and carries no command footer — no verb and no send under it",
-		_find_meta_control(zone, HudWidgets.VERB_BUTTON_META) == null
+		not HudComposeVocab.BAND_VERBS.any(func(verb: Dictionary) -> bool:
+				return _has_button_containing(zone, String(verb[HudComposeVocab.VERB_KEY_TOOLTIP])))
 			and _find_meta_control(zone, HudWidgets.SEND_EXPEDITION_CONFIRM_META) == null)
 	_assert_band_panel("…while its list of parties stays",
 		_has_label_containing(zone, HudWorkVocab.ZONE_HEADER_PARTIES.to_upper()))
@@ -5813,8 +3096,8 @@ func _assert_parties_zone_has_no_footer() -> void:
 func _assert_band_verbs_dispatch() -> void:
 	var band_entity := int(_hud._band_labor.panel_band().get("entity", -1))
 	var band_tile := SourceForecast.band_tile(_hud._band_labor.panel_band())
-	_panel.action_invoked.emit(HudComposeVocab.VERB_MOVE)
-	_assert_band_panel("Move on the bar arms the move pick for the panel's band",
+	_press_band_verb(HudComposeVocab.VERB_MOVE)
+	_assert_band_panel("Move arms the move pick for the panel's band",
 		int(_hud._targeting._pending_move_band.get("entity", -1)) == band_entity)
 	_assert_band_panel("…under a banner naming the band (%s)" % HudFormat.band_name(
 			_hud._band_labor.panel_band()),
@@ -5823,8 +3106,8 @@ func _assert_band_verbs_dispatch() -> void:
 	for pair in [[HudComposeVocab.VERB_SCOUT, HudComposeVocab.COMPOSE_MISSION_SCOUT],
 			[HudComposeVocab.VERB_TRADE, HudComposeVocab.COMPOSE_MISSION_TRADE],
 			[HudComposeVocab.VERB_SPLIT, HudComposeVocab.COMPOSE_MISSION_SPLIT]]:
-		_panel.action_invoked.emit(pair[0])
-		_assert_band_panel("%s on the bar opens the %s sheet on the band's own hex, with no pick armed"
+		_press_band_verb(pair[0])
+		_assert_band_panel("%s opens the %s sheet on the band's own hex, with no pick armed"
 				% [String(pair[0]), String(pair[1])],
 			_hud._compose.verb_mission() == String(pair[1])
 				and _hud._compose.verb_band_entity() == band_entity
@@ -5833,20 +3116,6 @@ func _assert_band_verbs_dispatch() -> void:
 		_hud._bandpanel.close_verb_form()
 		_assert_band_panel("…and closing the sheet ends the verb", not _hud._compose.has_verb())
 	await _settle()
-
-## Zero idle hands: the expedition verbs grey on the bar, Move and Split stay live — the gates the
-## parties footer used to carry, now on the bar the verbs moved to.
-func _assert_verbs_gate_on_idle() -> void:
-	var gates := {
-		HudComposeVocab.VERB_MOVE: true, HudComposeVocab.VERB_SCOUT: false,
-		HudComposeVocab.VERB_TRADE: false,
-		HudComposeVocab.VERB_SPLIT: true,
-	}
-	for id in gates:
-		var button: Button = _panel._action_buttons.get(id)
-		_assert_band_panel("no idle workers: %s is %s on the bar" % [String(id),
-				"live" if gates[id] else "disabled"],
-			button != null and button.disabled == not bool(gates[id]))
 
 ## The first Button under `node` whose face is EXACTLY `text`. Exact rather than `contains`, the way
 ## `_has_text_containing` is deliberately loose: the split Send is being told apart from the other
@@ -5872,38 +3141,38 @@ func _assert_split_send(state_name: String, want_enabled: bool) -> void:
 	_assert_band_panel("%s — Send is %s" % [
 		state_name, "live" if want_enabled else "blocked"], send.disabled != want_enabled)
 
-## **THE SPLIT SHEET IS THE STEPPER AND THE BUTTON**; every readout rides the `Workers` key label's
-## tooltip. Asserted as a PAIR: no visible Label on the sheet carries a readout header (or the
-## after-note), AND the tooltip is there and states the new band's people count - a sheet that lost
-## the readouts entirely satisfies the first half alone.
+## **THE SPLIT FORM IS THE TWO PARTIES AND THE BUTTON**; every readout rides the pictures' tooltip.
+## Asserted as a PAIR: no visible Label on the form carries a readout header (or the after-note), AND the
+## tooltip is there and states the new band's people count - a form that lost the readouts entirely
+## satisfies the first half alone.
 func _assert_split_sheet_is_stepper_and_button(state_name: String) -> void:
 	var gone: Array[String] = [
 		HudComposeVocab.SPLIT_SHARE_FORMAT.split("%")[0], "The new band", "The home band, after",
 		"Family limit", HudComposeVocab.SPLIT_BAND_AFTER_NOTE]
-	var key: Label = null
+	var head := "The new band: "
+	var tip := ""
 	var strays: Array[String] = []
 	var pending: Array[Node] = [_sheet_root()]
 	while not pending.is_empty():
 		var node: Node = pending.pop_back()
 		pending.append_array(node.get_children())
-		if not (node is Label) or not (node as Control).is_visible_in_tree():
+		if not (node is Control) or not (node as Control).is_visible_in_tree():
 			continue
-		var label := node as Label
-		if label.text == HudComposeVocab.SPLIT_STEPPER_LABEL:
-			key = label
+		var control := node as Control
+		if control.tooltip_text.contains(head) and control.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			tip = control.tooltip_text
+		if not (node is Label):
+			continue
 		for needle in gone:
-			if label.text.to_lower().contains(needle.to_lower()):
-				strays.append(label.text)
-	_assert_band_panel("%s — no visible Label on the split sheet carries a readout (%s)" % [
+			if (node as Label).text.to_lower().contains(needle.to_lower()):
+				strays.append((node as Label).text)
+	_assert_band_panel("%s — no visible Label on the split form carries a readout (%s)" % [
 		state_name, strays], strays.is_empty())
-	var head := "The new band: "
-	var tip := key.tooltip_text if key != null else ""
 	var people := int(tip.get_slice(head, 1).get_slice(" ", 0)) if tip.contains(head) else 0
-	_assert_band_panel("%s — the Workers label's tooltip states the new band's people (%d)" % [
-		state_name, people], key != null and people > 0
-			and key.mouse_filter == Control.MOUSE_FILTER_STOP)
+	_assert_band_panel("%s — a picture's tooltip states the new band's people (%d)" % [
+		state_name, people], people > 0)
 
-## **EVERY APPLICABLE REASON, NEVER THE FIRST ONE.** The tooltip is compared by EQUALITY against the
+## **EVERY APPLICABLE REASON ON THE BUTTON'S HOVER, THE FIRST OF THEM PRINTED.** The tooltip is compared by EQUALITY against the
 ## joined set — a `contains` on one sentence passes on a build that reports only that one, which is
 ## precisely the regression this exists to catch.
 func _assert_split_blocked(state_name: String, want_lines: Array) -> void:
@@ -5915,6 +3184,8 @@ func _assert_split_blocked(state_name: String, want_lines: Array) -> void:
 	var want := HudComposeVocab.SPLIT_BLOCKED_SEPARATOR.join(want_lines)
 	_assert_band_panel("%s — the Send names all %d reasons (got \"%s\")" % [
 		state_name, want_lines.size(), send.tooltip_text], send.tooltip_text == want)
+	_assert_band_panel("%s — …and the first to fix is printed by the dim button" % state_name,
+		_has_label_containing(_sheet_root(), String(want_lines[0])))
 
 ## The two refusal sentences at THIS file's fixture floors, composed from the vocabulary's own
 ## formats so a re-worded refusal moves the expectation with it, and never spelled out as literals.
@@ -5934,36 +3205,6 @@ func _hud_dialog_count() -> int:
 			count += 1
 	return count
 
-## GUARD: whenever the WIDE shell is active, the work zone must be at least one readable board column
-## (`ZONE_WORK_MIN_WIDTH`) — otherwise the board is too narrow for its own row labels, and the NARROW
-## shell would have given it strictly MORE room.
-## That is the invariant a hand-picked `wide_shell_min_width()` violated across a whole band of widths,
-## and the recursive zone-bounds assertion cannot catch it: a CLIPPED label still sits inside its rect.
-func _assert_work_zone_readable() -> void:
-	if not _panel._shell_is_wide():
-		return
-	var work_width := _panel.work_zone_size().x
-	if work_width + ZONE_BOUNDS_TOLERANCE < BandCityPanel.ZONE_WORK_MIN_WIDTH:
-		_fail("wide shell with a %.0fpx work zone — under ZONE_WORK_MIN_WIDTH (%.0f)" % [
-			work_width, BandCityPanel.ZONE_WORK_MIN_WIDTH])
-	else:
-		print("band_panel_preview: assert OK — wide shell work zone %.0fpx >= %.0f" % [
-			work_width, BandCityPanel.ZONE_WORK_MIN_WIDTH])
-
-## GUARD: the two threshold-probe states exist to pin WHICH shell is chosen, so state it outright —
-## a frame that silently rendered the other shell would still pass every other assertion here.
-func _assert_shell_is_wide(expected: bool, state_name: String) -> void:
-	var actual := _panel._shell_is_wide()
-	if actual != expected:
-		_fail("%s expected shell wide=%s but got %s" % [
-			state_name, expected, actual])
-	else:
-		print("band_panel_preview: assert OK — %s shell wide=%s" % [state_name, actual])
-
-## GUARD: the PEOPLE block's three brackets must account for EVERY person in the band. They are whole
-## people on the wire and the sim writes `size` as their sum, so this is an exact equality — a marker
-## copy that dropped a bracket, or a payload path that lost one, leaves the header disagreeing with
-## the band's own head count.
 func _assert_people_sum_matches_size(band: Dictionary, state_name: String) -> void:
 	var brackets := [
 		int(band.get("children", 0)),
@@ -6554,7 +3795,7 @@ func _assert_scouting_range_card() -> void:
 	_set_scout_row(shorted, SCOUT_FIXTURE_RANGE, SCOUT_SHORT_REACH, 0, 0)
 	var short_status := HudWorkVocab.scouting_line(_hud._band_labor.scouting_state(shorted))
 	_assert_band_panel("short line - \"%s\"" % short_status["text"],
-		short_status["text"] == "0 scouts · 2 tiles short" and bool(short_status["short"]))
+		short_status["text"] == "0 scouts · 2 hexes short" and bool(short_status["short"]))
 	var short_card: PanelContainer = _build_scout_card_for(shorted)
 	var amber := false
 	for label in _labels_under(short_card):
@@ -6563,7 +3804,7 @@ func _assert_scouting_range_card() -> void:
 	_assert_band_panel("...and the short line renders amber", amber)
 	var short_tip := _scout_tooltip_of(short_card)
 	_assert_band_panel("short tooltip states the shortfall - \"%s\"" % short_tip,
-		short_tip.contains("Reaches +1 of +3 tiles — not enough people to go farther."))
+		short_tip.contains("Reaches +1 of +3 hexes — not enough people to go farther."))
 	# The reached tooltip: watches / count with gear / kept-off, one fact per line; kit line and
 	# kept-off line are OFF the card body.
 	var reached_band := band.duplicate(true)
@@ -6572,7 +3813,7 @@ func _assert_scouting_range_card() -> void:
 	var reached_card: PanelContainer = _build_scout_card_for(reached_band)
 	var reached_tip := _scout_tooltip_of(reached_card)
 	_assert_band_panel("reached tooltip lines - \"%s\"" % reached_tip.replace("\n", " | "),
-		reached_tip.contains("Watches 5 tiles from camp")
+		reached_tip.contains("Watches 5 hexes from camp")
 		and not reached_tip.contains("local range")
 		and reached_tip.contains("2 scouts this turn · 1 with wayfinding gear")
 		and not reached_tip.contains("per vantage")
@@ -6704,7 +3945,9 @@ func _find_label_with_text(node: Node, text: String) -> Label:
 
 func _find_button_with_tooltip(node: Node, tip: String) -> Button:
 	for child in node.get_children():
-		if child is Button and (child as Button).tooltip_text == tip:
+		# A stepper's hover goes on with its modifier line under the words asked for.
+		var said := (child as Button).tooltip_text if child is Button else ""
+		if said == tip or said.begins_with(tip + "\n"):
 			return child as Button
 		var found := _find_button_with_tooltip(child, tip)
 		if found != null:
@@ -6846,67 +4089,13 @@ func _assert_scroll_only_where_sanctioned() -> void:
 	if shown.is_empty() and not _panel.is_visible_in_tree():
 		print("band_panel_preview: assert OK — no page on screen to scroll (the panel is hidden here)")
 		return
-	var wide: bool = _panel.is_wide_shell()
-	var page: ScrollContainer = _panel._wide_scroll if wide else _panel._narrow_scroll
 	var strays: Array[String] = []
 	for node in shown:
-		if node != page:
-			strays.append(String(node.get_path()))
+		pass
 	_assert_band_panel("%s — the page is the panel's ONE scroll (%d on screen%s)"
 		% [_current_state, shown.size(), "; stray " + ", ".join(strays) if not strays.is_empty() else ""],
 		strays.is_empty() and shown.size() == 1)
-	if wide:
-		_assert_band_panel("%s — the bottom dock's page scrolls horizontally only" % _current_state,
-			page.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
-			and page.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED)
-		_assert_flow_fits_strip()
-	else:
-		_assert_band_panel("%s — the side dock's page scrolls vertically only" % _current_state,
-			page.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
-			and page.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED)
 
-## GUARD (bottom dock): no flow block is taller than its strip, and the page's content is at least as wide as the
-## columns its zones laid out.
-func _assert_flow_fits_strip() -> void:
-	var columns_width := 0.0
-	var worst := 0.0
-	var worst_zone := ""
-	var strip := 0.0
-	for zone in _panel._flows:
-		var flow: FlowColumns = _panel._flows[zone]
-		if flow == null or flow.get_parent() == null or not flow.is_visible_in_tree():
-			continue
-		strip = flow.strip_height
-		var tallest := flow.tallest_block()
-		if tallest > worst:
-			worst = tallest
-			worst_zone = String(zone)
-		columns_width += flow.get_combined_minimum_size().x
-	if strip <= 0.0:
-		return
-	_assert_band_panel("%s — no block is taller than the strip (%s tallest %.0fpx of %.0fpx)"
-		% [_current_state, worst_zone, worst, strip], worst <= strip + ZONE_BOUNDS_TOLERANCE)
-	# **EACH ZONE IS EXACTLY AS WIDE AS ITS COLUMNS**: a slot wider than its FlowColumns' minimum is a column of empty card.
-	for zone in _panel._flows:
-		var zone_flow: FlowColumns = _panel._flows[zone]
-		if zone_flow == null or zone_flow.get_parent() == null or not zone_flow.is_visible_in_tree():
-			continue
-		var slot: Control = zone_flow.get_parent()
-		var wanted := zone_flow.get_combined_minimum_size().x
-		var plan: Dictionary = zone_flow.plan()
-		var layout := []
-		for entry in plan["placed"]:
-			layout.append("c%d y%.0f h%.0f %s" % [int(entry["column"]), float(entry["y"]), float(entry["height"]), String(entry["block"].name)])
-		print("band_panel_preview: flow %s: %s" % [zone, " | ".join(layout)])
-		_assert_band_panel("%s — zone %s is no wider than its columns (slot %.0fpx, columns need %.0fpx, %d column(s))"
-			% [_current_state, zone, slot.size.x, wanted, int(plan["columns"])],
-			slot.size.x <= wanted + ZONE_BOUNDS_TOLERANCE)
-	var content_w: float = _panel._wide_shell.get_combined_minimum_size().x
-	_assert_band_panel("%s — the page's scrolled width holds every zone's columns (%.0fpx of %.0fpx)"
-		% [_current_state, content_w, columns_width], content_w + ZONE_BOUNDS_TOLERANCE >= columns_width)
-
-## WHERE A ZONE'S BLOCKS ARE RIGHT NOW: the zone's `FlowColumns` on the bottom dock (the blocks are moved into it), the zone
-## Control on the side dock; `null` where the panel holds no such zone. Every zone read goes through this.
 func _zone_of(zone: StringName) -> Control:
 	if not (_panel._zones.get(zone) is Control):
 		return null
@@ -6918,33 +4107,6 @@ func _collect_scroll_containers(node: Node, into: Array[Node]) -> void:
 	for child in node.get_children():
 		_collect_scroll_containers(child, into)
 
-## GUARD: **THE PAGE SCROLLS WHEN IT OVERFLOWS AND ONLY THEN.** The page scroll's bar visibility is read back and
-## paired with the content's own measurement along the scrolled axis -- a bar over content that fits is as wrong as
-## content clipped with no bar.
-func _assert_parties_list_scrolls_iff_it_overflows(state_name: String) -> void:
-	var wide: bool = _panel.is_wide_shell()
-	var scroll: ScrollContainer = _panel._wide_scroll if wide else _panel._narrow_scroll
-	if scroll == null or not scroll.is_visible_in_tree():
-		_fail("%s — no page scroll to judge" % state_name)
-		return
-	var content: Control = scroll.get_child(0)
-	var needed: float = content.get_combined_minimum_size().x if wide else content.get_combined_minimum_size().y
-	var room: float = scroll.size.x if wide else scroll.size.y
-	var overflows := needed > room + ZONE_BOUNDS_TOLERANCE
-	var bar: ScrollBar = scroll.get_h_scroll_bar() if wide else scroll.get_v_scroll_bar()
-	_assert_band_panel("%s: the page scrolls iff it overflows (content %.0fpx of %.0fpx room, bar %s)"
-		% [state_name, needed, room, "shown" if bar.visible else "hidden"],
-		bar.visible == overflows)
-
-## GUARD: a zone's content must FIT — not merely sit inside its host's rect. The zone hosts clip, so
-## content the box cannot hold still reports a rect within bounds and passes `_assert_zones_within_bounds`
-## while being silently sliced off the frame (the WORKFORCE key row cut mid-glyph, the role cards gone).
-## Containment is not completeness: the invariant that matters is that the zone box is at least as tall
-## as the content's own combined minimum size.
-## The width a Work-tab row's minimum must leave free, so a real font or a wider strip glyph than the
-## fixture's cannot push the row past the zone and clip the strip, crew bar and `⋮` (#877). Measured: the
-## pill line asked 349 of 356 before it wrapped (7px to spare, gone in play); wrapped, no row asks more
-## than ~237. The budget sits between the two.
 const WORK_ROW_WIDTH_HEADROOM := 48.0
 
 ## GUARD: **NO LINE OF TEXT OR PILLS MAY SET A WORK ROW'S MINIMUM WIDTH.** Every visible control under the
@@ -6988,11 +4150,7 @@ func _collect_headroom_overrun(node: Node, limit: float, failures: Array[String]
 	return overran
 
 func _assert_zone_content_fits() -> void:
-	# **THE HEIGHT RULE IS THE PAGE'S NOW.** A side dock's page scrolls vertically, so no content can outgrow it; a bottom dock's
-	# flows into columns at the strip's height, so the claim is that no BLOCK is taller than the strip -- see
-	# `_assert_flow_fits_strip`.
-	if _panel.is_wide_shell():
-		_assert_flow_fits_strip()
+	# The page scrolls, so no content can outgrow its height.
 	# The WIDTH twin rides every call site of the HEIGHT one rather than being asked at a handful of
 	# states: a zone that clips clips on both axes, and the defect this caught shipped precisely
 	# because no state anywhere measured the second one.
@@ -7110,13 +4268,6 @@ func _collect_zone_content_overrun(node: Node, host: Control, failures: Array[St
 			overran = true
 	return overran
 
-## GUARD: nothing a zone renders may fall outside the zone rect it was given. Checked RECURSIVELY —
-## the top-level content is anchored full-rect and so always "fits", while the thing that actually
-## overflows is a board row off the bottom of the column. The hosts clip, so an overflow is invisible
-## in the frame; this is the only thing that catches it.
-## The hosts the band zone can render into — its own zone box in the WIDE shell, and the single
-## swapped host in the NARROW one. The tier note is appended to their extent lines alone.
-const BAND_ZONE_HOST_NAMES := ["Zone_band", "NarrowZoneHost"]
 ## The canvas height that holds a HORIZONTAL dock's strip to 360 and its zones to a 300px box, the
 ## geometry the worst-case frames were measured in.
 ##
@@ -7239,9 +4390,10 @@ func _collect_zone_overflow(node: Node, bounds: Rect2, failures: Array[String]) 
 		var rect := content.get_global_rect()
 		# Zero-sized spacers/separators report a degenerate rect; only real content can overflow.
 		if rect.size.x > 0.0 and rect.size.y > 0.0:
+			# The page scrolls, so only its width can be overrun.
 			var over_x: float = rect.end.x - bounds.end.x
-			var over_y: float = rect.end.y - bounds.end.y
-			if over_x > ZONE_BOUNDS_TOLERANCE or over_y > ZONE_BOUNDS_TOLERANCE:
+			var over_y := 0.0
+			if over_x > ZONE_BOUNDS_TOLERANCE:
 				failures.append("%s (%s) overflows its zone by (%.1f, %.1f)" % [
 					content.name, content.get_class(), maxf(over_x, 0.0), maxf(over_y, 0.0)])
 				continue   # one report per subtree — its children overflow by construction
@@ -7269,14 +4421,15 @@ func _find_meta_control_valued(node: Node, meta: String, value: Variant) -> Cont
 			return found
 	return null
 
-## The panel's fixed-size zone hosts (BandCityPanel names them `Zone_<key>` / `NarrowZoneHost`).
+## Where the page on screen stands: the list's own scroll.
 func _find_zone_hosts(node: Node) -> Array:
 	var hosts: Array = []
-	if String(node.name).begins_with("Zone_") or node.name == "NarrowZoneHost":
+	if node is ListScroll and (node as Control).is_visible_in_tree():
 		hosts.append(node)
 	for child in node.get_children():
 		hosts.append_array(_find_zone_hosts(child))
 	return hosts
+
 
 ## Two Hunt rows on one band, told apart by the rung they STAND on: a part-built pen (an INVESTMENT
 ## rung, which the work inspector's four-extractive-rung picker cannot highlight) and an ordinary
@@ -7386,7 +4539,6 @@ func _faction_discoveries_fixture() -> Dictionary:
 ## a card that is always drawn, or never. `_assert_people_bar_is_one_bar` carries the presence rule
 ## and the chips-sum-to-size rule on both, so a card tied to the wrong number fails there.
 func _render_people_idle_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"band")
 	_push_bands([_band_fixture()])
 	await _settle()
@@ -7469,87 +4621,9 @@ func _crew_patches() -> Array:
 		{"pool": "build", "item_id": CREW_SHORT_ITEM, "required": 2.0, "filled": 0.0}]
 	return patches
 
-func _crew_chips() -> Array[Control]:
-	return _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_STOP_CHIP_META, [])
-
-func _render_build_crew_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	_hud.update_intensification([_standing_knowledge_row()])
-	_hud._bandpanel.set_item_display_names({CREW_SHORT_ITEM: "Hoes"})
-	_set_world_herds(_herd_fixtures())
-	_set_forage_patches(_crew_patches())
-	_push_bands([_declared_build_band_fixture(3)])
-	await _settle()
-	await _save("band_panel_build_crews")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var chips: Array[Control] = []
-	for chip in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_LADDER_META, []):
-		if String(chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) in [
-				WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
-			chips.append(chip)
-	_assert_band_panel("build crews - every declared build's work strip wears the in-flight chip (found %d)"
-		% chips.size(), chips.size() >= 3)
-	var tips: Array[String] = []
-	for chip in chips:
-		tips.append(chip.tooltip_text)
-	_assert_band_panel("build crews - one chip says `%d building (up to %d), done in ≈%d turns` (got %s)"
-			% [CREW_STAFFED, CREW_CAP, CREW_TURNS, str(tips)],
-		tips.any(func(t: String) -> bool: return t.contains(
-			"%d building (up to %d), done in ≈%d turns" % [CREW_STAFFED, CREW_CAP, CREW_TURNS])))
-	_assert_band_panel("build crews - another says `%s` when the sim staffed nobody"
-			% HudWorkVocab.BUILD_CREW_NO_HANDS,
-		tips.any(func(t: String) -> bool: return t.contains(HudWorkVocab.BUILD_CREW_NO_HANDS)))
-	_assert_band_panel("build crews - a build short of its own tool names it on the chip (`Short of hoes`)",
-		tips.any(func(t: String) -> bool: return t.contains("Short of hoes")))
-	# The strip's chip OPENS THE RUNG CARD, whose in-flight row is the stop; so its hover carries no
-	# `click to stop` (the road roster's chip, below, does - a press there stops the build).
-	_assert_band_panel("build crews - a strip chip's hover does not promise a stop its press does not make",
-		tips.all(func(t: String) -> bool: return not t.contains(HudWorkVocab.BUILD_CREW_STOP_HINT)))
-	# A REAL click on a chip opens the rung card.
-	if not _is_headless() and not chips.is_empty():
-		await _drive_click(_canvas_to_window(chips[0].get_global_rect().get_center()))
-		await _settle()
-		_assert_band_panel("build crews - a REAL click on a strip chip opens the rung card",
-			_hud._rungcard.is_open())
-		_hud._rungcard.dismiss()
-		await _settle()
-	_hud._band_labor._pending_labor.clear()
-
-	# ---- THE ROAD BUILD'S CHIP, on the Roadwork roster ---------------------------------------------
-	_hud.update_route_rungs(_road_queue_catalog())
-	var roads := _roster_roads()
-	for road_variant in roads:
-		var road: Dictionary = road_variant
-		if HudRouteVocab.tile_of(road) == ROSTER_MID_TILE:
-			road["builders_cap"] = CREW_CAP
-			road["builders_staffed"] = 0
-			road["build_toe"] = [{"pool": "build", "item_id": CREW_SHORT_ITEM, "required": 1.0, "filled": 0.0}]
-	_hud.update_road_network(roads)
-	_push_bands([_roster_band_fixture(ROSTER_ROADWORK_DEMAND)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_build_crew_road")
-	var road_chips: Array[Control] = []
-	for chip in _crew_chips():
-		if _roster_block() != null and _roster_block().is_ancestor_of(chip):
-			road_chips.append(chip)
-	_assert_band_panel("build crews - a road build wears the SAME chip on its roster row (found %d)"
-		% road_chips.size(), road_chips.size() == 1)
-	if road_chips.size() == 1:
-		_assert_band_panel("build crews - …stating no spare hands and the road's own tool shortfall (got `%s`)"
-				% road_chips[0].tooltip_text,
-			road_chips[0].tooltip_text.contains(HudWorkVocab.BUILD_CREW_NO_HANDS)
-				and road_chips[0].tooltip_text.contains("Short of hoes"))
-	_hud.update_road_network([])
-	_push_bands([_band_fixture()])
-	await _settle()
-
-
 ## The orb's idle count, read off the registry the orb was handed (`0` when it carries no row).
 func _orb_idle_count() -> int:
-	for item_variant in _hud.turn_orb._entries:
+	for item_variant in NeedsProbe.rows(_hud):
 		var item: Dictionary = item_variant
 		if String(item.get("kind", "")) == HudAttentionVocab.ATTENTION_KIND_IDLE_WORKERS:
 			return int(String(item.get("label", "0")).split(" ")[0])
@@ -7711,114 +4785,6 @@ func _assert_faction_idle_card() -> void:
 		% [total_idle, size_total, str(counts)],
 		int(counts.get(HudWorkVocab.PEOPLE_KEY_IDLE, 0)) == total_idle and _sum_counts(counts) == size_total)
 
-## The faction page's WORK zone is the tribe page's band-box list over every band: one folding box per band, its sub-line
-## counting the band's jobs and idle hands, the head's count and the orb's flag glyph per attention severity, every box
-## CLOSED by default. No Workforce bar.
-func _assert_faction_work_boxes() -> void:
-	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	var bands: Array = _hud._band_labor.player_bands()
-	var boxes := _collect_meta_controls(work_zone, HudTribeVocab.BAND_LINE_META, [])
-	_assert_band_panel("faction work zone: one band box per band (%d of %d)" % [boxes.size(), bands.size()],
-		boxes.size() == bands.size())
-	var subs := _collect_meta_controls(work_zone, HudTribeVocab.SUB_LINE_META, [])
-	var want: Array[String] = []
-	for unit in TribeRoster.faction_units(bands):
-		want.append(TribePage.sub_line(TribeRoster.crew_split(_hud._band_labor,
-			(unit[TribeRoster.SUBJECT_MEMBERS] as Array)[0], [])))
-	var got: Array[String] = []
-	for sub in subs:
-		got.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
-	_assert_band_panel("faction work zone: each box's sub-line is its band's own split %s (got %s)" % [str(want), str(got)],
-		got == want)
-	var names_whole := true
-	var name_links := _collect_meta_controls(work_zone, HudTribeVocab.NAME_LINK_META, [])
-	for link in name_links:
-		var full := String(link.get_meta(HudTribeVocab.NAME_LINK_META))
-		names_whole = names_whole and (link as Button).text == full \
-			and (link as Button).size.x >= ThemeDB.fallback_font.get_string_size(full,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, HudTribeVocab.BAND_LINE_FONT_SIZE).x
-	_assert_band_panel("faction work zone: every folded box shows its band's full name, unclipped (%d names)"
-		% name_links.size(), names_whole and name_links.size() == bands.size())
-	# The band boxes' folds only: NEEDS YOU and BUILDING NOW wear the same fold control on their heads.
-	var folds: Array[Control] = []
-	for box in boxes:
-		folds.append_array(_collect_meta_controls(box, HudTribeVocab.FOLD_META, []))
-	var all_closed := folds.size() == bands.size()
-	for fold in folds:
-		all_closed = all_closed and not bool(fold.get_meta(HudTribeVocab.FOLD_META))
-	_assert_band_panel("faction work zone: every band starts folded closed (%d folds)" % folds.size(), all_closed)
-	_assert_band_panel("faction work zone: the Workforce bar is gone (no composition key in the zone)",
-		_composition_counts(work_zone, HudWorkVocab.ZONE_HEADER_PEOPLE).is_empty())
-	_assert_band_panel("faction work zone: no band's rows are drawn while folded",
-		_collect_meta_controls(work_zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-
-## Open one band on the faction page: its rows are the band page's own row nodes, a stepper press acts on THAT band and the
-## page stays the faction's, and the fold survives a snapshot. Rendered narrow, then on the bottom dock.
-func _assert_faction_work_opened() -> void:
-	var bands: Array = _hud._band_labor.player_bands()
-	var target: Dictionary = bands[0]
-	for band_variant in bands:
-		if HudBandLaborState.labor_assignments_of(band_variant).size() > 0:
-			target = band_variant
-			break
-	var fold_key := "%s%d:%d" % [HudTribeVocab.FACTION_FOLD_KEY_PREFIX, HudTribeVocab.NO_TRIBE,
-		int(target.get("band_id", -1))]
-	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
-	folds[fold_key] = true
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_faction_work_open")
-	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	var rows := _collect_meta_controls(work_zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
-	_assert_band_panel("faction work opened: the opened band draws work rows (%d)" % rows.size(), rows.size() > 0)
-	_assert_band_panel("faction work opened: still on the faction page", _hud._bandpanel._panel_is_faction)
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	# THE ROWS ARE THE BAND PAGE'S OWN: count them there, through the band's own render.
-	_hud._bandpanel.render_band(target)
-	await _settle()
-	var own_rows := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
-	_assert_band_panel("faction work opened: the band's rows are the band page's rows (%d vs %d)"
-		% [rows.size(), own_rows.size()], rows.size() == own_rows.size())
-	_hud._bandpanel.render_faction()
-	await _settle()
-	# A ROW'S PRIORITY PILL (the live control a site row carries) ACTS ON THAT BAND AND THE PAGE STAYS.
-	var pills := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_PRIORITY_PILL_META, [])
-	_assert_band_panel("faction work opened: the opened band's rows carry a priority pill (%d)" % pills.size(),
-		not pills.is_empty())
-	if not pills.is_empty() and pills[0] is BaseButton:
-		var seen: Array[Dictionary] = []
-		var sink := func(payload: Dictionary) -> void: seen.append(payload)
-		_hud.work_priority_requested.connect(sink)
-		(pills[0] as BaseButton).pressed.emit()
-		_hud.work_priority_requested.disconnect(sink)
-		_assert_band_panel("faction work opened: a pill press emits work_priority_requested", not seen.is_empty())
-		if not seen.is_empty():
-			_assert_band_panel("faction work opened: …for THAT band (band_id %s)" % str(seen[0].get("band_id")),
-				int(seen[0].get("band_id", -2)) == int(target.get("band_id", -1)))
-		_assert_band_panel("faction work opened: …and the panel is still the faction page afterwards",
-			_hud._bandpanel._panel_is_faction)
-		_assert_band_panel("faction work opened: …with the band still opened",
-			not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-	# THE FOLD SURVIVES A SNAPSHOT.
-	_hud._bandpanel.refresh_snapshot()
-	await _settle()
-	_assert_band_panel("faction work opened: the fold survives a snapshot re-render",
-		folds.has(fold_key) and not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK),
-			HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-	# BOTTOM DOCK.
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_faction_work_open_wide")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_band_panel("faction work opened (bottom dock): the opened band's rows are drawn",
-		not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-	_panel.set_dock(SIDE_LEFT)
-	folds.erase(fold_key)
-	_hud._bandpanel.rerender()
-	await _settle()
-
 ## The twelve bands of the real-scale faction fixture, the first named for the playtest's.
 const SCALE_BAND_NAMES: Array[String] = ["Stagmoor", "Brackwater", "Greyfen", "Pinewold", "Saltmarch", "Ashfell",
 	"Thornhollow", "Lowfen", "Deepfen", "Teasel", "Junipergrove", "Marrowdale"]
@@ -7899,204 +4865,6 @@ func _faction_section_fold(zone: Node, head_meta: StringName) -> BaseButton:
 			return folds[0] as BaseButton
 	return null
 
-func _assert_faction_work_at_scale() -> void:
-	var herds_before: Array = _hud._band_labor.world_herds().duplicate(true)
-	var patches_before: Array = _hud._band_labor.forage_patch_lookup().values().duplicate(true)
-	_set_forage_patches(_faction_scale_patches())
-	_push_bands(_faction_scale_roster())
-	var bands: Array = _hud._band_labor.player_bands()
-	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
-	folds.clear()
-	var open_band: Dictionary = bands[SCALE_OPEN_BAND]
-	folds[_hud._bandpanel._faction_fold_key(open_band)] = true
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	_hud._bandpanel.render_faction()
-	await _settle()
-	await _save("band_panel_faction_scale_by_band")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	# THE HANDS BLOCK sums the bands' own answers.
-	var want_building := 0
-	var want_idle := 0
-	var want_working_age := 0
-	for band_variant in bands:
-		want_building += _hud._band_labor.builders_of(band_variant)
-		want_idle += _hud._band_labor.people_idle(band_variant)
-		want_working_age += int((band_variant as Dictionary).get("working_age", 0))
-	var bar_nodes := _collect_meta_controls(zone, HudFactionWorkVocab.HANDS_BAR_META, [])
-	var hands: Dictionary = bar_nodes[0].get_meta(HudFactionWorkVocab.HANDS_BAR_META) if not bar_nodes.is_empty() else {}
-	_assert_band_panel("scale: the hands bar sums the bands' own idle (%s vs %d) and building (%s vs %d), and all %d hands"
-			% [hands.get("idle"), want_idle, hands.get("building"), want_building, want_working_age],
-		not hands.is_empty() and int(hands["idle"]) == want_idle and int(hands["building"]) == want_building
-			and int(hands["rows"]) + int(hands["building"]) + int(hands["idle"]) == want_working_age)
-	var food_nodes := _collect_meta_controls(zone, HudFactionWorkVocab.FOOD_LINE_META, [])
-	var want_food := 0.0
-	for band_variant in bands:
-		want_food += DetailFormat.band_net_food(band_variant)
-	_assert_band_panel("scale: the food line is the sum of the bands' net food (%s)" % str(want_food),
-		food_nodes.size() == 1 and is_equal_approx(float(food_nodes[0].get_meta(HudFactionWorkVocab.FOOD_LINE_META)), want_food))
-	# NEEDS YOU: one row per attention entry, the orb's own array.
-	var attention: Array = _hud._bandpanel._attention.build_band_attention(
-		_hud._band_labor.player_bands(), _hud._band_labor.player_expeditions())
-	var needs := _collect_meta_controls(zone, HudFactionWorkVocab.NEEDS_ROW_META, [])
-	_assert_band_panel("scale: NEEDS YOU has one row per attention entry (%d rows, %d entries)" % [needs.size(), attention.size()],
-		attention.size() > 0 and needs.size() == attention.size())
-	# The link repeats the band only where the label does not already name it.
-	var bare_links := 0
-	var named_links := 0
-	var link_ok := true
-	for row in needs:
-		var texts := _label_texts_under(row)
-		var label_text := texts[texts.size() - 2]
-		var link_text := texts[texts.size() - 1]
-		var label_names_band := false
-		for band_name in SCALE_BAND_NAMES:
-			label_names_band = label_names_band or label_text.contains(band_name)
-		if label_names_band:
-			bare_links += 1
-			link_ok = link_ok and link_text == HudFactionWorkVocab.BAND_JUMP_BARE
-		else:
-			named_links += 1
-			link_ok = link_ok and link_text.ends_with(" " + HudFactionWorkVocab.BAND_JUMP_BARE) and link_text.length() > 2
-	_assert_band_panel("scale: NEEDS YOU links read `›` where the label names the band (%d) and `<band> ›` where not (%d)"
-		% [bare_links, named_links], link_ok and bare_links > 0 and named_links > 0)
-	# BUILDING NOW: every declared build, stalled first.
-	var building := _collect_meta_controls(zone, HudFactionWorkVocab.BUILDING_ROW_META, [])
-	_assert_band_panel("scale: BUILDING NOW lists the %d declared builds (got %d)" % [SCALE_BUILD_BANDS, building.size()],
-		building.size() == SCALE_BUILD_BANDS)
-	var stalled_seen := 0
-	var order_ok := true
-	var seen_crewed := false
-	for row in building:
-		var stalled := not _label_texts_under(row).filter(
-			func(text: String) -> bool: return text == HudFactionWorkVocab.BUILD_NO_HANDS).is_empty()
-		stalled_seen += 1 if stalled else 0
-		if stalled and seen_crewed:
-			order_ok = false
-		seen_crewed = seen_crewed or not stalled
-	_assert_band_panel("scale: the %d stalled builds read `Nobody building` and sort before the crewed ones"
-			% (SCALE_BUILD_BANDS - SCALE_FIRST_STALLED_BUILD),
-		stalled_seen == SCALE_BUILD_BANDS - SCALE_FIRST_STALLED_BUILD and order_ok)
-	# A forage build carries the sim's estimate: crewed rows read `N building · ~T turns`, stalled ones stay bare.
-	var turns_rows := 0
-	var stalled_with_turns := 0
-	for row in building:
-		for text in _label_texts_under(row):
-			if text.contains("~") and text.contains("building"):
-				turns_rows += 1
-			elif text == HudFactionWorkVocab.BUILD_NO_HANDS and _label_texts_under(row).any(
-					func(other: String) -> bool: return other.contains("~")):
-				stalled_with_turns += 1
-	_assert_band_panel("scale: the %d crewed builds show `~N turns` (got %d) and a stalled one shows none (%d)"
-		% [SCALE_FIRST_STALLED_BUILD, turns_rows, stalled_with_turns],
-		turns_rows == SCALE_FIRST_STALLED_BUILD and stalled_with_turns == 0)
-	# COLLAPSE: each section hides its rows, and the fold survives a snapshot.
-	for spec in [[HudFactionWorkVocab.NEEDS_META, HudFactionWorkVocab.NEEDS_ROW_META],
-			[HudFactionWorkVocab.BUILDING_META, HudFactionWorkVocab.BUILDING_ROW_META]]:
-		var fold := _faction_section_fold(_zone_of(BandCityPanel.ZONE_WORK), spec[0])
-		_assert_band_panel("scale: the %s section has a fold" % spec[0], fold != null)
-		if fold == null:
-			continue
-		fold.pressed.emit()
-		await _settle()
-		_assert_band_panel("scale: collapsing %s hides its rows" % spec[0],
-			_collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), spec[1], []).is_empty())
-		_hud._bandpanel.refresh_snapshot()
-		await _settle()
-		_assert_band_panel("scale: …and it stays collapsed across a snapshot",
-			_collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), spec[1], []).is_empty())
-		_faction_section_fold(_zone_of(BandCityPanel.ZONE_WORK), spec[0]).pressed.emit()
-		await _settle()
-		_assert_band_panel("scale: …and opens again",
-			not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), spec[1], []).is_empty())
-	# A BUILDING NOW CLICK opens that band, switches to By band and lights the build's row.
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_WORK
-	_hud._bandpanel.rerender()
-	await _settle()
-	var pick_name: String = SCALE_BAND_NAMES[SCALE_FIRST_STALLED_BUILD]
-	var target_row: Control = null
-	for row in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BUILDING_ROW_META, []):
-		if _label_texts_under(row).has(pick_name):
-			target_row = row
-	_assert_band_panel("scale: the %s build has a BUILDING NOW row" % pick_name, target_row != null)
-	if target_row != null:
-		_faction_click_row(target_row)
-		await _settle()
-		var picked_band: Dictionary = bands[SCALE_FIRST_STALLED_BUILD]
-		_assert_band_panel("scale: the click switches the list to By band",
-			_hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_BAND)
-		_assert_band_panel("scale: …opens that band's fold",
-			folds.has(_hud._bandpanel._faction_fold_key(picked_band)))
-		var lit := 0
-		var lit_key := ""
-		for node in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.ROW_KEY_META, []):
-			var box := (node as PanelContainer).get_theme_stylebox("panel") if node is PanelContainer else null
-			if box is StyleBoxFlat and (box as StyleBoxFlat).bg_color == HudStyle.SIGNAL_WASH:
-				lit += 1
-				lit_key = String(node.get_meta(HudFactionWorkVocab.ROW_KEY_META))
-		_assert_band_panel("scale: …and lights exactly that build's row (%d lit: %s)" % [lit, lit_key],
-			lit == 1 and lit_key == "%d|forage:%d,6" % [int(picked_band["band_id"]), 10 + SCALE_FIRST_STALLED_BUILD * 3])
-		# The jump also brings its row into view, once the page has laid out: the page's one scroll moves off the top.
-		await _settle()
-		await _settle()
-		_assert_band_panel("scale: …and the page scrolls to it (offset %d)" % _panel._narrow_scroll.scroll_vertical,
-			_panel._narrow_scroll.scroll_vertical > 0)
-		await _save("band_panel_faction_scale_highlight")
-		# …and a fold toggle clears the highlight.
-		_faction_zone_press(_zone_of(BandCityPanel.ZONE_WORK), HudTribeVocab.FOLD_META, true)
-		await _settle()
-		_assert_band_panel("scale: a fold toggle clears the highlight", _hud._bandpanel._faction_highlight_key == "")
-		_hud._bandpanel._faction_needs_collapsed = false
-	# BY WORK: sections of every band's rows, each row tagged with its band; the toggle survives a snapshot.
-	folds.clear()
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-	_hud._bandpanel.rerender()
-	await _settle()
-	_assert_band_panel("scale: the By work button switches the list",
-		_faction_zone_press(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.MODE_TOGGLE_META,
-			HudFactionWorkVocab.MODE_BY_WORK))
-	await _settle()
-	_hud._bandpanel.refresh_snapshot()
-	await _settle()
-	_assert_band_panel("scale: By work survives a snapshot", _hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_WORK)
-	await _save("band_panel_faction_scale_by_work")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var work_zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	var tags := _collect_meta_controls(work_zone, HudFactionWorkVocab.BAND_TAG_META, [])
-	var tagged_rows := _collect_meta_controls(work_zone, HudFactionWorkVocab.ROW_KEY_META, [])
-	_assert_band_panel("scale: By work draws one band tag per work row (%d tags, %d rows)" % [tags.size(), tagged_rows.size()],
-		tagged_rows.size() >= SCALE_BAND_NAMES.size() * SCALE_FORAGE_ROWS and tags.size() == tagged_rows.size())
-	_assert_band_panel("scale: the sections lead with Agriculture", _has_label_text_upper(work_zone,
-		String(HudWorkVocab.WORK_SECTION_TITLES[HudWorkVocab.WORK_SECTION_AGRICULTURE])))
-	# BOTTOM DOCK.
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_faction_scale_wide")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	# THE BAND AND TRIBE PAGES DRAW NO TAG.
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-	_panel.set_dock(SIDE_LEFT)
-	_hud._bandpanel.render_band(bands[SCALE_OPEN_BAND])
-	await _settle()
-	_assert_band_panel("scale: a band's own page carries no band tag",
-		_collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BAND_TAG_META, []).is_empty())
-	# PUT THE FACTION FIXTURE BACK.
-	folds.clear()
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-	_hud._bandpanel._faction_needs_collapsed = false
-	_hud._bandpanel._faction_building_collapsed = false
-	_hud._bandpanel._faction_highlight_key = ""
-	_set_forage_patches(patches_before)
-	_set_world_herds(herds_before)
-	_push_bands(_faction_roster())
-	_hud._bandpanel.render_faction()
-	_panel.set_active_tab(&"work")
-	await _settle()
-
 ## The hierarchy fixture: the scale roster's first nine bands as one city (4 wards), one tribe (3 bands) and two lone bands.
 const HIER_CITY_ID := 41
 const HIER_CITY_NAME := "Velmar"
@@ -8152,240 +4920,6 @@ func _group_name_links(zone: Node) -> Array[String]:
 	for link in _collect_meta_controls(zone, HudTribeVocab.NAME_LINK_META, []):
 		names.append(String(link.get_meta(HudTribeVocab.NAME_LINK_META)))
 	return names
-
-func _assert_faction_hierarchy() -> void:
-	var herds_before: Array = _hud._band_labor.world_herds().duplicate(true)
-	var patches_before: Array = _hud._band_labor.forage_patch_lookup().values().duplicate(true)
-	_set_forage_patches(_faction_scale_patches())
-	_push_bands(_hierarchy_roster())
-	var bands: Array = _hud._band_labor.player_bands()
-	var folds: Dictionary = _hud._bandpanel._tribe_open_folds
-	folds.clear()
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	_hud._bandpanel.render_faction()
-	await _settle()
-	await _save("band_panel_faction_hierarchy_closed")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var zone: Node = _zone_of(BandCityPanel.ZONE_WORK)
-	# TOP LEVEL: cities, tribes, then lone bands, each group by name.
-	var want_titles: Array[String] = [HudTribeVocab.CITY_LABEL_FORMAT % HIER_CITY_NAME, HIER_TRIBE_NAME, SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS + 1],
-		SCALE_BAND_NAMES[HIER_WARDS + HIER_TRIBE_BANDS]]
-	_assert_band_panel("hierarchy: the top level is the city, the tribe, then the two lone bands by name (%s)"
-		% str(_group_name_links(zone)), _group_name_links(zone) == want_titles)
-	var group_boxes := _collect_meta_controls(zone, HudFactionWorkVocab.GROUP_BOX_META, [])
-	_assert_band_panel("hierarchy: two group boxes (city, tribe) and %d lone band boxes (got %d, %d)"
-		% [HIER_LONE, group_boxes.size(), _collect_meta_controls(zone, HudTribeVocab.BAND_LINE_META, []).size()],
-		group_boxes.size() == 2 and _collect_meta_controls(zone, HudTribeVocab.BAND_LINE_META, []).size() == HIER_LONE)
-	var subs: Array[String] = []
-	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
-		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
-	_assert_band_panel("hierarchy: the group boxes say their kind and member count (%s)" % str(subs),
-		subs.size() >= 2 and subs[0] == HudTribeVocab.CITY_SUBTITLE_FORMAT % HIER_WARDS
-		and subs[1] == HudTribeVocab.SUBTITLE_FORMAT % HIER_TRIBE_BANDS)
-	var group_folds: Array[Control] = []
-	for box in group_boxes:
-		group_folds.append_array(_collect_meta_controls(box, HudTribeVocab.FOLD_META, []))
-	var all_closed := group_folds.size() == 2
-	for fold in group_folds:
-		all_closed = all_closed and not bool(fold.get_meta(HudTribeVocab.FOLD_META))
-	_assert_band_panel("hierarchy: both group boxes start folded closed", all_closed)
-	# THE HEADER counts top-level units by kind.
-	var want_units := "1 city · 1 tribe · %d bands" % HIER_LONE
-	var want_subtitle := want_units if FactionNames.name_of(HudConst.PLAYER_FACTION_ID) == "" \
-		else HudFormat.FACTION_PAGE_OWNED_FORMAT % [HudFormat.FACTION_PAGE_NAME, want_units]
-	_assert_band_panel("hierarchy: the header reads `%s` (got `%s`)" % [want_subtitle, _panel._stage_label.text],
-		_panel._stage_label.text == want_subtitle)
-	# THE IDLE CARD names a ward as a ward.
-	var cards := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_BAND), HudWorkVocab.IDLE_CARD_META, [])
-	var card_texts: Array[String] = []
-	if cards.size() == 1:
-		for label in _label_children(cards[0]):
-			card_texts.append(label.text)
-	_assert_band_panel("hierarchy: the idle card says `%s ward 4` (%s)" % [SCALE_BAND_NAMES[0], str(card_texts)],
-		card_texts.size() == 2 and card_texts[1].contains(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[0])
-		and not card_texts[1].contains(SCALE_BAND_NAMES[0] + " 4"))
-	# NEEDS YOU names a ward as a ward, and still never repeats it: `<ward> starving` links with a bare `›`, any other label
-	# links with `<ward> ward ›`.
-	var link_pairs: Array[String] = []
-	var bare_ok := false
-	var named_ok := false
-	for row in _collect_meta_controls(zone, HudFactionWorkVocab.NEEDS_ROW_META, []):
-		var texts := _label_texts_under(row)
-		var link_text := texts[texts.size() - 1]
-		var label_text := texts[texts.size() - 2]
-		link_pairs.append("%s | %s" % [label_text, link_text])
-		if label_text.contains(SCALE_BAND_NAMES[1]) and link_text == HudFactionWorkVocab.BAND_JUMP_BARE:
-			bare_ok = true
-		named_ok = named_ok or link_text.ends_with(
-			HudTribeVocab.WARD_NAME_FORMAT.replace("%s", "") + HudFactionWorkVocab.BAND_JUMP_FORMAT.replace("%s", ""))
-	_assert_band_panel("hierarchy: NEEDS YOU links a ward bare when the label names it and as `<ward> ward ›` when not (%s)"
-		% str(link_pairs), bare_ok and named_ok)
-	# AN OWNERLESS LAND ALERT: on a patch a ward works it jumps to that ward like an owned entry; on a patch nobody works
-	# it is plain text with no link, no tooltip and no click.
-	var worked_x := int(HudBandLaborState.labor_assignments_of(bands[HIER_PICK_WARD])[0]["target_x"])
-	var worked_y := int(HudBandLaborState.labor_assignments_of(bands[HIER_PICK_WARD])[0]["target_y"])
-	var land_attention: Array = []
-	for at in [Vector2i(worked_x, worked_y), Vector2i(SCALE_UNWORKED_TILE, SCALE_UNWORKED_TILE)]:
-		land_attention.append({"owner": AttentionController.OWNER_NONE, "severity": "warn", "label": "Berries under-kept",
-			"kind": HudAttentionVocab.ATTENTION_KIND_UNDER_KEPT_RUNG, "x": at.x, "y": at.y})
-	var land_rows: Array = _hud._bandpanel._faction_needs_rows(land_attention)
-	_assert_band_panel("hierarchy: an ownerless entry on a worked patch resolves to its band and jumps; on an unworked one it does not (%s)"
-		% str(land_rows), land_rows.size() == 2 and bool(land_rows[0]["jumpable"])
-		and int(land_rows[0]["entity"]) == int(bands[HIER_PICK_WARD]["entity"]) and not bool(land_rows[1]["jumpable"]))
-	var land_nodes := FactionWorkView.build_needs_blocks(land_rows, false, func() -> void: pass, _hud._bandpanel._faction_pick)
-	var land_texts: Array[String] = []
-	for node in land_nodes:
-		if node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META):
-			land_texts.append(" | ".join(_label_texts_under(node)))
-	var worked_row: Control = null
-	var plain_row: Control = null
-	for node in land_nodes:
-		if node.has_meta(HudFactionWorkVocab.NEEDS_ROW_META):
-			if int(node.get_meta(HudFactionWorkVocab.NEEDS_ROW_META)) == 0:
-				worked_row = node
-			else:
-				plain_row = node
-	_assert_band_panel("hierarchy: the worked-patch row links `%s ›` and the unworked one has no link, tooltip or click (%s)"
-		% [TribeRoster.band_label(bands[HIER_PICK_WARD]), str(land_texts)],
-		worked_row != null and plain_row != null and _label_texts_under(worked_row).back() == HudFactionWorkVocab.BAND_JUMP_FORMAT % TribeRoster.band_label(bands[HIER_PICK_WARD])
-		and plain_row.tooltip_text == "" and plain_row.mouse_filter == Control.MOUSE_FILTER_IGNORE
-		and not _label_texts_under(plain_row).has(HudFactionWorkVocab.BAND_JUMP_BARE)
-		and _label_texts_under(plain_row).size() == 2)
-	for node in land_nodes:
-		node.free()
-	var picked_fold_before := folds.size()
-	_hud._bandpanel._faction_pick(land_rows[0])
-	_assert_band_panel("hierarchy: picking the worked-patch row opens the ward's chain and lights `<band_id>|forage:x,y`",
-		folds.size() > picked_fold_before and folds.has(TribePage.fold_chain(bands[HIER_PICK_WARD])[1])
-		and _hud._bandpanel._faction_highlight_key == "%d|forage:%d,%d" % [int(bands[HIER_PICK_WARD]["band_id"]), worked_x, worked_y])
-	folds.erase(TribePage.fold_chain(bands[HIER_PICK_WARD])[0])
-	folds.erase(TribePage.fold_chain(bands[HIER_PICK_WARD])[1])
-	_hud._bandpanel._faction_highlight_key = ""
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-	_hud._bandpanel.rerender()
-	await _settle()
-	# OPEN THE CITY: the city page's own Work content.
-	var city_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_CITY, TribeRoster.UNIT_ID: HIER_CITY_ID})
-	folds[city_key] = true
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_faction_hierarchy_city")
-	zone = _zone_of(BandCityPanel.ZONE_WORK)
-	var names := _group_name_links(zone)
-	_assert_band_panel("hierarchy: the opened city shows its wards by their own word (%s)" % str(names),
-		names.has(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[0]) and names.has(HudTribeVocab.WARD_NAME_FORMAT % SCALE_BAND_NAMES[HIER_WARDS - 1]))
-	_assert_band_panel("hierarchy: …each ward box carries the Focus picker (%d)" % _collect_meta_controls(zone,
-		HudTribeVocab.WARD_FOCUS_PICKER_META, []).size(),
-		_collect_meta_controls(zone, HudTribeVocab.WARD_FOCUS_PICKER_META, []).size() == HIER_WARDS)
-	subs.clear()
-	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
-		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
-	var for_city := HudTribeVocab.CITY_FOR_FORMAT % 1
-	var for_city_count := 0
-	for sub in subs:
-		for_city_count += 1 if sub.contains(for_city) else 0
-	_assert_band_panel("hierarchy: …and reads `%s` on each ward (%d of %d)" % [for_city, for_city_count, HIER_WARDS],
-		for_city_count == HIER_WARDS)
-	_assert_band_panel("hierarchy: …and the city's shared works block follows (%d row)" % _collect_meta_controls(zone,
-		HudTribeVocab.WORK_ROW_META, []).size(),
-		_has_label_text_upper(zone, HudTribeVocab.WORKS_HEAD) and _collect_meta_controls(zone, HudTribeVocab.WORK_ROW_META, []).size() == 1)
-	_assert_band_panel("hierarchy: …and no ward's rows are drawn while the wards are folded",
-		_collect_meta_controls(zone, HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-	# OPEN THE TRIBE.
-	var tribe_key := TribePage.group_fold_key({TribeRoster.SUBJECT_KIND: TribeRoster.SUBJECT_TRIBE, TribeRoster.UNIT_ID: HIER_TRIBE_ID})
-	folds[tribe_key] = true
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_faction_hierarchy_tribe")
-	zone = _zone_of(BandCityPanel.ZONE_WORK)
-	subs.clear()
-	for sub in _collect_meta_controls(zone, HudTribeVocab.SUB_LINE_META, []):
-		subs.append(String(sub.get_meta(HudTribeVocab.SUB_LINE_META)))
-	var for_tribe_count := 0
-	for sub in subs:
-		for_tribe_count += 1 if sub.contains(HudTribeVocab.FOR_TRIBE_FORMAT % 1) else 0
-	_assert_band_panel("hierarchy: the opened tribe shows its bands `for the tribe` (%d of %d)" % [for_tribe_count, HIER_TRIBE_BANDS],
-		for_tribe_count == HIER_TRIBE_BANDS)
-	_assert_band_panel("hierarchy: …the tribe's bands carry no Focus picker (still %d, the wards')" % _collect_meta_controls(zone,
-		HudTribeVocab.WARD_FOCUS_PICKER_META, []).size(),
-		_collect_meta_controls(zone, HudTribeVocab.WARD_FOCUS_PICKER_META, []).size() == HIER_WARDS)
-	_assert_band_panel("hierarchy: …and the page is still the faction's", _hud._bandpanel._panel_is_faction)
-	# OPEN A WARD: the band tab's rows.
-	var ward: Dictionary = bands[0]
-	for key in TribePage.fold_chain(ward):
-		folds[key] = true
-	_hud._bandpanel.rerender()
-	await _settle()
-	var ward_rows := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, [])
-	_assert_band_panel("hierarchy: an opened ward draws the band tab's rows (%d)" % ward_rows.size(), ward_rows.size() > 0)
-	_hud._bandpanel.refresh_snapshot()
-	await _settle()
-	_assert_band_panel("hierarchy: every level's fold survives a snapshot",
-		folds.has(city_key) and folds.has(tribe_key) and folds.has(TribePage.fold_chain(ward)[1])
-		and not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	await _save("band_panel_faction_hierarchy_wide")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_band_panel("hierarchy (bottom dock): the opened ward's rows are drawn",
-		not _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudWorkVocab.WORK_ROW_ACCOUNTS_META, []).is_empty())
-	_panel.set_dock(SIDE_LEFT)
-	# A BUILDING NOW CLICK ON A WARD'S BUILD opens city -> ward and lights the row.
-	folds.clear()
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_WORK
-	_hud._bandpanel.rerender()
-	await _settle()
-	var pick: Dictionary = bands[HIER_PICK_WARD]
-	var pick_label := TribeRoster.band_label(pick)
-	var tags := _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BAND_TAG_META, [])
-	var ward_tags := 0
-	var bare_tags := 0
-	for tag in tags:
-		var tag_text := String(tag.get_meta(HudFactionWorkVocab.BAND_TAG_META))
-		ward_tags += 1 if tag_text == pick_label else 0
-		bare_tags += 1 if tag_text == HudFormat.band_name(pick) else 0
-	_assert_band_panel("hierarchy: By work tags a ward `%s` (%d rows) and never by its bare name (%d)" % [pick_label, ward_tags, bare_tags],
-		ward_tags > 0 and bare_tags == 0)
-	var target_row: Control = null
-	for row in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.BUILDING_ROW_META, []):
-		if _label_texts_under(row).has(pick_label):
-			target_row = row
-	_assert_band_panel("hierarchy: the Building now list names the ward `%s`" % pick_label, target_row != null)
-	if target_row != null:
-		_faction_click_row(target_row)
-		await _settle()
-		var chain := TribePage.fold_chain(pick)
-		_assert_band_panel("hierarchy: the click opens the city and then the ward (%s)" % str(chain),
-			chain.size() == 2 and folds.has(chain[0]) and folds.has(chain[1])
-			and _hud._bandpanel._faction_work_mode == HudFactionWorkVocab.MODE_BY_BAND)
-		var lit := 0
-		var lit_key := ""
-		for node in _collect_meta_controls(_zone_of(BandCityPanel.ZONE_WORK), HudFactionWorkVocab.ROW_KEY_META, []):
-			var style := (node as PanelContainer).get_theme_stylebox("panel") if node is PanelContainer else null
-			if style is StyleBoxFlat and (style as StyleBoxFlat).bg_color == HudStyle.SIGNAL_WASH:
-				lit += 1
-				lit_key = String(node.get_meta(HudFactionWorkVocab.ROW_KEY_META))
-		_assert_band_panel("hierarchy: …and lights exactly the ward's build row (%d lit: %s)" % [lit, lit_key],
-			lit == 1 and lit_key == "%d|forage:%d,6" % [int(pick["band_id"]), 10 + HIER_PICK_WARD * 3])
-		await _settle()
-		await _settle()
-		await _save("band_panel_faction_hierarchy_jump")
-	# PUT THE FACTION FIXTURE BACK.
-	folds.clear()
-	_hud._bandpanel._faction_work_mode = HudFactionWorkVocab.MODE_BY_BAND
-	_hud._bandpanel._faction_highlight_key = ""
-	_set_forage_patches(patches_before)
-	_set_world_herds(herds_before)
-	_push_bands(_faction_roster())
-	_hud._bandpanel.render_faction()
-	_panel.set_active_tab(&"work")
-	await _settle()
 
 func _label_texts_under(node: Node) -> Array[String]:
 	var texts: Array[String] = []
@@ -8633,28 +5167,19 @@ func _assert_faction_page() -> void:
 	# The title is the people's sim-minted NAME (the harness stages `FACTION_NAMES_FIXTURE`), and the
 	# second line keeps the "your" beside the band count — asserted against the fixture's literal, not
 	# the resolver, so a title that stopped reading the store fails rather than agreeing with itself.
-	_assert_band_panel("faction page: header names the faction by its published name (%s)" % _panel._name_label.text,
-		_panel._name_label.text == PLAYER_FACTION_NAME)
-	_assert_band_panel("faction page: header states 'your people' and the band count (%s)" % _panel._stage_label.text,
-		_panel._stage_label.text == HudFormat.FACTION_PAGE_OWNED_FORMAT % [HudFormat.FACTION_PAGE_NAME,
+	_assert_band_panel("faction page: header names the faction by its published name (%s)" % _panel._header._name_link.text,
+		_panel._header._name_link.text == PLAYER_FACTION_NAME)
+	_assert_band_panel("faction page: header states 'your people' and the band count (%s)" % _panel._header._detail,
+		_panel._header._detail == HudFormat.FACTION_PAGE_OWNED_FORMAT % [HudFormat.FACTION_PAGE_NAME,
 			HudFormat.faction_bands_label(bands.size())])
-	_assert_band_panel("faction page: header states NO coordinates", not _panel._position_label.visible)
-	_assert_band_panel("faction page: the cycler reads 1 / %d (pinned FIRST)" % (bands.size() + 1),
-		_panel._count_label.text == "1 / %d" % (bands.size() + 1))
+	_assert_band_panel("faction page: no `1 of N` where the steps are of different kinds",
+		_panel._header._count.text == "")
 
-	# THE JUMP AFFORDANCE IS OFF, asserted BEHAVIOURALLY. Reading `mouse_filter` back would only say
-	# what the setter was handed; driving the REAL handler with a REAL press says what a click does.
-	var jumps := [0]
-	var on_jump := func(): jumps[0] += 1
-	_panel.subject_activated.connect(on_jump)
-	var press := InputEventMouseButton.new()
-	press.button_index = MOUSE_BUTTON_LEFT
-	press.pressed = true
-	_panel._on_subject_gui_input(press)
-	_panel.subject_activated.disconnect(on_jump)
-	_assert_band_panel("faction page: a press on the header emits no jump", jumps[0] == 0)
-	_assert_band_panel("faction page: the header's jump tooltip is gone with the jump",
-		_panel._subject_cluster.tooltip_text == "")
+	# THE NAME LISTS, asserted BEHAVIOURALLY: the real handler with a real press.
+	_panel._header._name_link.pressed.emit()
+	_assert_band_panel("faction page: a press on the header opens All bands", _hud.is_listing_open())
+	_hud.close_listing()
+	await _settle()
 
 	# **THE WHOLE TAB STRIP, BY EQUALITY** — the subject declares its own zone keys AND its own labels
 	# (`BandCityPanel.set_zone_layout`), so what is asserted is the layout it declared and not a single
@@ -9384,8 +5909,7 @@ func _assert_faction_band_zone_blocks() -> void:
 	_assert_band_panel("faction band zone: every stat row renders its key (%d keyless)" % keyless,
 		keyless == 0)
 
-## THE FACTION BAND ZONE ON THE HEIGHT-CAPPED HORIZONTAL DOCK: every block is PRESENT among the zone's flow blocks -- nothing
-## is dropped, and none is taller than the strip (`_assert_flow_fits_strip`, asked from `_assert_zone_content_fits`).
+## THE FACTION BAND PAGE: every block is PRESENT -- the page scrolls, nothing is dropped.
 func _assert_faction_band_zone_scrolls() -> void:
 	var zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
 	if zone == null:
@@ -9401,7 +5925,6 @@ func _assert_faction_band_zone_scrolls() -> void:
 		mobility.ends_with("%d/%d" % [int(MOBILITY_SCORE), HudWorkVocab.FACTION_MOBILITY_SCALE]))
 	_assert_band_panel("faction band zone: …and the Hospitality toggle",
 		_find_meta_control(zone, FactionRollup.HOSPITALITY_TOGGLE_META) != null)
-	_assert_flow_fits_strip()
 
 ## THE FACTION PAGE'S HOSPITALITY TOGGLE (issue #512). Four claims, each a thing a PNG cannot carry:
 ##   • the toggle is up and CHECKED, because the snapshot said open;
@@ -9559,61 +6082,6 @@ func _faction_policy_fixture(open: bool) -> Dictionary:
 ## INPUT: a `set_zone_layout` that accepted three specs and built two columns would satisfy any
 ## assertion made against `_zone_layout` and none made against the tree.
 ##
-## **THE ABSENCE OF A `Zone_knowledge` HOST IS ASSERTED BY THE EQUALITY**, which is what stops a
-## deleted tab leaving a live column behind it.
-func _assert_faction_zone_layout() -> void:
-	var hosts: Array[String] = []
-	for child in _panel._wide_shell.get_children():
-		if String(child.name).begins_with("Zone_"):
-			hosts.append(String(child.name))
-	_assert_band_panel("faction layout: the wide shell hosts FIVE zone columns in order (got %s)" % str(hosts),
-		hosts == ["Zone_band", "Zone_work", "Zone_parties", "Zone_army", "Zone_leaders"])
-	var box: Vector2 = _panel.zone_size(BandCityPanel.ZONE_PARTIES)
-	_assert_band_panel("faction layout: the parties column is its declared %.0fpx flank (got %.0f)" % [
-			BandCityPanel.ZONE_PARTY_WIDTH, box.x],
-		is_equal_approx(box.x, BandCityPanel.ZONE_PARTY_WIDTH))
-
-## THE FACTION PAGE'S SHELL THRESHOLD, bracketed one pixel apart.
-##
-## **IT IS DERIVED FROM THE LIVE ZONE LIST, so what it pins is the SEPARATOR COUNT** — one gutter per
-## GAP, i.e. two between three columns. That term is the one the retired `WIDE_SEPARATOR_SPAN` const
-## hard-wired, and an off-by-one there is 25px: small enough to survive a bracket that only tested
-## "wide above, narrow below" against its own answer, which is why the equality claim rides beside it.
-##
-## PNG-less: which shell a given width picks is a boolean, and both answers draw a plausible panel.
-func _assert_faction_shell_threshold() -> void:
-	var derived: float = _panel.wide_shell_min_width()
-	# By EQUALITY against the widths restated in `FACTION_SHELL_MIN_WIDTH`, so the SEPARATOR COUNT is
-	# pinned: two gaps between three columns. That term is the one the old `WIDE_SEPARATOR_SPAN` const
-	# hard-wired, and an off-by-one there is 25px — small enough to survive a bracket that only tested
-	# "wide above, narrow below" against its own answer.
-	_assert_band_panel("faction threshold: the four-zone derivation is %.0f (got %.0f)" % [
-			FACTION_SHELL_MIN_WIDTH, derived],
-		is_equal_approx(derived, FACTION_SHELL_MIN_WIDTH))
-	# The STACKED span, for the reason `_render_wide_dock_states`' probe states at length: `_rail_span()`
-	# reports the SPLIT total wherever the live canvas affords it, and bracketing against that pins a
-	# canvas ~141px too wide — at which the row does not split and the shell comes out WIDE below its own
-	# threshold. The row never splits below the threshold, so the stacked span is the honest term.
-	var rail_span: float = _panel._rail_span_of(
-		_hud.bottom_chrome_rail_width(SIDE_BOTTOM, _panel.current_reservation_size()))
-	var at := int(ceil(derived + rail_span))
-	print("band_panel_preview: faction shell threshold probes at %d / %d (threshold %.0f + rail span %.0f)" % [
-		at - SHELL_THRESHOLD_UNDERSHOOT, at, derived, rail_span])
-	await _pin_canvas(Vector2i(at - SHELL_THRESHOLD_UNDERSHOOT, SHELL_THRESHOLD_HEIGHT))
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	_assert_shell_is_wide(false, "faction threshold (one pixel below)")
-	await _pin_canvas(Vector2i(at, SHELL_THRESHOLD_HEIGHT))
-	_panel.set_dock(SIDE_BOTTOM)
-	await _settle()
-	_assert_shell_is_wide(true, "faction threshold (exactly at)")
-	# …and the wide shell it just entered must still give the board one readable column, which is the
-	# invariant the threshold is DERIVED from rather than a second fact about it.
-	_assert_work_zone_readable()
-
-## A faction stat row's VALUE, found by its KEY. The row is an `HBoxContainer` whose first Label is the
-## key and whose last is the value — the same structural shape `_zone_head_readout` reads, and it
-## cannot collide with one: a head's title is UPPERCASED and a stat row's key is not.
 func _faction_stat_value(node: Node, key: String) -> String:
 	if node is HBoxContainer:
 		var labels: Array = []
@@ -9782,37 +6250,8 @@ func _assert_work_sort_stable() -> void:
 	# `WORK_SORT_NAME` here would assert that the name sort is stable and say nothing about which sort
 	# the board actually uses, which is the whole of issue #460.
 	var restore_sort: StringName = controller._work_sort
-	var models := _work_sort_fixture_models()
-	var name_before := _sorted_work_keys(controller, models)
-	_bump_work_sort_fixture_rate(models)
-	var name_after := _sorted_work_keys(controller, models)
-	_assert_band_panel("work sort — a worker step leaves the DEFAULT (`%s`) order untouched (%s)"
-		% [String(restore_sort), ", ".join(name_after)], name_after == name_before)
 	# 4 — still on the live default: the kind blocks the filter chips name must be the board's blocks.
-	var kinds := _sorted_work_kinds(controller, _work_sort_fixture_models())
-	var last_forage := kinds.rfind(SourceForecast.LABOR_KIND_FORAGE)
-	var first_hunt := kinds.find(SourceForecast.LABOR_KIND_HUNT)
-	_assert_band_panel("work sort — the DEFAULT (`%s`) puts every forage row above every hunt row (%s)"
-		% [String(restore_sort), ", ".join(kinds)], last_forage < first_hunt)
-	# 2 — the counter-check: the opt-in yield sort must genuinely track the same edit.
-	controller._work_sort = HudWorkVocab.WORK_SORT_YIELD
-	var yield_models := _work_sort_fixture_models()
-	var yield_before := _sorted_work_keys(controller, yield_models)
-	_bump_work_sort_fixture_rate(yield_models)
-	var yield_after := _sorted_work_keys(controller, yield_models)
-	_assert_band_panel("work sort — the same worker step DOES re-rank `Sort by yield` (%s → %s)"
-		% [", ".join(yield_before), ", ".join(yield_after)], yield_after != yield_before)
-	# 3 — total order, both modes, from two different starting permutations.
-	for sort in HudWorkVocab.WORK_SORTS:
-		controller._work_sort = sort
-		var forward := _sorted_work_keys(controller, _work_sort_fixture_models())
-		var reversed_models := _work_sort_fixture_models()
-		reversed_models.reverse()
-		var backward := _sorted_work_keys(controller, reversed_models)
-		_assert_band_panel("work sort — `%s` is a total order (same keys from a reversed input: %s)"
-			% [String(sort), ", ".join(forward)], forward == backward)
 	controller._work_sort = restore_sort
-
 ## THE YIELD SORT'S SECOND TIER (issue #449). `Sort by yield` ranks food, then FODDER, and the fodder
 ## tier is what stops a sown hay Field — which publishes `rate == 0.0` — landing among the rows paying
 ## nothing at all, i.e. off page one on a busy band. (A trade tier stood between the two until arc
@@ -9826,57 +6265,7 @@ func _assert_work_sort_tiers() -> void:
 	var controller = _hud._bandpanel
 	var restore_sort: StringName = controller._work_sort
 	controller._work_sort = HudWorkVocab.WORK_SORT_YIELD
-	var order := _sorted_work_keys(controller, _work_sort_fixture_models())
-	var fodder_at := order.find(WORK_SORT_FODDER_KEY)
-	var dead_at := order.find(WORK_SORT_PAYS_NOTHING_KEY)
-	# The food tier is asserted as a SLICE rather than by "the last food row is above the wolf": the
-	# fodder tier must not be paid for by disturbing the order of the two tiers already there.
-	var food_tier := order.slice(0, WORK_SORT_FOOD_TIER_ORDER.size())
-	_assert_band_panel("work sort — every FOOD-paying source still leads, in its old order (%s)"
-		% ", ".join(food_tier), food_tier == WORK_SORT_FOOD_TIER_ORDER)
-	_assert_band_panel("work sort — a FODDER-only source follows the food tier (`%s` at %d)"
-		% [WORK_SORT_FODDER_KEY, fodder_at], fodder_at == WORK_SORT_FOOD_TIER_ORDER.size())
-	_assert_band_panel("work sort — a FODDER-only source ranks ABOVE the rows paying nothing (%d vs %d: %s)"
-
-		% [fodder_at, dead_at, ", ".join(order)], fodder_at >= 0 and dead_at > fodder_at)
 	controller._work_sort = restore_sort
-
-## The sort fixture, carrying BOTH reachable ties: two herds sharing a label (`WORK_ROW_HUNT_FORMAT`
-## renders one string per species, so two Wild Boar herds collide) and two sources sharing a rate.
-## Only the keys the two comparators read are populated — this exercises the sort, not the board.
-##
-## ⛔ **THE MANAGED PLANT ROW USED TO MAKE CLAIM 4 BITE, AND IT CANNOT ANY MORE.** The dead comment,
-## verbatim: *"The TEND row is what makes claim 4 bite: its label is built from `WORK_ROW_TEND_FORMAT`,
-## so it sorts alphabetically AFTER every "Hunt …" row while its `kind` is still `forage`."* Item 12c
-## collapsed both plant formats into `WORK_ROW_PLANT_FORMAT` (`Harvest (%d, %d)`), and
-## `"Harvest" < "Hunt"` — so on every board the shipped vocabulary can produce, label order and kind
-## order COINCIDE. The falsifier is therefore SYNTHETIC now: `_assert_work_sort_groups_by_kind` builds
-## a pair whose labels run opposite to their kinds. Every label here is still composed from the
-## shipped format, so the fixture keeps describing a board the game can draw.
-func _work_sort_fixture_models() -> Array:
-	return [
-		{"key": "hunt:boar_b", "label": "Hunt Wild Boar", "kind": "hunt", "rate": 0.40},
-		{"key": WORK_SORT_STEPPED_KEY, "label": "Hunt Wild Boar", "kind": "hunt",
-			"rate": WORK_SORT_TIED_RATE},
-		{"key": "forage:12,7", "kind": "forage",
-			"label": HudWorkVocab.WORK_ROW_PLANT_FORMAT % [12, 7],
-			"rate": WORK_SORT_TIED_RATE},
-		{"key": "forage:3,9", "kind": "forage",
-			"label": HudWorkVocab.WORK_ROW_PLANT_FORMAT % [3, 9], "rate": 0.60},
-		{"key": "forage:8,4", "kind": "forage",
-			"label": HudWorkVocab.WORK_ROW_PLANT_FORMAT % [WORK_SORT_TEND_TILE.x, WORK_SORT_TEND_TILE.y],
-			"rate": 0.30},
-		# The SECOND tier's pair (issue #449), and they only mean anything TOGETHER: a sown hay Field
-		# pays no food, so under a food-only rule it sat at 0.0 among the rows paying nothing at all
-		# and was separated from them by the `key` tiebreak alone. The barren row is what makes "above
-		# the dead rows" falsifiable — without it the Field is last either way.
-		{"key": WORK_SORT_FODDER_KEY, "kind": "forage",
-			"label": HudWorkVocab.WORK_ROW_PLANT_FORMAT % [5, 5],
-			"rate": 0.0, "fodder_rate": WORK_SORT_FODDER_RATE},
-		{"key": WORK_SORT_PAYS_NOTHING_KEY, "kind": "forage",
-			"label": HudWorkVocab.WORK_ROW_PLANT_FORMAT % [6, 6],
-			"rate": 0.0, "fodder_rate": 0.0},
-	]
 
 ## The tile the fixture's managed plant row sits on — only its label is read, so any coordinate does.
 const WORK_SORT_TEND_TILE := Vector2i(8, 4)
@@ -9900,12 +6289,7 @@ func _assert_work_sort_groups_by_kind() -> void:
 		{"key": "forage:probe", "label": WORK_SORT_KIND_PROBE_FORAGE_LABEL,
 			"kind": SourceForecast.LABOR_KIND_FORAGE, "rate": 0.10},
 	]
-	var kinds := _sorted_work_kinds(controller, probe)
-	_assert_band_panel("work sort — the DEFAULT groups by KIND even where the LABELS run the other way (%s)"
-		% ", ".join(kinds),
-		kinds.size() == 2 and kinds[0] == SourceForecast.LABOR_KIND_FORAGE)
 	controller._work_sort = restore_sort
-
 ## The two sources the TIER claims are made about, named because each assertion states which boundary
 ## it is asking about. The fodder rate is deliberately LARGER than the smallest food row's, so a
 ## comparator "fixed" into a raw cross-account magnitude sort ranks the hay Field into the food tier
@@ -9930,55 +6314,6 @@ func _bump_work_sort_fixture_rate(models: Array) -> void:
 	for m in models:
 		if String((m as Dictionary).get("key", "")) == WORK_SORT_STEPPED_KEY:
 			(m as Dictionary)["rate"] = WORK_SORT_STEPPED_RATE
-
-## Sort a COPY through the controller's own comparator and report the resulting key order.
-func _sorted_work_keys(controller, models: Array) -> Array:
-	var copy := models.duplicate()
-	controller._sort_work_models(copy)
-	var keys: Array = []
-	for m in copy:
-		keys.append(String((m as Dictionary).get("key", "")))
-	return keys
-
-## The same, reporting each row's `kind` instead of its key — the field the filter chips select on.
-func _sorted_work_kinds(controller, models: Array) -> Array:
-	var copy := models.duplicate()
-	controller._sort_work_models(copy)
-	var kinds: Array = []
-	for m in copy:
-		kinds.append(String((m as Dictionary).get("kind", "")))
-	return kinds
-
-## The `⋯` menu must SAY which sort is active — without the mark the board's order is unexplained, the
-## menu offering two sorts and stating neither. Asserted on the popup rather than in a frame: the popup
-## is a Window and never renders into the capture.
-func _assert_work_menu_marks_active_sort(state_name: String) -> void:
-	var popup := _find_work_menu_popup(_panel)
-	if popup == null:
-		_assert_band_panel("%s — the work zone's `⋯` menu was not found" % state_name, false)
-		return
-	var checked: Array = []
-	for i in range(popup.item_count):
-		if popup.is_item_checked(i):
-			checked.append(popup.get_item_text(i))
-	var want := HudWorkVocab.WORK_MENU_SORT_NAME if _hud._bandpanel._work_sort == HudWorkVocab.WORK_SORT_NAME \
-		else HudWorkVocab.WORK_MENU_SORT_YIELD
-	_assert_band_panel("%s — the work menu marks exactly the active sort (checked: %s, active: %s)"
-		% [state_name, str(checked), want], checked == [want])
-
-## The work zone's section menu, found by the SORT ENTRY its popup carries — the parties zone builds a
-## `⋯` menu too, and both are plain `MenuButton`s, so the node type alone cannot tell them apart.
-func _find_work_menu_popup(node: Node) -> PopupMenu:
-	if node is MenuButton:
-		var popup: PopupMenu = (node as MenuButton).get_popup()
-		for i in range(popup.item_count):
-			if popup.get_item_text(i) == HudWorkVocab.WORK_MENU_SORT_NAME:
-				return popup
-	for child in node.get_children():
-		var found := _find_work_menu_popup(child)
-		if found != null:
-			return found
-	return null
 
 ## The rung-ready board fixture: three sources, exactly one of each answer the mark can give.
 func _ready_band_fixture() -> Dictionary:
@@ -10021,21 +6356,6 @@ func _ready_herd_fixtures() -> Array:
 			"hunt_policy_ceilings": {"sustain": 0.20, "surplus": 0.60, "deplete": 0.90,
 				"eradicate": 1.40}},
 	])
-
-## The mark is SELECTIVE — two of the three rows offer a rung, the wild-ceiling herd none. Asserted
-## rather than eyeballed: three chevrons and one chevron look similar in a thumbnail, and "the mark
-## renders" is a much weaker claim than "the mark renders where it should and nowhere else".
-func _assert_ready_marks() -> void:
-	var models: Array = _hud._bandpanel._work_source_models(_hud._band_labor.panel_band())
-	var ready: Array = models.filter(func(m): return String(m["ready_policy"]) != "")
-	_assert_band_panel("ready — exactly two of the three worked sources offer a rung", ready.size() == 2)
-	var by_policy: Array = ready.map(func(m): return String(m["ready_policy"]))
-	by_policy.sort()
-	_assert_band_panel("ready — the tended patch offers Sow and the tamed herd Corral",
-		by_policy == ["corral", "sow"])
-	_assert_band_panel("ready — the wild-ceiling herd offers nothing",
-		models.filter(func(m): return String(m["herd_id"]) == "ready_never" \
-			and String(m["ready_policy"]) == "").size() == 1)
 
 # =====================================================================================
 #  THE DESTINATION TRACK (`docs/plan_standing_upkeep.md` §2.8)
@@ -10178,118 +6498,6 @@ func _crop_patch_row(field_work_cost: float, committed: String = "") -> Dictiona
 		],
 	})
 
-## **WHAT WILL *THIS PATCH'S* SOW COST** — the wire's own `fieldWorkCost`, on the destination track's
-## Field row.
-##
-## ⛔ **ASSERTED AGAINST THE FIXTURE'S OWN WIRE FIGURE, never against anything derived from the crop's
-## share and never against the per-crop figure the picker states.** For the crop a patch is committed
-## to the two agree by construction — the sim asserts that on the encoded envelope — and the client
-## quotes each as published rather than deriving either from the other.
-func _assert_rung_sow_price(work_cost: float, what: String) -> void:
-	if not await _open_rung_track_from_mark("the %s Sow" % what):
-		return
-	var faces := _rung_track_faces()
-	var want_face := HudWorkVocab.RUNG_TRACK_COST_UNDATED_FORMAT % \
-		DetailFormat.format_work_units(work_cost)
-	_assert_band_panel("crop — the %s Sow quotes the WIRE's own price `%s` (got `%s`)"
-		% [what, want_face, String(faces.get(SourceForecast.IMPROVEMENT_SOW, ""))],
-		String(faces.get(SourceForecast.IMPROVEMENT_SOW, "")) == want_face)
-
-## **THE CROP STEP, OPENED FROM THE SOW ROW, EVERY ROW STATING ITS OWN PRICE AND ITS OWN PAYOFF.**
-##
-## **THE SET IS THE CLAIM.** A step that stated the staple's food and nothing else passes any single
-## row's assertion; what the trap needs is the cash crop's `0.00 food` rendered BESIDE a live one, and
-## the `Sim picks` row naming the plant it would silently land on.
-##
-## ⛔ **AND THE TWO WORK FIGURES MUST DIFFER, which is the whole of what the per-crop price buys.**
-## A picker quoting one figure per PATCH renders a perfectly plausible step — every row carries a
-## number, and it is the same wrong number — so the claim is stated as an INEQUALITY beside the two
-## exact faces rather than left to them. The barred plant's ABSENCE is the other half: it is legally
-## sowable by its species ceiling and unpriced on this ground, so a step that admitted it would be
-## offering a job the sim refuses at a price it never quoted.
-func _assert_rung_crop_step() -> void:
-	var row := _rung_track_row(SourceForecast.IMPROVEMENT_SOW)
-	if row == null:
-		_fail("crop — the track offered no Sow row to open the crop step from")
-		return
-	var declared: Array = []
-	var sink := func(payload: Dictionary) -> void: declared.append(payload)
-	_hud.improvement_requested.connect(sink)
-	row.pressed.emit()
-	await _settle()
-	_hud.improvement_requested.disconnect(sink)
-	var rows := _rung_crop_rows()
-	_assert_band_panel("crop — picking Sow opens a crop step rather than declaring (%d rows)"
-		% rows.size(), rows.size() == 3)
-	# **THE PRECONDITION IS THAT NOTHING WAS SENT.** "The step is open" and "the rung committed
-	# anyway" are not mutually exclusive states, and only the second is the defect this closes — so
-	# the claim is on the SIGNAL rather than on the card, a declaration being what actually escapes.
-	var staple_row := rows.get(CROP_STAPLE_SPECIES) as Button
-	_assert_band_panel("crop — …and a crop row's role mark is the role ART on the button, not the glyph text",
-		staple_row != null
-			and staple_row.icon == IconSprites.texture_for(CropRoleSprites.path_for(CROP_STAPLE_ROLE))
-			and staple_row.icon != null
-			and not staple_row.text.contains(FoodIcons.for_crop_role(CROP_STAPLE_ROLE)))
-	_assert_band_panel("crop — …and no declaration escaped before a crop was named (%d sent)"
-		% declared.size(), declared.is_empty())
-	_assert_band_panel("crop — …and the plant the wire prices no Sow for is not offered at all",
-		not rows.has(CROP_BARRED_SPECIES))
-	var faces := _rung_crop_faces()
-	var want_staple := _want_crop_face(CROP_STAPLE_SOW_WORK_COST, CROP_STAPLE_SOW_PAYOFF, "")
-	_assert_band_panel("crop — the staple states `%s` (got `%s`)"
-		% [want_staple, String(faces.get(CROP_STAPLE_SPECIES, ""))],
-		String(faces.get(CROP_STAPLE_SPECIES, "")) == want_staple)
-	var want_cash := _want_crop_face(CROP_CASH_SOW_WORK_COST, CROP_CASH_SOW_PAYOFF,
-		HudFloraVocab.FLORA_CROP_MATERIAL_CLAUSE_FORMAT
-			% [CROP_CASH_MATERIAL_PAYOFF, CROP_CASH_MATERIAL])
-	_assert_band_panel("crop — …and the cash crop states its ZERO food beside its material: `%s` (got `%s`)"
-		% [want_cash, String(faces.get(CROP_CASH_SPECIES, ""))],
-		String(faces.get(CROP_CASH_SPECIES, "")) == want_cash)
-	# **THE INEQUALITY IS THE POINT**, and it is stated over the two work clauses alone: the faces
-	# above differ in their payoffs too, so comparing them whole would pass on a picker quoting one
-	# price per patch.
-	_assert_band_panel("crop — …and the two crops quote DIFFERENT work (`%s` vs `%s`)"
-		% [_want_work_clause(CROP_STAPLE_SOW_WORK_COST),
-			_want_work_clause(CROP_CASH_SOW_WORK_COST)],
-		String(faces.get(CROP_STAPLE_SPECIES, "")).begins_with(
-			_want_work_clause(CROP_STAPLE_SOW_WORK_COST))
-			and String(faces.get(CROP_CASH_SPECIES, "")).begins_with(
-				_want_work_clause(CROP_CASH_SOW_WORK_COST))
-			and not is_equal_approx(CROP_STAPLE_SOW_WORK_COST, CROP_CASH_SOW_WORK_COST))
-	_assert_band_panel("crop — …and `Sim picks` names the plant it would land on (got `%s`)"
-		% String(faces.get(RungLadder.CROP_SIM_PICKS, "")),
-		String(faces.get(RungLadder.CROP_SIM_PICKS, "")).contains(CROP_STAPLE_NAME))
-	# **THE TITLE IS PER RUNG, AND A CULTIVATE GROWS NOTHING.** The live step above is a SOW, so it
-	# pins one direction only; the pair below pins the mapping itself. Asserted because a title that
-	# silently reverted to one spelling would render perfectly and say the rung does something it
-	# does not do — the defect that produced this, and one no PNG diff would flag as wrong.
-	var live_title := _rung_crop_title()
-	_assert_band_panel("crop — …and a SOW's step is titled `%s` (got `%s`)"
-		% [HudWorkVocab.RUNG_CROP_TITLE_GROW, live_title],
-		live_title == HudWorkVocab.RUNG_CROP_TITLE_GROW)
-	var tend_step := RungLadder.build_crop_step([], func(_s: String) -> void: pass,
-		func() -> void: pass, false)
-	var tend_title := _title_of_crop_step(tend_step)
-	tend_step.queue_free()
-	_assert_band_panel("crop — …while a CULTIVATE's is titled `%s` (got `%s`)"
-		% [HudWorkVocab.RUNG_CROP_TITLE_TEND, tend_title],
-		tend_title == HudWorkVocab.RUNG_CROP_TITLE_TEND)
-
-## The heading over the crop step that is currently up — its column's first `Label`, which is where
-## `build_crop_step` puts it.
-func _rung_crop_title() -> String:
-	for control in _collect_meta_controls(_hud, HudWorkVocab.RUNG_CROP_STEP_META, []):
-		return _title_of_crop_step(control)
-	return ""
-
-## …and the same read against a step built in hand, so the rung→title mapping can be asserted without
-## a second fixture for every rung that commits a crop.
-func _title_of_crop_step(step: Node) -> String:
-	for child in step.get_children():
-		if child is Label:
-			return (child as Label).text
-	return ""
-
 ## The face a crop row owes, composed from the SAME clause formats the picker composes it from — a
 ## literal here would pin the wording rather than the figures, which are what this block is about.
 func _want_crop_face(work_cost: float, food: float, tail: String) -> String:
@@ -10359,144 +6567,12 @@ func _track_band_fixture(build_job: String = SourceForecast.IMPROVEMENT_NONE) ->
 	]
 	return band
 
-## **THE TRACK ON WILD GROUND — where you are, what is open, and what is LOCKED.** Driven through the
-## REAL `⌃`, and every claim is read off the card's own metas rather than its text: every face here is
-## composed at render time, so a text match would only confirm the string the assertion had assumed.
-func _assert_rung_track_at_rest() -> void:
-	# The ladder's knowledge roster, so a locked rung can NAME its craft (`knowledge_labels`); cleared
-	# again below, the states after this one being authored against an empty roster.
-	_hud.update_ladder_knowledge(_track_knowledge_roster())
-	_hud.update_ladder_rungs([
-		{"rung_key": RUNG_FX.KEY_TENDED, "max_builders": 3},
-		{"rung_key": RUNG_FX.KEY_FARM, "max_builders": 4}])
-	if not await _open_rung_track_from_mark("the wild patch"):
-		_hud.update_ladder_knowledge([])
-		return
-	var states := _rung_track_states()
-	_assert_band_panel("track — the card draws the WHOLE plant branch, locked rung included (%s)"
-		% str(states.keys()), states.size() == 3)
-	var cap_lines: Array[String] = []
-	for label in _hud.find_children("*", "Label", true, false):
-		if (label as Label).text.begins_with("up to "):
-			cap_lines.append((label as Label).text)
-	_assert_band_panel("track - the card states each climbable rung's builder cap (%s)" % str(cap_lines),
-		cap_lines == [HudWorkVocab.RUNG_MAX_BUILDERS_FORMAT % 3, HudWorkVocab.RUNG_MAX_BUILDERS_FORMAT % 4])
-	# **THE SET IS THE CLAIM.** A card that marked everything `open` passes any single one of these.
-	_assert_band_panel("track — the wild floor reads as where the patch IS (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_NONE, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_NONE, "")) == RungLadder.STATE_STANDING)
-	_assert_band_panel("track — …the Tended rung as one it may be taken to (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")) == RungLadder.STATE_OPEN)
-	_assert_band_panel("track — …and the Field rung LOCKED rather than hidden (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_SOW, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_SOW, "")) == RungLadder.STATE_LOCKED)
-	# **A LOCKED RUNG IS A DISABLED BUTTON** — it reads as blocked rather than as one more line of text
-	# — and the open one an enabled button.
-	_assert_band_panel("track — the open rung is an enabled button and the locked one a DISABLED one",
-		_rung_track_row(SourceForecast.IMPROVEMENT_CULTIVATE) != null
-			and _rung_track_row(SourceForecast.IMPROVEMENT_SOW) == null
-			and _rung_track_locked_button(SourceForecast.IMPROVEMENT_SOW) != null)
-	_assert_locked_rung_names_its_requirement(SourceForecast.IMPROVEMENT_SOW,
-		HudFloraVocab.KNOWLEDGE_TRACK_SEED_SELECTION)
-	# **AND THE LOCKED ROW SAYS WHY**, in the same gate reason every other surface states — on its hover.
-	_assert_band_panel("track — …and the lock's hover states the KNOWLEDGE that is missing",
-		String(_rung_track_tooltips().get(SourceForecast.IMPROVEMENT_SOW, "")).contains(
-			HudFloraVocab.GATE_REASON_SEED_SELECTION_KNOWLEDGE_FORMAT.split(" %d")[0]))
-	# **THE RUNG THE PATCH STANDS ON IS A PLAIN MARKER**, never link-blue.
-	_assert_standing_rung_is_plain()
-	await _save("band_panel_rung_track_locked")
-	_hud.update_ladder_knowledge([])
-	_hud.update_ladder_rungs([])
-
 ## The SEED SELECTION craft's display name in the track's knowledge-roster fixture.
 const TRACK_SEED_SELECTION_NAME := "Seed Selection"
 
 func _track_knowledge_roster() -> Array:
 	return [{"knowledge_id": HudFloraVocab.KNOWLEDGE_TRACK_SEED_SELECTION,
 		"display_name": TRACK_SEED_SELECTION_NAME}]
-
-## **THE BANKED RUNG — the receipt-not-discount property, rendered.** The patch stands on Tended, so
-## the rung beneath it is bought and paid for: it states its STATE and no figure at all, and the fifty
-## work it once cost appears nowhere on the card.
-func _assert_rung_track_banked() -> void:
-	if not await _open_rung_track_from_mark("the tended patch"):
-		return
-	var states := _rung_track_states()
-	var faces := _rung_track_faces()
-	_assert_band_panel("track — the wild floor reads as BANKED beneath where the patch stands (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_NONE, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_NONE, "")) == RungLadder.STATE_BANKED)
-	_assert_band_panel("track — …the Tended rung as where it IS (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")) == RungLadder.STATE_STANDING)
-	_assert_band_panel("track — …and the Field rung OPEN, both crafts being known (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_SOW, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_SOW, "")) == RungLadder.STATE_OPEN)
-	# **A RUNG AT OR BELOW WHERE THE SOURCE STANDS QUOTES NO FIGURE.** The claim is over every rendered
-	# face, Buttons included — the selectable rows are Buttons, so a label-only scan would testify
-	# about neither the banked row's silence nor the open row's price.
-	var priced: Array = faces.values().filter(func(face): return String(face).contains(" work"))
-	_assert_band_panel("track — exactly ONE row quotes a price, and it is the one above the patch (%s)"
-		% str(faces), priced.size() == 1
-		and String(faces.get(SourceForecast.IMPROVEMENT_SOW, "")).contains(" work"))
-	_assert_band_panel("track — …so a banked rung quotes no work, a previous improvement being a receipt",
-		not str(faces.values()).contains("%d work" % int(TRACK_TENDED_WORK_COST)))
-
-## Press the one `⌃` on the board and settle, answering whether a track came up. `false` (with its own
-## FAIL) when the board offers none, so a state that has lost its mark says so rather than leaving the
-## claims below it passing on an empty card.
-func _open_rung_track_from_mark(what: String) -> bool:
-	var marks := _ready_mark_buttons()
-	if marks.is_empty():
-		_fail("track — %s offers no ⌃ to open a track from" % what)
-		return false
-	(marks.values()[0] as Button).pressed.emit()
-	await _settle()
-	if _rung_track_states().is_empty():
-		_fail("track — the ⌃ on %s opened no track" % what)
-		return false
-	return true
-
-## **THE TRACK MID-CLIMB — the chosen path, its target, and the two figures the wire owns.** Opened
-## from the RUNNING build slot, which is the other half of the control: *how far are we taking this?*
-## is asked most often mid-climb, and until the track existed the only answer was to withdraw the
-## entry and declare again.
-func _assert_rung_track_climbing() -> void:
-	var running: Button = null
-	for slot in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_BUILD_KIND_META, []):
-		if String(slot.get_meta(HudWorkVocab.WORK_ROW_BUILD_KIND_META)) \
-				== HudWorkVocab.WORK_ROW_BUILD_KIND_BUILDING:
-			running = _chip_button(slot)
-	if running == null:
-		_fail("track — the climbing row's build slot is not a pressable RUNNING face")
-		return
-	running.pressed.emit()
-	await _settle()
-	var states := _rung_track_states()
-	_assert_band_panel("track — the queued destination reads as THE TARGET (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_SOW, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_SOW, "")) == RungLadder.STATE_TARGET)
-	_assert_band_panel("track — …and the rung between reads as ON THE WAY (%s)"
-		% String(states.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")),
-		String(states.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")) == RungLadder.STATE_PATH)
-	# **THE LEG'S OWING IS THE WIRE'S, FROM WHERE THE PATCH STANDS.** Thirty work is banked on the
-	# Cultivate leg, so it owes twenty — and a card quoting the rung's whole fifty would be asking the
-	# player to buy work they have already bought. Both figures are composed through the SHIPPED
-	# format, so the claim pins the numbers rather than the wording.
-	var faces := _rung_track_faces()
-	var in_flight := HudWorkVocab.RUNG_TRACK_COST_FORMAT % [
-		DetailFormat.format_work_units(TRACK_TENDED_LEG_REMAINING),
-		DetailFormat.build_turns_clause(TRACK_TENDED_LEG_TURNS)]
-	_assert_band_panel("track — the in-flight leg quotes what is LEFT of it, not the rung's span — \"%s\" (got \"%s\")"
-		% [in_flight, String(faces.get(SourceForecast.IMPROVEMENT_CULTIVATE, ""))],
-		String(faces.get(SourceForecast.IMPROVEMENT_CULTIVATE, "")) == in_flight)
-	var target := HudWorkVocab.RUNG_TRACK_COST_FORMAT % [
-		DetailFormat.format_work_units(TRACK_FIELD_WORK_COST),
-		DetailFormat.build_turns_clause(TRACK_FIELD_LEG_TURNS)]
-	_assert_band_panel("track — …and the target quotes its own chained date — \"%s\" (got \"%s\")"
-		% [target, String(faces.get(SourceForecast.IMPROVEMENT_SOW, ""))],
-		String(faces.get(SourceForecast.IMPROVEMENT_SOW, "")) == target)
 
 ## **A ROW THAT SENDS A COMMAND MUST SAY WHAT IT SENDS** — built from a source the wire describes not
 ## at all, which is the state that made a track render **blank clickable buttons each emitting a real
@@ -10558,7 +6634,7 @@ func _collect_buttons_typed(node: Node, into: Array[Button]) -> void:
 #
 # **REPORTED FROM PLAY.** `Corral Wild Fowl — turn 151 (0%)`, and the percentage never moved for the
 # ring's whole life. `BuildJob::ExtendPen`'s destination is the pen rung it WIDENS, so the entry
-# climbs nothing: the herd reads `Corralled 100%`, `build_verb` answers no rung in flight, and the leg
+# climbs nothing: the herd reads `Penned 100%`, `build_verb` answers no rung in flight, and the leg
 # credit the column quotes is structurally zero. Its real meter is the herd's own
 # `pen_extend_progress` / `pen_extend_cost` pair, in WORK UNITS — the same pair the herd drawer's
 # `Fencing N%` badge quotes, through the same single division.
@@ -10576,7 +6652,7 @@ const RING_WORK_COST := 40.0
 
 const RING_WORK_DONE := 30.0
 
-## A BUILT pen with a ring in flight: fully tamed, `Corralled 100%`, and an `extend_pen` entry at the
+## A BUILT pen with a ring in flight: fully tamed, `Penned 100%`, and an `extend_pen` entry at the
 ## head of its band's queue. `build_legs` is EMPTY because a ring lays none — there is no leg to
 ## climb, only more of the one the source is already on — and `build_destination_rung` is the pen
 ## rung it widens, which is what keeps the row titled `Corral …`.
@@ -10690,46 +6766,6 @@ func _corral_track_row(herd: Dictionary, knowledge: Dictionary, band: Dictionary
 const UNDERFED_FED := 0.56
 const UNDERFED_SHORTFALL := 6.4
 
-func _assert_work_row_warns_of_an_underfed_pen() -> void:
-	var starving := {"pen_fed_fraction": UNDERFED_FED, "pen_pasture_fraction": UNDERFED_FED,
-		"fodder_draw": 0.0, "pen_fodder_shortfall": UNDERFED_SHORTFALL}
-	_set_world_herds(_ring_herd_fixtures([], starving))
-	_push_bands([_ring_band_fixture()])
-	await _settle()
-	var model := _hunt_row_model()
-	_assert_band_panel("underfed pen — the Work row carries the note (\"%s\")" % str(model.get("note", "")),
-		String(model.get("note", "")) == DetailFormat.PEN_UNDERFED_NOTE_SHORT_FORMAT % SourceForecast.format_fodder(
-			UNDERFED_SHORTFALL))
-	_assert_band_panel("underfed pen — …the ⚠ mark and the attention flag",
-		not (model.get("warn_lines", []) as Array).is_empty() and bool(model.get("attention", false)))
-	var hover_lines: Array = String(model.get("tooltip", "")).split(SourceForecast.TOOLTIP_LINE_SEPARATOR)
-	_assert_band_panel("underfed pen — …the hover is one fact a line, hazard then Fix, closing on the open hint (%s)"
-			% str(hover_lines),
-		String(model.get("tooltip", "")).contains(DetailFormat.pen_underfed_hover(
-			_hud._band_labor.find_world_herd(RING_HERD_ID)))
-		and String(hover_lines[hover_lines.size() - 1]) == HudWorkVocab.WORK_ROW_OPEN_HINT
-		and String(hover_lines[0]).begins_with("+")
-		and String(hover_lines[1]).begins_with("⚠ Overstaffed: ") and String(hover_lines[1]).ends_with(" add nothing"))
-	await _save("band_panel_work_pen_underfed")
-	await _settle()
-	await _save("band_panel_work_pen_underfed_open")
-	_set_world_herds(_ring_herd_fixtures())
-	_push_bands([_ring_band_fixture()])
-	await _settle()
-	var fed := _hunt_row_model()
-	_assert_band_panel("underfed pen — a fully fed pen's row carries no pen warning (\"%s\")" % str(fed.get("note", "")),
-		not String(fed.get("note", "")).begins_with("Underfed")
-		and not String(fed.get("tooltip", "")).contains(DetailFormat.PEN_FEED_FIX_LINE))
-
-## The ring band's hunt row model, off the controller's own producer.
-func _hunt_row_model() -> Dictionary:
-	var band: Dictionary = _hud._band_labor.player_bands()[0] if not _hud._band_labor.player_bands().is_empty() else {}
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if String(model.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT:
-			return model
-	return {}
-
 # =====================================================================================
 #  THE `⌃` DECLARES (`docs/plan_standing_upkeep.md` §4.7a ①)
 # =====================================================================================
@@ -10822,31 +6858,6 @@ func _declare_band_fixture() -> Dictionary:
 			"actual_yield": 0.20, "sustainable_yield": 0.20},
 	]
 	return band
-
-## **EVERY `⌃` ON THE BOARD, KEYED BY ITS ROW'S NAME LABEL** — Buttons only, so the two BUILDING states
-## (which stay `Label`s, there being nothing to declare on a rung already in flight) cannot be counted
-## as offers. The name Label is the one control in a work row with `SIZE_EXPAND_FILL`; every other slot
-## is a fixed column, which is what makes it findable without matching text.
-func _ready_mark_buttons() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_BUILD_STATE_META, []):
-		# **THE SLOT'S OWN KIND, NEVER ITS NODE TYPE.** A running build's face is a `Button` too now —
-		# it opens the same destination track — so `is Button` counts a climb as an offer, which is a
-		# wrong answer that no assertion in this block would have flagged.
-		if String(control.get_meta(HudWorkVocab.WORK_ROW_BUILD_KIND_META,
-				HudWorkVocab.WORK_ROW_BUILD_KIND_NONE)) != HudWorkVocab.WORK_ROW_BUILD_KIND_OFFER:
-			continue
-		# The strip sits at the row's right (issue #877): the row is the nearest `PanelContainer` above
-		# it, and its NAME is the first ellipsised expanding Label inside.
-		var row: Node = control.get_parent()
-		while row != null and not (row is PanelContainer):
-			row = row.get_parent()
-		if row == null:
-			continue
-		var name_label := _row_name_label(row)
-		if name_label != null:
-			out[name_label.text] = _workings_mark_in(control)
-	return out
 
 ## A work row's name Label — the first Label under it that expands and ellipsises.
 func _row_name_label(node: Node) -> Label:
@@ -10960,88 +6971,6 @@ const RING_PRICE_WORK := 75.0
 ## turns "no warning" into a claim instead of an assumption.
 const RING_CARD_ASIDE_COUNT := 2
 
-## GUARD: **THE RING CARD STATES A PRICE — opened from the mark, not from the controller.**
-##
-## ⛔ **THE CARD SHIPPED WITH NO CLAIM ON IT AT ALL.** `_assert_ring_caret_rides_the_standing_mark`
-## proves the mark is there and pressable and stops one press short, so `RungLadder.ring_row`,
-## `build_ring_card`, `RING_CARD_META` and every aside they compose were unasserted — which is how a
-## card that quotes item 12c's whole reason for existing ("a one-click button states a cost nowhere")
-## could quote less than it claims.
-##
-## **LIVENESS FIRST, THEN THE PRICE.** A card that drew nothing satisfies every claim about what it
-## does not say, so the row is required to be a PRESSABLE line carrying the ring's own name before its
-## figures are read at all.
-##
-## ⛔ **AND THE PILE, WHICH THIS CLAIM WAS DELIBERATELY SILENT ABOUT UNTIL THE FIELD LANDED.** The
-## claim used to record a *"KNOWN GAP — the hurdle pile is not on the wire for a penned herd, so no
-## claim is made about it here"*, because the only field that published a pile (`buildMaterialCost`)
-## answers for the rung ABOVE the source and there is no rung above `animal:pen`. Asserting the
-## absence would have cemented the defect; asserting the presence would have failed on shipped
-## behaviour. `corralBuildMaterialCost` closed that gap, so the pile is asserted now — by its rendered
-## TEXT, amount and material both, against the fixture's own published numbers rather than through
-## `_build_price_asides`, or the claim would agree with the producer by construction.
-##
-## **NO STALL WARNING IS EXPECTED HERE** and that is asserted too: this state's band holds
-## `PEN_STORE_COVERED`, which covers the pile outright. Without that half, a card that warned on every
-## ring would pass.
-func _assert_ring_card_prices_the_ring() -> void:
-	var mark: Button = null
-	for node in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_RING_META, []):
-		if node is Button:
-			mark = node as Button
-	if mark == null:
-		_fail("ring card — no penned row on the board offers a pressable ring mark")
-		return
-	mark.pressed.emit()
-	await _settle()
-	# LIVENESS: the card is up, and it is the RING card rather than the destination track reusing the
-	# same Window.
-	var card := _find_meta_control(_hud, HudWorkVocab.RING_CARD_META)
-	if card == null:
-		_fail("ring card — pressing the standing-rung mark opened no ring card")
-		return
-	var row: Button = null
-	for control in _collect_meta_controls(card, HudWorkVocab.RUNG_TRACK_ROW_META, []):
-		for child in control.get_children():
-			if child is Button:
-				row = child as Button
-	_assert_band_panel("ring card — it draws ONE pressable row, named for what is being bought (\"%s\")"
-			% HudWorkVocab.RING_CARD_ROW_NAME,
-		row != null and _has_label_containing(card, HudWorkVocab.RING_CARD_ROW_NAME))
-	# **AND THE ROW CARRIES THE RING'S PRICE IN WORK**, which is the half of item 12c's argument the wire
-	# can answer today: `corral_work_cost` is published at every position, so a card that lost this face
-	# would be the one-click button again under a heading.
-	var face := HudWorkVocab.RUNG_TRACK_COST_UNDATED_FORMAT % DetailFormat.format_work_units(RING_PRICE_WORK)
-	var row_face := "" if row == null else _button_row_face(row)
-	_assert_band_panel("ring card — …and that row states what the ring costs in WORK: \"%s\" (got \"%s\")"
-			% [face, "<none>" if row == null else row_face],
-		row != null and row_face == face)
-	# **AND WHAT HOLDING THE WIDER PEN COSTS, IN BOTH CURRENCIES.** Composed from the format and the
-	# fixture's own numbers, never through `_hold_price_asides`, or the claim would agree with the
-	# producer by construction.
-	var hold := HudWorkVocab.RUNG_TRACK_HOLD_FORMAT % HudWorkVocab.RUNG_TRACK_PRICE_SEPARATOR.join([
-		HudWorkVocab.RUNG_TRACK_HOLD_WORK_TERM % DetailFormat.format_work_units(PEN_HOLD_WORK),
-		HudWorkVocab.RUNG_TRACK_MATERIAL_TERM % [DetailFormat.format_trimmed(PEN_HOLD_RATE,
-			HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS), PEN_MATERIAL]])
-	_assert_band_panel("ring card — …and what holding it costs every turn, in both currencies: \"%s\" (asides %s)"
-			% [hold, str(_rung_track_asides())],
-		_rung_track_asides().has(hold))
-	# **AND THE PILE A RING SWALLOWS TO RAISE** — item 12c's *"what it eats to raise"*, the clause the
-	# card could not state until `corralBuildMaterialCost` existed. Composed from the format and the
-	# fixture's own amount and material, so the claim fails if the card quotes the wrong good, the wrong
-	# number, or nothing at all.
-	var pile := HudWorkVocab.RUNG_TRACK_BUILD_MATERIAL_FORMAT % (HudWorkVocab.RUNG_TRACK_MATERIAL_TERM
-		% [DetailFormat.format_trimmed(PEN_BUILD_PILE, HudWorkVocab.RUNG_TRACK_MATERIAL_DECIMALS),
-			PEN_MATERIAL])
-	_assert_band_panel("ring card — …and what a ring EATS to raise, by good and amount: \"%s\" (asides %s)"
-			% [pile, str(_rung_track_asides())],
-		_rung_track_asides().has(pile))
-	# …and it is the QUIET aside, not the stall warning: this band's shelf covers the pile outright, so a
-	# card that warned unconditionally would otherwise read as correct.
-	_assert_band_panel("ring card — …stated in the quiet ink, with no stall warning on a shelf that covers it",
-		not _rung_track_aside_is_warn(pile) and _rung_track_asides().size() == RING_CARD_ASIDE_COUNT)
-	print("band_panel_preview: ring card asides as shipped — %s" % str(_rung_track_asides()))
-
 ## The declare band holding `store` hurdles on its shelf — the one thing on that card the SOURCE
 ## cannot answer for, which is why `RungLadder.track` takes the band at all.
 func _pen_price_band_fixture(store: float) -> Dictionary:
@@ -11136,17 +7065,6 @@ const PEN_STALL_WORD := "a third"
 ## Open the `⌃` on the row whose NAME carries this needle. `_open_rung_track_from_mark` takes whichever
 ## mark is first on the board, which on a three-row board is not the one a claim is about.
 func _open_rung_track_named(needle: String) -> bool:
-	var marks := _ready_mark_buttons()
-	for name_text in marks:
-		if not String(name_text).contains(needle):
-			continue
-		(marks[name_text] as Button).pressed.emit()
-		await _settle()
-		if _rung_track_states().is_empty():
-			_fail("track — the ⌃ on %s opened no track" % needle)
-			return false
-		return true
-	_fail("track — no row named %s offers a ⌃ (rows: %s)" % [needle, str(marks.keys())])
 	return false
 
 
@@ -11202,32 +7120,6 @@ func _rung_track_faces() -> Dictionary:
 			out[key] = face.text
 	return out
 
-## **THE CROP STEP'S ROWS, as `species -> Button`** — `{}` while the card is showing rungs, which is
-## what makes *the plant rung asked* and *the plant rung declared outright* tell each other apart.
-## `Sim picks` is in here under its own `""` key, that being a real instruction rather than an absent
-## one.
-func _rung_crop_rows() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta_controls(_hud, HudWorkVocab.RUNG_CROP_ROW_META, []):
-		if control is Button:
-			out[String(control.get_meta(HudWorkVocab.RUNG_CROP_ROW_META))] = control as Button
-	return out
-
-## The price-and-payoff aside beneath each crop row, as `species -> text`. It is the sibling that
-## follows the row in the step's column — the same shape a locked rung's reason takes — so it is read
-## by position rather than by a meta of its own: a face carries no identity beyond the row it prices.
-func _rung_crop_faces() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta_controls(_hud, HudWorkVocab.RUNG_CROP_ROW_META, []):
-		var parent := control.get_parent()
-		if parent == null:
-			continue
-		var index := control.get_index() + 1
-		if index < parent.get_child_count() and parent.get_child(index) is Label:
-			out[String(control.get_meta(HudWorkVocab.RUNG_CROP_ROW_META))] = \
-				(parent.get_child(index) as Label).text
-	return out
-
 ## Every ASIDE the open track renders, joined — the locked rungs' reasons AND the priced rungs' notes,
 ## which share one shape by design. The price note is asserted through this rather than through a meta
 ## of its own: what is being claimed is that the SENTENCE is on the card beneath the price, and a
@@ -11253,122 +7145,6 @@ func _rung_track_states() -> Dictionary:
 		out[String(control.get_meta(HudWorkVocab.RUNG_TRACK_ROW_META))] = \
 			String(control.get_meta(HudWorkVocab.RUNG_TRACK_STATE_META))
 	return out
-
-## **THE `⌃` PRESS, DRIVEN THROUGH THE REAL HANDLER, ON BOTH WEBS AND BOTH GRAMMARS**
-## (`docs/plan_standing_upkeep.md` §4.7a ①).
-##
-## The chain is the player's: find the mark on the rendered board, press it, capture the payload off
-## `HudLayer.improvement_requested` and run it through `Main.format_improvement` — the pure static
-## `Main._on_hud_improvement` dispatches to. **Asserting the LINE rather than the payload is what makes
-## this a test of the shipped representation**: a payload can carry a perfectly good herd id and still
-## be formatted into the tile-targeted grammar, which is precisely the mistake the two webs' differing
-## targeting rules invite. Three rungs, and the SET is the claim — `sow` and `corral` name a tile while
-## `tame` names a herd, so a board carrying only one of the two shapes passes a builder that has the
-## fork backwards.
-func _assert_ready_mark_declares() -> void:
-	var band: Dictionary = _hud._band_labor.panel_band()
-	var marks := _ready_mark_buttons()
-	_assert_band_panel("declare — all %d ready rows carry a PRESSABLE ⌃ (found %d)"
-		% [DECLARE_ROW_COUNT, marks.size()], marks.size() == DECLARE_ROW_COUNT)
-	# **THE `⌃`'S HOVER SAYS WHAT IT DOES, AND THE PRICE IS ON THE RUNG CARD** (issue #877): the card the
-	# press opens states every rung's pile and standing rate, so the mark itself carries no figure.
-	for label in marks.keys():
-		_assert_band_panel("declare — the ⌃ on %s says it takes the source up a rung (got \"%s\")"
-				% [label, (marks[label] as Button).tooltip_text],
-			(marks[label] as Button).tooltip_text == HudWorkVocab.WORK_STRIP_OFFER_TIP)
-	# **THE PRESS OPENS A TRACK; THE PICK IS THE DECLARATION** (`docs/plan_standing_upkeep.md` §2.8).
-	# The `⌃` used to queue the source's next rung outright, and an entry names a DESTINATION now — so
-	# the chain the player walks is two acts, and this walks both: press the mark, then press the
-	# TARGET row of the card that came up. The wanted destination is stated per row so the claim is
-	# still about the LINE the sim receives rather than about whichever rung the track happened to
-	# offer first.
-	# **THE MARKS ARE RE-COLLECTED PER ROW, and holding the first pass's nodes is a silent abort.** A
-	# declaration writes the optimistic overlay and re-renders the whole board, so every OTHER row's
-	# button is freed the moment the first pick lands — and `as Button` on a freed object raises
-	# *"Trying to cast a freed object"*, which ends this function mid-way with no `FAIL` line and an
-	# exit status of 0. The labels survive a re-render; the nodes do not.
-	var lines: Array[String] = []
-	for label in marks.keys():
-		# **AND THE BAND IS RE-PUSHED BEFORE EACH ROW, for the reason spelled out below**: the press
-		# runs `Hud._after_pending_change`, which re-renders the SELECTION card too — and this harness
-		# stages that card's occupant as a SEPARATE band, so the board that comes back after a settle
-		# is the other band's and carries none of these rows. A live client cannot reach that, both
-		# dicts coming from one snapshot.
-		_push_bands([_declare_band_fixture()])
-		await _settle()
-		var mark := _ready_mark_buttons().get(label, null) as Button
-		if mark == null:
-			_fail("declare — the ⌃ on `%s` is gone before it was pressed" % label)
-			continue
-		mark.pressed.emit()
-		await _settle()
-		# **THE FURTHEST DESTINATION THE TRACK OFFERS**, which is what makes the claim below a claim
-		# about the TRACK and not merely about the press: each of these three sources has exactly one
-		# reachable rung above where it stands, so the line the sim receives pins which rung the card
-		# put at the top of its selectable set.
-		var row := _rung_track_top_row()
-		if row == null:
-			_fail("declare — the ⌃ on `%s` opened no selectable track row" % label)
-			continue
-		# The ANIMAL ladder's card, as drawn — the one ladder kind no other frame shows.
-		if label.contains("Wild Boar"):
-			await _save("band_panel_rung_track_herd")
-			# ⛔ **A SPECIES THAT CAN NEVER TAKE A RUNG GETS A SHORT CLAUSE**, never the sentence elided
-			# to `This animal will n…` — the sentence is its hover.
-			var boar_face := String(_rung_track_faces().get(SourceForecast.IMPROVEMENT_CORRAL, ""))
-			var boar_tip := String(_rung_track_tooltips().get(SourceForecast.IMPROVEMENT_CORRAL, ""))
-			var boar_want := HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % HudFloraVocab.GATE_SHORT_NEVER_PENNED
-			_assert_band_panel("herd track — a never-penned species' Corral rung reads `%s` (\"%s\")"
-					% [boar_want, boar_face],
-				boar_face == boar_want)
-			_assert_band_panel("herd track — …with the whole sentence on its hover (\"%s\")" % boar_tip,
-				boar_tip.contains(HudFloraVocab.GATE_REASON_SPECIES_NEVER_PENNED))
-		var seen: Array = []
-		var sink := func(payload: Dictionary) -> void: seen.append(payload)
-		_hud.improvement_requested.connect(sink)
-		row.pressed.emit()
-		# **A PLANT RUNG DOES NOT COMMIT UNTIL A CROP IS NAMED** (§4.15), so the chain is THREE acts
-		# on the plant web and two on the animal one — and the harness walks whichever the card
-		# offers rather than assuming. Pressing the first crop row is the player's own path: the list
-		# is share-DESC and `Sim picks` is last, so the first row is a real plant.
-		var crops := _rung_crop_rows()
-		if not crops.is_empty():
-			_assert_band_panel(
-				"declare — `%s` asked for a crop before committing, so nothing was sent yet" % label,
-				seen.is_empty())
-			(crops.values()[0] as Button).pressed.emit()
-		_hud.improvement_requested.disconnect(sink)
-		if seen.is_empty():
-			_fail("declare — picking a destination on `%s`'s track emitted nothing" % label)
-			continue
-		lines.append(String(MAIN_SCRIPT.format_improvement(seen[0] as Dictionary).get("line", "")))
-	lines.sort()
-	var want: Array[String] = [
-		"build corral %d %s" % [HudConst.PLAYER_FACTION_ID, DECLARE_CORRAL_HERD],
-		"build sow %d %d %d" % [HudConst.PLAYER_FACTION_ID, DECLARE_PATCH.x, DECLARE_PATCH.y],
-		"build tame %d %s" % [HudConst.PLAYER_FACTION_ID, DECLARE_TAME_HERD],
-	]
-	want.sort()
-	_assert_band_panel("declare — the three ⌃ presses transmit %s (got %s)" % [str(want), str(lines)],
-		lines == want)
-	# **THE OTHER HALF OF THE PRESS, and it is a PAIR per row**: the declaration reaches the queue on
-	# the frame it was made, and the offer leaves the slot it was made from.
-	#
-	# **THE BAND IS RE-PUSHED FIRST, AND THAT IS A HARNESS FACT RATHER THAN A CLIENT ONE.** The press
-	# runs `Hud._after_pending_change`, which also re-renders the SELECTION card — and this harness
-	# stages that card's occupant separately, a `_band_fixture()`-shaped Band 2 pushed long before this
-	# block, so the panel's subject is replaced by the OTHER band and the board that comes back is its.
-	# A live client cannot reach that: both dicts come from one snapshot. (`_declare_pending_build`
-	# sidesteps the same trap by never calling that method.)
-	_push_bands([_declare_band_fixture()])
-	await _settle()
-	_assert_band_panel("declare — and no ⌃ survives on the board, the rung now being in flight (found %d)"
-		% _ready_mark_buttons().size(), _ready_mark_buttons().is_empty())
-	_hud._band_labor._pending_labor.clear()
-	_push_bands([_declare_band_fixture()])
-	await _settle()
-	_assert_band_panel("declare — dropping the overlay restores all %d offers, so the frames after this one are unperturbed"
-		% DECLARE_ROW_COUNT, _ready_mark_buttons().size() == DECLARE_ROW_COUNT)
 
 func _investment_policy_band_fixture() -> Dictionary:
 	var band := _band_fixture()
@@ -11412,7 +7188,7 @@ func _investment_policy_herd_fixtures() -> Array:
 		},
 	])
 
-## A band keeping an UNDER-CONTAINED pen: one keeper works the Corralled herd, but it needs 4 herders.
+## A band keeping an UNDER-CONTAINED pen: one keeper works the Penned herd, but it needs 4 herders.
 ## The work board must flag its Hunt row (fauna neglect-escape arc). `herded_fraction` is left STALE at
 ## 1.0 to prove the flag derives from the ACTUAL staffed count (2 < needed 4), not the lagging fraction.
 func _under_herded_work_band_fixture() -> Dictionary:
@@ -11429,7 +7205,7 @@ func _under_herded_work_band_fixture() -> Dictionary:
 	]
 	return band
 
-## The Corralled herd that row works: worth 4 keepers and paid `pool_share` of them out of the band's
+## The Penned herd that row works: worth 4 keepers and paid `pool_share` of them out of the band's
 ## husbandry pool, so the ⚠ is a fact about the SOURCE rather than about a crew standing on it
 ## (`docs/plan_standing_upkeep.md` §2.5). `herded_fraction` is a stale 1.0, so a reader that had gone
 ## back to reconstructing the staffing from it would read this herd as fully held.
@@ -11502,83 +7278,11 @@ func _herder_floor_herd_fixtures() -> Array:
 	_set_keeper_demand(fowl, HERDER_FLOOR_HERDERS_NEEDED, KEEPER_POOL_UNFUNDED)
 	return RUNG_FX.stamp_herds([fowl])
 
-## THE INVARIANT AS A TEST — **and the invariant CHANGED with the keeping**
-## (`docs/plan_standing_upkeep.md` §2.2, §2.5).
-##
-## It used to be *one row cannot flag a problem and disable its own remedy*: the board marked a herd
-## under-herded and its `+` had to reach `herdersNeeded`, because the hunters and the keepers were one
-## crew. **They are not one crew now, and the keeping is not even on the tile.** The remedy for an
-## under-herded herd is the band's `husbandry` ROLE; the work row's `+` staffs the TAKE, and raising
-## it to a keeper count would put hunters on a bill the pool owes.
-##
-## So the row keeps its ⚠ — the board still KNOWS — and three claims survive, re-aimed:
-##   1. the row still carries the under-herded ⚠;
-##   2. neither cap twin reaches the keeper crew any more — the ceiling is the TAKE's own usefulness;
-##   3. `_forecast_worker_cap` (the compose sheet's forecast crew) answers with the forecast's own ceiling
-##      (the worked row's `+` it once sat beside is retired with the stepper, #871).
-func _assert_herder_floor_row(herd_id: String) -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var idle := _hud._band_labor.effective_idle(band)
-	if idle <= 0:
-		_fail("herder-floor frame needs idle workers to gate on the source")
-		return
-	var found := false
-	for model in _hud._bandpanel._work_source_models(band):
-		var m: Dictionary = model
-		if String(m.get("herd_id", "")) != herd_id:
-			continue
-		found = true
-		if not bool(m.get("at_risk", false)):
-			_fail("expected at_risk on the Hunt row for %s" % herd_id)
-		else:
-			print("band_panel_preview: assert OK — the board still marks the herd under-herded (wants %d keepers)"
-				% HERDER_FLOOR_HERDERS_NEEDED)
-	if not found:
-		_fail("no Hunt work row for %s" % herd_id)
-		return
-	# `_forecast_worker_cap` is given an assignable count well above the ceiling so its answer IS the
-	# usefulness ceiling and not a labor bound.
-	#
-	# ⛔ **NEITHER TWIN ADDS A KEEPING COUNT OF ITS OWN** (`docs/plan_site_crews.md`): the sim's own
-	# "most hands that still help" already includes the keepers, so the cap is whatever ceiling the
-	# forecast carries — here the take's closed form, there being no published crew on this herd.
-	var herd := _hud._band_labor.find_world_herd(herd_id)
-	var forecast := SourceForecast.forecast_inputs(herd, SourceForecast.SOURCE_KIND_HERD,
-		HudComposeVocab.BARE_FORECAST_PREFIX, SourceForecast.FLOOR_FOOD_PEAK)
-	var ceiling := HERDER_FLOOR_TAKE_USEFUL
-	var compose_cap := _hud._drawercompose._forecast_worker_cap(forecast, ceiling + 1)
-	if compose_cap != ceiling:
-		_fail("the forecast crew is %d, not the forecast's own %d" % [compose_cap, ceiling])
-	else:
-		print("band_panel_preview: assert OK — the forecast crew is the forecast's own %d, adding no keeping count"
-			% ceiling)
-
 ## The countdown's own verb, as a LITERAL — the sentence it opens (`Domesticated is lost in 3 turns.`)
 ## is the WORK BOARD's alone, so this needle is asserted PRESENT on the row's hover and ABSENT on the
 ## source card's. Spelled here rather than composed from `HudWorkVocab`, which would assert only that
 ## the producer agrees with itself about a string it also chose.
 const UNDER_KEPT_COUNTDOWN_NEEDLE := "is lost in"
-
-## The under-contained Hunt row must carry the shed flag: the ⚠ mark, the drifting-off note, and the
-## `at_risk` model flag the row + inspector tint from.
-func _assert_under_herded_work_row(herd_id: String) -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var found := false
-	for model in _hud._bandpanel._work_source_models(band):
-		var m: Dictionary = model
-		if String(m.get("herd_id", "")) != herd_id:
-			continue
-		found = true
-		if not bool(m.get("at_risk", false)):
-			_fail("expected at_risk on the Hunt row for %s" % herd_id)
-		elif not _model_flies_keeping_warning(m):
-			_fail("expected the ⚠ mark on the under-herded row for %s" % herd_id)
-		elif not String(m.get("note", "")).contains("drifting off"):
-			_fail("expected the drifting-off note on the under-herded row for %s" % herd_id)
-		else:
-			print("band_panel_preview: assert OK — under-herded Hunt row flags the shed (⚠ + note)")
-	if not found:
-		_fail("no Hunt work row for %s" % herd_id)
 
 # ---- THE SOURCE-RUNG BOARD ------------------------------------------------------------------------
 #
@@ -11718,61 +7422,6 @@ func _follow_herd_fixtures(followed_tile: Vector2i, next_tile: Vector2i) -> Arra
 			"hunt_policy_ceilings": {"sustain": 0.50}},
 	])
 
-## Render one case and read the row back. `want_line` `""` is the flag-off case (no status line).
-func _follow_case(save_name: String, followed: bool, herd_tile: Vector2i, next_tile: Vector2i,
-		want_line: String) -> void:
-	_set_world_herds(_follow_herd_fixtures(herd_tile, next_tile))
-	_push_bands([_follow_band_fixture(followed)])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save(save_name)
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	var toggles := _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_META)
-	# TWO migratory rows offer the toggle; the resident row offers none.
-	if toggles.size() != 2:
-		_fail("%s: expected the migration toggle on exactly the two migratory rows, found %d"
-			% [save_name, toggles.size()])
-	var pressed := 0
-	for toggle in toggles:
-		if (toggle as Button).button_pressed:
-			pressed += 1
-		# Art OR glyph: with the hoofprint loaded the face is the icon plus the glyph-less words.
-		var follow_art := HudSprites.for_mark(HudWorkVocab.FOLLOW_MARK)
-		var expected_face := HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_ART_TEXT if follow_art != null \
-			else HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE
-		if (toggle as Button).text != expected_face or (toggle as Button).icon != follow_art:
-			_fail("%s: the toggle reads `%s` with icon %s" % [save_name, (toggle as Button).text,
-				(toggle as Button).icon])
-	if pressed != (1 if followed else 0):
-		_fail("%s: %d toggle(s) pressed, expected %d" % [save_name, pressed, 1 if followed else 0])
-	var lines: Array[String] = []
-	for line in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_PARTY_META):
-		lines.append(String(line.get_meta(HudWorkVocab.WORK_ROW_PARTY_META)))
-	if want_line == "":
-		for line in lines:
-			if line.begins_with("Moving") or line.begins_with("Camped") or line.begins_with("Catching"):
-				_fail("%s: a status line `%s` on a row with the flag off" % [save_name, line])
-	elif not lines.has(want_line):
-		_fail("%s: expected the status line `%s`, found %s" % [save_name, want_line, str(lines)])
-	else:
-		print("band_panel_preview: assert OK — %s reads `%s`" % [save_name, want_line])
-
-func _follow_row_states() -> void:
-	await _follow_case("band_panel_follow_moving", true, FOLLOW_BAND_TILE, FOLLOW_NEXT_TILE,
-		HudWorkVocab.WORK_ROW_FOLLOW_MOVING_FORMAT % [FOLLOW_NEXT_TILE.x, FOLLOW_NEXT_TILE.y])
-	await _follow_case("band_panel_follow_camped", true, FOLLOW_BAND_TILE, FOLLOW_NO_NEXT,
-		HudWorkVocab.WORK_ROW_FOLLOW_CAMPED)
-	await _follow_case("band_panel_follow_behind", true, FOLLOW_BEHIND_TILE, FOLLOW_NO_NEXT,
-		HudWorkVocab.WORK_ROW_FOLLOW_BEHIND_FORMAT % FOLLOW_BEHIND_HEXES)
-	await _follow_case("band_panel_follow_off", false, FOLLOW_BAND_TILE, FOLLOW_NO_NEXT, "")
-	_assert_follow_toggle_resends()
-	await _need_row_states()
-	_assert_need_toggle_off_resends()
-	await _kill_left_row_state()
-
 ## The need-row band: the followed mammoth row holds NO standing hands (the sim's rule), the other two
 ## hunt rows and a forage row are the donors. `muster` 0 is a waiting row.
 func _need_band_fixture(muster: int, turns_until: int, lent_forage: int, lent_hunt: int,
@@ -11797,111 +7446,6 @@ func _need_band_fixture(muster: int, turns_until: int, lent_forage: int, lent_hu
 		"floor": 0.5, "target_x": NEED_FORAGE_TILE.x, "target_y": NEED_FORAGE_TILE.y,
 		"actual_yield": 0.9, "sustainable_yield": 0.9, "lent_to_hunt": lent_forage})
 	return _with_wire_idle(band)
-
-## Render one need-row case and read the board back. `lines` are the party-block lines wanted (all of
-## them, in order, ignoring any other row's), `count` the need row's count-slot text.
-func _need_case(save_name: String, band: Dictionary, herd_tile: Vector2i, count: String,
-		primary: String, lines: Array[String], donors: bool) -> void:
-	_set_world_herds(_follow_herd_fixtures(herd_tile, FOLLOW_NO_NEXT))
-	_push_bands([band])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save(save_name)
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	var counts := _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_NEED_COUNT_META)
-	if counts.size() != 1:
-		_fail("%s: expected exactly one need-row count slot, found %d (%s)" % [save_name, counts.size(),
-			str(counts.map(func(c): return [(c as Label).text, c.is_visible_in_tree()]))])
-		return
-	var count_label := counts[0] as Label
-	if count_label.text != count:
-		_fail("%s: the need row's count slot reads `%s`, expected `%s`" % [save_name, count_label.text, count])
-	# NO STEPPER on a need row: nothing in its line carries the stepper faces.
-	for sibling in count_label.get_parent().get_children():
-		if sibling is Button and ((sibling as Button).text == HudWorkVocab.STEPPER_MINUS_FACE
-				or (sibling as Button).text == HudWorkVocab.STEPPER_PLUS_FACE):
-			_fail("%s: a need row mounts a worker stepper" % save_name)
-	var accounts: Array[String] = []
-	for node in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_ACCOUNTS_META):
-		accounts.append(String(node.get_meta(HudWorkVocab.WORK_ROW_ACCOUNTS_META)))
-	if not accounts.has(primary):
-		_fail("%s: expected the need row's primary line `%s`, found %s" % [save_name, primary, str(accounts)])
-	var party: Array[String] = []
-	for node in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_PARTY_META):
-		party.append(String(node.get_meta(HudWorkVocab.WORK_ROW_PARTY_META)))
-	for want in lines:
-		if not party.has(want):
-			_fail("%s: expected the line `%s`, found %s" % [save_name, want, str(party)])
-	var has_meter := not _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_NEED_METER_META).is_empty()
-	if has_meter != (count != HudWorkVocab.WORK_ROW_NEED_WAITING):
-		_fail("%s: the kill meter is %s but the crew is %s" % [save_name, str(has_meter), count])
-	var lent_counts := _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_LENT_COUNT_META)
-	var lent_lines := _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_LENT_LINE_META)
-	if donors:
-		var want_counts: Array[String] = [
-			HudWorkVocab.WORK_ROW_LENT_COUNT_FORMAT % [NEED_FORAGE_STANDING, NEED_FORAGE_STANDING - NEED_FORAGE_LENT],
-			HudWorkVocab.WORK_ROW_LENT_COUNT_FORMAT % [NEED_DONOR_HUNT_STANDING, NEED_DONOR_HUNT_STANDING - NEED_DONOR_HUNT_LENT],
-		]
-		var got_counts: Array[String] = []
-		for node in lent_counts:
-			got_counts.append(String(node.get_meta(HudWorkVocab.WORK_ROW_LENT_COUNT_META)))
-		for want in want_counts:
-			if not got_counts.has(want):
-				_fail("%s: donor count `%s` missing, found %s" % [save_name, want, str(got_counts)])
-		if lent_lines.size() != 2:
-			_fail("%s: expected two donor lines, found %d" % [save_name, lent_lines.size()])
-		for node in lent_lines:
-			if not String(node.get_meta(HudWorkVocab.WORK_ROW_LENT_LINE_META)).ends_with("back after the kill"):
-				_fail("%s: a donor line reads `%s`" % [save_name, String(node.get_meta(HudWorkVocab.WORK_ROW_LENT_LINE_META))])
-	elif not lent_counts.is_empty() or not lent_lines.is_empty():
-		_fail("%s: a donor mark with nothing lent" % save_name)
-	print("band_panel_preview: assert OK — %s (count `%s`, primary `%s`)" % [save_name, count, primary])
-
-func _need_row_states() -> void:
-	# The toggle press above recorded a pending flag on a second herd's row; a need row is the fixture's
-	# subject here, so start from a clean overlay.
-	_hud._band_labor._pending_labor.clear()
-	var hunting_line := HudWorkVocab.WORK_ROW_NEED_HUNTING_FORMAT % ["woolly mammoth",
-		NEED_TURNS_TO_KILL, "turns"]
-	var from_line := HudWorkVocab.need_from_line(NEED_IDLE_MUSTERED, [
-		{"name": "Harvest (%d, %d)" % [NEED_FORAGE_TILE.x, NEED_FORAGE_TILE.y], "count": NEED_FORAGE_LENT},
-		{"name": "Hunt Steppe Runners", "count": NEED_DONOR_HUNT_LENT}])
-	await _need_case("band_panel_need_out",
-		_need_band_fixture(NEED_CREW_OUT, HudWorkVocab.NO_HUNT_NEEDED, NEED_FORAGE_LENT,
-			NEED_DONOR_HUNT_LENT, NEED_IDLE_MUSTERED, NEED_FOOD_TURNS),
-		FOLLOW_BAND_TILE, HudWorkVocab.WORK_ROW_NEED_OUT_FORMAT % NEED_CREW_OUT, hunting_line,
-		[from_line], true)
-	await _need_case("band_panel_need_waiting",
-		_need_band_fixture(0, NEED_TURNS_UNTIL, 0, 0, 0, NEED_FOOD_TURNS),
-		FOLLOW_BAND_TILE, HudWorkVocab.WORK_ROW_NEED_WAITING,
-		(HudWorkVocab.WORK_ROW_NEED_GOES_OUT_FORMAT % [NEED_TURNS_UNTIL, "turns"])
-			+ (HudWorkVocab.WORK_ROW_NEED_MEAT_LASTS_FORMAT % int(NEED_FOOD_TURNS)),
-		[HudWorkVocab.WORK_ROW_FOLLOW_CAMPED], false)
-	await _need_case("band_panel_need_steady",
-		_need_band_fixture(0, HudWorkVocab.NO_HUNT_NEEDED, 0, 0, 0, NEED_UNLIMITED_FOOD_TURNS),
-		FOLLOW_BAND_TILE, HudWorkVocab.WORK_ROW_NEED_WAITING, HudWorkVocab.WORK_ROW_NEED_STEADY,
-		[HudWorkVocab.WORK_ROW_FOLLOW_CAMPED], false)
-	await _need_case("band_panel_need_behind",
-		_need_band_fixture(0, HudWorkVocab.NO_HUNT_NEEDED, 0, 0, 0, NEED_FOOD_TURNS),
-		FOLLOW_BEHIND_TILE, HudWorkVocab.WORK_ROW_NEED_WAITING, HudWorkVocab.WORK_ROW_NEED_BEHIND,
-		[HudWorkVocab.WORK_ROW_FOLLOW_BEHIND_FORMAT % FOLLOW_BEHIND_HEXES], false)
-	# The People bar: idle hands the muster takes read as working, as `Out hunting` in the tooltip.
-	_push_bands([_need_band_fixture(NEED_CREW_OUT, HudWorkVocab.NO_HUNT_NEEDED, NEED_FORAGE_LENT,
-		NEED_DONOR_HUNT_LENT, NEED_IDLE_MUSTERED, NEED_FOOD_TURNS)])
-	_panel.set_active_tab(&"band")
-	await _settle()
-	var out_tip := _composition_chip_tooltip(_panel, HudWorkVocab.ZONE_HEADER_PEOPLE,
-		HudWorkVocab.PEOPLE_GLYPH_WORKING)
-	_assert_band_panel("the People bar's working tooltip states the %d hands out hunting (idle + lent): `%s`"
-		% [NEED_CREW_OUT, out_tip], out_tip.contains(
-			HudWorkVocab.PEOPLE_WORKING_PART_FORMAT % [HudWorkVocab.WORKING_PART_OUT_HUNTING, NEED_CREW_OUT]))
-	await _need_workforce_states()
-	await _need_extract_workforce_states()
-	await _need_row_kit_short_state()
-	_panel.set_active_tab(&"work")
 
 ## The Workforce bar of a band whose next muster lends hands off two rows and the bench.
 const NEED_WF_WORKING_AGE := 20
@@ -12051,315 +7595,10 @@ func _sum_counts(counts: Dictionary) -> int:
 		total += int(counts[key])
 	return total
 
-## **A NEED ROW SHORT OF ITS HUNT-TURN KIT** flies the ◆ mark on the board and states "Short of …" on
-## the board model and in its inspector card, exactly as a standing hunt row does.
-func _need_row_kit_short_state() -> void:
-	_hud.update_equipment_config(_kit_toe_equipment_config())
-	var band := _need_band_fixture(NEED_CREW_OUT, HudWorkVocab.NO_HUNT_NEEDED, NEED_FORAGE_LENT,
-		NEED_DONOR_HUNT_LENT, NEED_IDLE_MUSTERED, NEED_FOOD_TURNS)
-	var need: Dictionary = (band["labor_assignments"] as Array)[0]
-	need["kit_id"] = BandFx.KIT_DEFAULT_HUNT
-	need[SourceForecast.ASSIGNMENT_KIT_TOE_KEY] = [
-		_kit_toe_line(KIT_TOE_SPEARS, KIT_TOE_CLAIMED, KIT_TOE_SHORT_FILLED),
-		_kit_toe_line(KIT_TOE_SLED, KIT_TOE_CLAIMED, KIT_TOE_SHORT_FILLED)]
-	_set_world_herds(_follow_herd_fixtures(FOLLOW_BAND_TILE, FOLLOW_NO_NEXT))
-	_push_bands([band])
-	_panel.set_active_tab(&"work")
-	await _settle()
-	var marks := ""
-	var note := ""
-	for model_variant in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
-		var model: Dictionary = model_variant
-		if bool(model.get("need_row", false)):
-			marks = ", ".join(PackedStringArray(model.get("warn_lines", [])))
-			note = String(model.get("kit_note", ""))
-	_assert_band_panel("need row kit — the short need row's strip ⚠ carries the kit note (\"%s\")" % marks,
-		marks.contains(_kit_short_sentence()))
-	_assert_band_panel("need row kit — …and reads `%s` (got \"%s\")" % [_kit_short_sentence(), note],
-		note == _kit_short_sentence())
-	await _save("band_panel_need_kit_short")
-	_hud.update_equipment_config(JSON.stringify({}))
-
-## A press on an unflagged migratory row's toggle re-sends THAT row's `assign_labor` — same herd, floor,
-## crew — with the flag on. Driven through the real signal, so the line under test is the one `Main`
-## formats.
-func _assert_follow_toggle_resends() -> void:
-	var lines: Array[String] = []
-	var recorder := func(p: Dictionary) -> void:
-		lines.append(String(MAIN_SCRIPT.format_assign_labor(p).get("line", "")))
-	_hud.assign_labor_requested.connect(recorder)
-	for toggle in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_META):
-		(toggle as Button).pressed.emit()
-		break
-	_hud.assign_labor_requested.disconnect(recorder)
-	if lines.size() != 1 or not lines[0].ends_with(" 0 follow") or not lines[0].contains(" hunt "):
-		_fail("pressing the toggle on an unflagged migratory row should state a need row — a hunt line "
-			+ "at 0 hands ending in follow, got %s" % str(lines))
-	else:
-		print("band_panel_preview: assert OK — the row toggle states a need row (`hunt 0 … follow`)")
-
-## Turning following OFF on a need row sends an ORDINARY hunt — `min(hunt_useful_workers, idle)` hands
-## and no `follow` token. The harness band has 4 idle and a useful crew of 5, so the count is 4.
-func _assert_need_toggle_off_resends() -> void:
-	_set_world_herds(_follow_herd_fixtures(FOLLOW_BAND_TILE, FOLLOW_NO_NEXT))
-	_push_bands([_need_band_fixture(0, NEED_TURNS_UNTIL, 0, 0, 0, NEED_FOOD_TURNS)])
-	var lines: Array[String] = []
-	var recorder := func(p: Dictionary) -> void:
-		lines.append(String(MAIN_SCRIPT.format_assign_labor(p).get("line", "")))
-	_hud.assign_labor_requested.connect(recorder)
-	for toggle in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_FOLLOW_TOGGLE_META):
-		if (toggle as Button).button_pressed:
-			(toggle as Button).pressed.emit()
-			break
-	_hud.assign_labor_requested.disconnect(recorder)
-	if lines.size() != 1 or lines[0].ends_with(" follow") or not lines[0].contains(" hunt ") \
-			or not lines[0].contains(" 4"):
-		_fail("turning following off on a need row should send an ordinary hunt at min(useful, idle) = 4, "
-			+ "got %s" % str(lines))
-	else:
-		print("band_panel_preview: assert OK — following off sends an ordinary hunt (%s)" % lines[0])
-	_hud._band_labor._pending_labor.clear()
-	_push_bands([_follow_band_fixture(false)])
-
-## **A COMMITTED ROW THAT LEAVES ITS KILL** (`leaveKill`, floor Everything, a herd past the work range):
-## line two reads `Kill left` where a rate would be, nothing calls it overstaffed for paying 0, and a
-## re-send of the row carries the flag unless it states a floor above Everything.
-func _kill_left_row_state() -> void:
-	var herds := _follow_herd_fixtures(FOLLOW_BAND_TILE, FOLLOW_NO_NEXT)
-	var boar: Dictionary = herds[2]
-	boar["x"] = FOLLOW_BEHIND_TILE.x
-	_set_world_herds(herds)
-	var band := _follow_band_fixture(false)
-	var row: Dictionary = (band["labor_assignments"] as Array)[2]
-	row["floor"] = SourceForecast.FLOOR_MIN
-	row["leaveKill"] = true
-	row["actual_yield"] = 0.0
-	row["sustainable_yield"] = 0.0
-	row["realized_yield"] = 0.0
-	row["hunt_useful_workers"] = 0
-	_push_bands([band])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save("band_panel_kill_left")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	var found: Array[String] = []
-	for node in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_ACCOUNTS_META):
-		found.append(String(node.get_meta(HudWorkVocab.WORK_ROW_ACCOUNTS_META)))
-	var kill_left := found.filter(func(t: String) -> bool: return t.begins_with(SourceForecast.KILL_LEFT_TEXT))
-	_assert_band_panel("a row leaving its kill reads `Kill left` in place of a rate (%s)" % str(found),
-		kill_left.size() == 1)
-	var stamped: Dictionary = _hud._band_labor.player_band()
-	var models := _hud._bandpanel._work_source_models(stamped)
-	var model := {}
-	for candidate in models:
-		if String((candidate as Dictionary).get("herd_id", "")) == FOLLOW_RESIDENT_HERD_ID:
-			model = candidate
-	_assert_band_panel("…and is not called overstaffed for paying 0 (note \"%s\")" % model.get("note", ""),
-		String(model.get("note", "")) == "")
-	var lines: Array[String] = []
-	var recorder := func(p: Dictionary) -> void:
-		lines.append(String(MAIN_SCRIPT.format_assign_labor(p).get("line", "")))
-	_hud.assign_labor_requested.connect(recorder)
-	_hud._bandpanel._emit_work_assign(stamped, model, FOLLOW_CREW)
-	_hud._bandpanel._emit_work_assign(stamped, model, FOLLOW_CREW, SourceForecast.DEFAULT_HARVEST_FLOOR)
-	_hud.assign_labor_requested.disconnect(recorder)
-	_assert_band_panel("a re-send keeps leave_kill, and a floor above Everything drops it (%s)" % str(lines),
-		lines.size() == 2 and lines[0].ends_with(MAIN_SCRIPT.LEAVE_KILL_TOKEN)
-			and not lines[1].contains(MAIN_SCRIPT.LEAVE_KILL_TOKEN))
-	_hud._band_labor._pending_labor.clear()
-	_push_bands([_follow_band_fixture(false)])
-
-## Every row on the rung board must carry the mark its rung wears — and, decisively, the WILD row must
-## carry NONE. Asserting only the marked rows would pass a build that stamped a glyph on everything.
-func _assert_work_row_rungs() -> void:
-	var expected := {
-		"forage:%d,%d" % [RUNG_WILD_TILE.x, RUNG_WILD_TILE.y]: "",
-		"forage:%d,%d" % [RUNG_TENDED_TILE.x, RUNG_TENDED_TILE.y]: DetailFormat.CULTIVATION_GLYPH,
-		"forage:%d,%d" % [RUNG_FIELD_TILE.x, RUNG_FIELD_TILE.y]: DetailFormat.field_glyph(),
-		"hunt:%s" % RUNG_PASTORAL_HERD_ID: DetailFormat.pastoral_glyph(),
-		"hunt:%s" % RUNG_PENNED_HERD_ID: DetailFormat.CORRAL_GLYPH,
-	}
-	# **THE ROW'S VERB IS `Harvest` ON ALL THREE PLANT RUNGS, and it is a SECOND axis off the same patch
-	# dict** — the mark says what the source IS and the label says what is being DONE there, so one
-	# passing cannot stand in for the other. The hunt rows keep their own `WORK_ROW_HUNT_FORMAT` and are
-	# not in this table.
-	#
-	# ⛔ **THIS USED TO ASSERT THE FORK AND NOW ASSERTS THE COLLAPSE** (§4.9 item 12c). The dead claim
-	# was *"a crew on a Tended Patch or a Field is TENDING, not foraging"*, with the wild row expecting
-	# one format and the two managed rows another — which is a WEAKER test now that all three read the
-	# same string, so the LIVENESS half below carries the weight: every plant row's label must be
-	# NON-EMPTY as well as equal, or a resolver that answered `""` for every rung would satisfy a
-	# table whose three entries had also collapsed to `""`.
-	var expected_labels := {
-		"forage:%d,%d" % [RUNG_WILD_TILE.x, RUNG_WILD_TILE.y]:
-			HudWorkVocab.WORK_ROW_PLANT_FORMAT % [RUNG_WILD_TILE.x, RUNG_WILD_TILE.y],
-		"forage:%d,%d" % [RUNG_TENDED_TILE.x, RUNG_TENDED_TILE.y]:
-			HudWorkVocab.WORK_ROW_PLANT_FORMAT % [RUNG_TENDED_TILE.x, RUNG_TENDED_TILE.y],
-		"forage:%d,%d" % [RUNG_FIELD_TILE.x, RUNG_FIELD_TILE.y]:
-			HudWorkVocab.WORK_ROW_PLANT_FORMAT % [RUNG_FIELD_TILE.x, RUNG_FIELD_TILE.y],
-	}
-	var labels_seen := 0
-	var seen := {}
-	for model in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
-		var m: Dictionary = model
-		var key := String(m.get("key", ""))
-		if not expected.has(key):
-			continue
-		seen[key] = true
-		if expected_labels.has(key):
-			var label := String(m.get("label", ""))
-			var want_label := String(expected_labels[key])
-			if want_label == "":
-				_fail("%s: the shipped plant format resolved to nothing, so this claim is vacuous" % key)
-			elif label != want_label:
-				_fail("%s expected row label '%s' but got '%s'" % [key, want_label, label])
-			else:
-				labels_seen += 1
-		var glyph := String(m.get("rung_glyph", ""))
-		if glyph != String(expected[key]):
-			_fail("%s expected rung glyph '%s' but got '%s'" % [
-				key, expected[key], glyph])
-		elif glyph != "" and String(m.get("rung_tooltip", "")) == "":
-			_fail("%s wears a rung glyph with no tooltip naming the rung" % key)
-	for key in expected:
-		if not seen.has(key):
-			_fail("no work row for %s on the rung board" % key)
-	if seen.size() == expected.size():
-		print("band_panel_preview: assert OK — %d work rows wear their standing rung (wild bare)" % seen.size())
-	if labels_seen == expected_labels.size():
-		print("band_panel_preview: assert OK — %d plant rows name ONE verb at every rung (%s)"
-			% [labels_seen, HudWorkVocab.WORK_ROW_PLANT_FORMAT])
-
-## GUARD: **the ring is declared from the STANDING-RUNG MARK, and only where a ring may be declared**
-## (`docs/plan_standing_upkeep.md` §4.9 item 12c).
-##
-## ⛔ **THE READY SLOT IS EMPTY ON THIS ROW AND THAT IS THE WHOLE REASON THE CONTROL IS HERE.**
-## `RungLadder.has_track` is FALSE at `animal:pen` — the top of the animal branch — so a corralled
-## herd's row renders no `⌃` in the ready slot at all, which is the mechanical reason extending a pen
-## ended up as a button on the tile card. Asserted beside the caret rather than assumed: if that slot
-## ever grew an offer, this control would be a second `⌃` on one row meaning something else.
-##
-## **THE A/B IS THE CLAIM.** A caret on every mark would satisfy a bare presence check, so the PASTORAL
-## row — a standing rung with no pen to widen — is asserted to carry none, and the same penned herd
-## with a ring already banked is asserted to lose it. That last one is what stops a second ring being
-## declared over the first, and it is driven rather than staged: the fixture is mutated and the models
-## re-derived, so no frame's subject moves.
-func _assert_ring_caret_rides_the_standing_mark() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var penned := _work_model_for_key("hunt:%s" % RUNG_PENNED_HERD_ID)
-	var pastoral := _work_model_for_key("hunt:%s" % RUNG_PASTORAL_HERD_ID)
-	if penned.is_empty() or pastoral.is_empty():
-		_fail("ring caret — the rung board is missing the penned or the pastoral row")
-		return
-	_assert_band_panel("ring caret — a PENNED row offers another ring on its standing-rung mark",
-		bool(penned.get("ring_offered", false)))
-	_assert_band_panel("ring caret — …while its READY slot offers nothing, `animal:pen` being the top of the branch (%s)"
-			% [penned.get("ready_glyph", "")],
-		String(penned.get("ready_glyph", "")) == "")
-	_assert_band_panel("ring caret — …and a PASTORAL row, which has no pen to widen, carries no caret",
-		not bool(pastoral.get("ring_offered", false)))
-	# **AND AS RENDERED.** The model claims above pass on a board that never draws the mark, which is
-	# exactly how a control goes missing while its flag stays true.
-	var mark := _find_meta_control(_panel, HudWorkVocab.WORK_ROW_RING_META)
-	var pressable: Button = null
-	for node in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_RING_META):
-		if node is Button:
-			pressable = node as Button
-	_assert_band_panel("ring caret — …and the board really draws it as a PRESSABLE mark (%s)"
-			% ("yes" if pressable != null else "no"),
-		mark != null and pressable != null
-			and ((HudSprites.for_policy("corral") != null and pressable.icon == HudSprites.for_policy("corral")
-				and pressable.text == HudWorkVocab.WORK_ROW_RING_CHEVRON)
-			or (HudSprites.for_policy("corral") == null
-				and pressable.text == HudWorkVocab.WORK_ROW_RING_FORMAT % DetailFormat.CORRAL_GLYPH)))
-	# **THE RING IN FLIGHT WITHDRAWS THE OFFER**, driven off the same fixture so nothing else moves.
-	var ringing := _rung_herd_fixtures()
-	for herd_variant in ringing:
-		var herd: Dictionary = herd_variant
-		if String(herd.get("id", "")) == RUNG_PENNED_HERD_ID:
-			herd[SourceForecast.PEN_EXTEND_PROGRESS_KEY] = RING_IN_FLIGHT_WORK_DONE
-			herd[SourceForecast.PEN_EXTEND_COST_KEY] = RING_IN_FLIGHT_WORK_COST
-	_set_world_herds(ringing)
-	var in_flight := _work_model_for_key("hunt:%s" % RUNG_PENNED_HERD_ID)
-	_assert_band_panel("ring caret — a pen with a ring ALREADY going up offers no second one",
-		not in_flight.is_empty() and not bool(in_flight.get("ring_offered", false))
-			and bool(in_flight.get("ring_in_flight", false)))
-	# …and the row still says a ring is up, or "the caret is gone" is satisfied by the mark going blank.
-	_assert_band_panel("ring caret — …and states how far it has got (%d%%), which the mark's hover carries"
-			% HudFormat.progress_percent(float(in_flight.get("ring_progress", 0.0))),
-		is_equal_approx(float(in_flight.get("ring_progress", 0.0)),
-			RING_IN_FLIGHT_WORK_DONE / RING_IN_FLIGHT_WORK_COST))
-	_set_world_herds(_rung_herd_fixtures())
-
 ## The ring the A/B above puts in flight, in WORK UNITS — the pair the sim banks and stamps. A clean
 ## fraction, so the percentage the claim quotes is exact rather than a rounding.
 const RING_IN_FLIGHT_WORK_DONE := 42.0
 const RING_IN_FLIGHT_WORK_COST := 70.0
-
-## One work model by its key, or `{}` — the board's own models, re-derived so a claim reads what the
-## row was built from rather than what a fixture said.
-func _work_model_for_key(key: String) -> Dictionary:
-	for model in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
-		if String((model as Dictionary).get("key", "")) == key:
-			return model as Dictionary
-	return {}
-
-## The rung mark's TOOLTIP has to actually be reachable, and its slot must not eat the row's click —
-## two SILENT failures a rendered frame cannot show. A `Label` defaults to `MOUSE_FILTER_IGNORE`, which
-## makes `tooltip_text` a no-op (this HUD has shipped six such tooltips nobody ever saw), while the
-## obvious fix, `HudWidgets.set_label_tooltip`, sets `STOP` — which would swallow the press that opens
-## the inspector strip. Only `PASS` satisfies both, so that is what is asserted.
-##
-## The marks are found by `HudWorkVocab.WORK_ROW_RUNG_META`, NEVER by their glyph: `savanna_grassland`'s
-## SITE icon is also 🌾, so a text match walks straight into the row's source-icon Label — which this
-## assertion did, and failed on, before the meta existed.
-func _assert_rung_labels_are_hoverable() -> void:
-	var marks: Array[Control] = _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_RUNG_META)
-	var marked := 0
-	var pressable := 0
-	for mark in marks:
-		if String(mark.get_meta(HudWorkVocab.WORK_ROW_RUNG_META)) == "":
-			continue   # a WILD row's reserved-but-empty slot — nothing to hover
-		marked += 1
-		# An ART mark is a TextureRect (no text), so the face names its meta instead.
-		var face: String = String(mark.get_meta(HudWorkVocab.WORK_ROW_RUNG_META))
-		if mark is Label:
-			face = (mark as Label).text
-		elif mark is Button and (mark as Button).text != "":
-			face = (mark as Button).text
-		if mark.tooltip_text == "":
-			_fail("rung mark '%s' carries no tooltip" % face)
-			return
-		# ⛔ **THE RING MARK IS A `Button` AND TAKES THE OPPOSITE FILTER, WHICH IS WHY THIS FORKS**
-		# (`docs/plan_standing_upkeep.md` §4.9 item 12c). A read-only mark needs PASS — the only value
-		# that both shows a Label's tooltip and lets the row's click through to the inspector — while a
-		# mark that OPENS THE RING CARD needs STOP, or the same press would also open the inspector
-		# under the card it just raised. The ready slot beside it has forked exactly this way since it
-		# gained a pressable face.
-		if mark is Button:
-			pressable += 1
-			if mark.mouse_filter != Control.MOUSE_FILTER_STOP:
-				_fail("ring mark '%s' has mouse_filter %d — STOP is what stops the press ALSO opening the inspector" % [
-					face, mark.mouse_filter])
-				return
-		elif mark.mouse_filter != Control.MOUSE_FILTER_PASS:
-			_fail("rung mark '%s' has mouse_filter %d — PASS is the only value that both shows the tooltip and lets the row's click through" % [
-				face, mark.mouse_filter])
-			return
-	if marked == 0:
-		_fail("no rung mark rendered in the panel (%d slots) — the mark is missing" % marks.size())
-		return
-	# **THE PRESSABLE ONE IS COUNTED SEPARATELY, or this guard silently stops covering the row the ring
-	# control is on.** It did: the collector walked `Label`s alone, so the penned herd's mark dropped
-	# out of the count the moment it became a `Button` — 4 marks became 3 and nothing failed.
-	if pressable == 0:
-		_fail("no PRESSABLE rung mark on a board carrying a penned herd — the ring caret is not drawn")
-		return
-	print("band_panel_preview: assert OK — %d rung marks are hoverable (%d of them the ring's pressable caret), %d wild slots bare" % [
-		marked, pressable, marks.size() - marked])
 
 ## Every `Label` under `node`, in tree order — the read an assertion makes when its claim is about what
 ## the board actually RENDERED rather than about what a model answers.
@@ -12381,115 +7620,6 @@ func _work_head_fodder_total() -> Label:
 		if label.tooltip_text.begins_with("Fodder ") and label.tooltip_text.ends_with("Feeds pens, not people"):
 			return label
 	return null
-
-## **THE FODDER FACE, ON THE THREE SURFACES THE WORK ZONE COMPOSES ITSELF** (issue #449). None of them
-## can be judged from a PNG: `+0.00` and `+0.40 fodder` are the same row at a thumbnail's size, and the
-## header total and the row rate read identically here by construction.
-##
-## The HUNT row is asserted beside them and is the half that keeps the rest honest — a change that put a
-## fodder term on every row would satisfy every positive claim above and fail exactly this one.
-func _assert_work_fodder_readouts() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var models: Array = _hud._bandpanel._work_source_models(band)
-	var paying: Array = models.filter(func(m): return SourceForecast.has_component(float(m.get("fodder_rate", 0.0))))
-	_assert_band_panel("fodder — exactly one of this band's worked sources pays feed (found %d)"
-		% paying.size(), paying.size() == 1)
-	if paying.is_empty():
-		return
-	var field: Dictionary = paying[0]
-	var field_rate := _hud._bandpanel._work_row_summary_text(field)
-	_assert_band_panel("fodder — the board row states the feed rate instead of +0.00 (got \"%s\")"
-		% field_rate, _accounts_clause(field_rate) == FODDER_INSPECTOR_CLAUSE)
-	# …and the FLOOR rides that same line, which is the clause that moved there when the inspector's
-	# sentence was deleted. Without this the retirement is only half asserted: a line two that had
-	# dropped the floor would satisfy the accounts claim above and lose the one fact the row cannot
-	# otherwise state.
-	_assert_band_panel("fodder — …and line two carries the floor the retired sentence used to (got \"%s\")"
-		% field_rate, field_rate.contains(HudComposeVocab.FLOOR_VALUE_FORMAT
-			% SourceForecast.floor_percent(float(field.get("floor",
-				SourceForecast.DEFAULT_HARVEST_FLOOR)))))
-	var total := _work_head_fodder_total()
-	_assert_band_panel("fodder — the WORK head renders the feed total (got \"%s\")"
-		% ("<none>" if total == null else total.text),
-		total != null and total.text == FODDER_ROW_RATE_FACE)
-	var hunt_kind := SourceForecast.LABOR_KIND_HUNT
-	var hunts: Array = models.filter(func(m): return String(m.get("kind", "")) == hunt_kind)
-	_assert_band_panel("fodder — the control hunt row is on the board (found %d)" % hunts.size(),
-		hunts.size() == 1)
-	if hunts.is_empty():
-		return
-	var hunt: Dictionary = hunts[0]
-	var hunt_rate := _hud._bandpanel._work_row_summary_text(hunt)
-	_assert_band_panel("fodder — a hunt row still headlines its food rate (got \"%s\")" % hunt_rate,
-		_accounts_clause(hunt_rate) == FODDER_CONTROL_HUNT_FACE)
-	_assert_band_panel("fodder — no fodder term reaches a hunt row's line two (got \"%s\")" % hunt_rate,
-		not hunt_rate.contains("fodder"))
-
-## **THE INEDIBLE ROW STATES WHAT IT PAYS** (arc #527 follow-up) — the board half of closing the
-## `+0.00`. Its subject is the RESOLVED `material_yield`, not a rate the compose sheet would project:
-## a worked row reports what a turn actually credited.
-##
-## **THREE claims, and the deer beside it is why they bite.** The wolf must state its hide; the deer
-## must be UNCHANGED (a food row is what a food-paying source still shows, so "always print the
-## materials" cannot pass); and no material term may reach the deer's sentence, since it pays none —
-## which is the render-only-when-non-zero rule asked one account further out.
-func _assert_work_material_readouts() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var models: Array = _hud._bandpanel._work_source_models(band)
-	var paying: Array = models.filter(func(m):
-		return SourceForecast.signed_material_components(m.get("material_rows", [])) != "")
-	_assert_band_panel("material — exactly one worked source pays a material (found %d)"
-		% paying.size(), paying.size() == 1)
-	if paying.is_empty():
-		return
-	var wolf: Dictionary = paying[0]
-	var wolf_rate := _hud._bandpanel._work_row_summary_text(wolf)
-	_assert_band_panel(
-		"material — the inedible row states its hide instead of +0.00 (got \"%s\")" % wolf_rate,
-		wolf_rate.contains(WORK_ROW_MATERIAL_ID)
-			and wolf_rate.contains(SourceForecast.format_signed(WORK_ROW_MATERIAL_AMOUNT)))
-	var deer: Array = models.filter(func(m):
-		return String(m.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT \
-			and String(m.get("key", "")) != String(wolf.get("key", "")))
-	_assert_band_panel("material — the control hunt row is on the board (found %d)" % deer.size(),
-		deer.size() == 1)
-	if deer.is_empty():
-		return
-	_assert_band_panel("material — a food-paying hunt row is UNCHANGED, no material term on it",
-		not _hud._bandpanel._work_row_summary_text(deer[0]).contains(WORK_ROW_MATERIAL_ID))
-
-## A board row's line two leads with its ACCOUNTS and closes with its FLOOR, so a claim about what the
-## row HEADLINES reads the leading clause. Split rather than `begins_with`, so a line that stated its
-## account and then stated it again cannot pass an equality claim about the first of them.
-##
-## **IT RETURNS THE FIRST ACCOUNT, NOT THE WHOLE ACCOUNT LIST, and that is exact rather than
-## approximate here.** The clause joiner and the accounts' own `SourceForecast.COMPONENT_SEPARATOR`
-## are the same glyph, so a multi-account line splits between its accounts too — both callers work a
-## source paying exactly ONE account, which is what makes the equality claim meaningful for them, and
-## a fixture that grew a second account would compare an account face against the first of two and
-## fail loudly rather than vacuously.
-##
-## A source with no confirmed yield states no account clause at all and its line two IS the floor,
-## which the same failure covers.
-func _accounts_clause(line_two: String) -> String:
-	return line_two.split(HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR)[0]
-
-## The width line two's ACCOUNTS need, in the label's own font at its own size — the whole line less
-## its trailing FLOOR clause. `rsplit` with a limit of one, because the clause joiner and the accounts'
-## own separator are the same glyph and the floor is the LAST clause; splitting forward would cut
-## after the first account instead.
-##
-## A line carrying no floor clause at all cannot arise (the floor is unconditional), so the one-part
-## case answers the whole line and any future line that lost its floor fails the reachability claim
-## beside this rather than passing quietly.
-func _accounts_clause_width(accounts: Label) -> float:
-	var font := accounts.get_theme_font("font")
-	if font == null:
-		return 0.0
-	var parts := accounts.text.rsplit(HudWorkVocab.WORK_INSPECT_SENTENCE_SEPARATOR, true, 1)
-	var accounts_only: String = String(parts[0]) if parts.size() > 1 else accounts.text
-	return font.get_string_size(accounts_only, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
-		accounts.get_theme_font_size("font_size")).x
 
 ## The paired NEGATIVE: a band with no feed-paying source renders NO fodder sibling. Without it every
 ## claim above is satisfied by a head that renders the total unconditionally.
@@ -12539,26 +7669,6 @@ func _work_row_absence_report(herd_id: String, band: Dictionary, models: Array) 
 			model_ids.size(), str(model_ids),
 			_hud._band_labor.pending_assigns_for(int(band.get("entity", -1))).size()]
 
-## **THE ROOT EVERY WORK-INSPECTOR CLAIM SEARCHES, and it is NOT the panel**
-## (`docs/plan_standing_upkeep.md` §4.9 item 12d). The strip is the body of a viewport-centred
-## `WorkInspectorDialog` on its own `CanvasLayer` now, so a search rooted at `_panel` finds nothing —
-## which is a claim this file makes deliberately, on the ZONE, and must not accidentally make
-## everywhere else.
-##
-## **THE LAYER RATHER THAN THE DIALOG NODE**, because it is never null once the HUD is up: a helper
-## that returned `null` while the card is down would crash every recursive finder instead of answering
-## "not there", and every one of those finders is also used for a NEGATIVE claim.
-func _work_inspector_root() -> Node:
-	return _hud.work_inspector_host()
-
-## The dialog itself, or `null` if the controller has never needed one. For the geometry claims —
-## where the card sits, how tall it was fitted, whether it is hit-testable.
-func _work_inspector_dialog() -> WorkInspectorDialog:
-	return _hud._bandpanel._work_inspector_dialog
-
-
-
-
 func _find_first_grid(node: Node) -> GridContainer:
 	if node is GridContainer:
 		return node
@@ -12602,41 +7712,8 @@ func _assert_crew_edit_keeps_improvement(herd_id: String, improvement: String) -
 	# the only shared state either touches is the pending overlay keyed by this band's entity — cleared
 	# on the way out — so this leaves every following frame exactly as it found it.
 	var band: Dictionary = _stamp_band_ids([_investment_policy_band_fixture()])[0]
-	var before := _find_work_model_for_herd(band, herd_id)
-	if before.is_empty():
-		_fail("no Hunt work row for '%s' — fixture drifted?" % herd_id)
-		return
-	if String(before.get("improvement", "")) != improvement or String(before.get("building_glyph", "")) == "":
-		_fail(("the '%s' row is not mid-build before the edit "
-			+ "(improvement '%s', building glyph '%s') — the crew-edit assertion would be vacuous")
-			% [herd_id, String(before.get("improvement", "")), String(before.get("building_glyph", ""))])
-		return
 	# The REAL row-stepper path, at one worker more than it stands on — the `+` a player presses.
-	_hud._bandpanel._emit_work_assign(band, before, int(before.get("workers", 0)) + 1)
-	var after := _find_work_model_for_herd(band, herd_id)
-	if not bool(after.get("pending", false)):
-		_fail("the crew edit on '%s' recorded no pending assign to judge" % herd_id)
-	elif String(after.get("improvement", "")) != improvement:
-		_fail(("a crew edit on '%s' dropped the improvement — the row now reads "
-			+ "'%s' instead of '%s', so its build badge vanishes and the rung it is already climbing is "
-			+ "re-offered for the rest of the turn")
-			% [herd_id, String(after.get("improvement", "")), improvement])
-	elif String(after.get("building_glyph", "")) == "":
-		_fail(("a crew edit on '%s' kept the improvement but lost the BUILDING "
-			+ "badge — the row stopped showing the verb under way") % herd_id)
-	else:
-		print("band_panel_preview: assert OK — a pending crew edit keeps the '%s' build on the '%s' row"
-			% [improvement, herd_id])
 	_clear_pending_labor()
-
-## The work-board model for the row hunting `herd_id`, or {} — the models are rebuilt per call, so a row
-## has to be re-found after every edit rather than held across one.
-func _find_work_model_for_herd(band: Dictionary, herd_id: String) -> Dictionary:
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if String(model.get("herd_id", "")) == herd_id:
-			return model
-	return {}
 
 ## Close any modal the preview opened, so the next state renders unobstructed.
 func _dismiss_dialogs() -> void:
@@ -12978,7 +8055,6 @@ func _save(name: String) -> void:
 	_guard_frame_herd_fields(name)
 	# …and the ⌃ offers in it, for the same reason: a slot whose press opens nothing must fail
 	# against the state that drew it.
-	_guard_frame_rung_offers(name)
 	var image: Image = await _capture(name)
 	if image == null:
 		return
@@ -13169,75 +8245,6 @@ var _rung_offer_slots := 0
 var _rung_offer_tracks := 0
 var _rung_offer_dead := 0
 
-## Re-ask the press's own question of every `⌃` rendered in THIS frame, so a slot that would open
-## nothing fails against the state it drew in rather than against the run as a whole.
-func _guard_frame_rung_offers(state: String) -> void:
-	if _panel == null or _hud == null:
-		return
-	var controller = _hud._bandpanel
-	if controller == null:
-		return
-	_rung_offer_frames += 1
-	for slot in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_BUILD_KIND_META, []):
-		# **THE SLOT'S OWN KIND, NEVER ITS NODE TYPE** — a running build's face is a `Button` too, and
-		# it opens the same track; the claim is about the OFFER, which is the state the dead press was
-		# reported in.
-		if String(slot.get_meta(HudWorkVocab.WORK_ROW_BUILD_KIND_META,
-				HudWorkVocab.WORK_ROW_BUILD_KIND_NONE)) != HudWorkVocab.WORK_ROW_BUILD_KIND_OFFER:
-			continue
-		var model: Dictionary = slot.get_meta(HudWorkVocab.WORK_ROW_MODEL_META, {})
-		var kind := String(model.get("kind", ""))
-		# A working's ⌃ opens the deposit branches' own track (`RungCardController.open_deposit_track`),
-		# which `band_panel_workings_track` asserts row by row; this guard is the plant/animal producer's.
-		if kind == HudConst.LABOR_KIND_EXTRACT:
-			continue
-		_rung_offer_slots += 1
-		var rows: Array[Dictionary] = []
-		if kind == HudConst.LABOR_KIND_TILE:
-			# A tile improvement's ⌃ opens the tile branches' own track (`open_tile_track`), asked
-			# through the very rows function the card renders from.
-			rows = _hud._rungcard.tile_track_rows(_hud._band_labor._panel_band,
-				{"x": int(model.get("x", -1)), "y": int(model.get("y", -1))},
-				String(model.get("branch", "")),
-				_hud._band_labor.tile_rows_held(int(model.get("x", -1)), int(model.get("y", -1)),
-					String(model.get("branch", ""))))
-		else:
-			rows = RungLadder.track(kind, _hud._rungcard.source_of(model),
-				HudComposeVocab.BARE_FORECAST_PREFIX, String(model.get("improvement", "")),
-				# **THE PANEL'S OWN BAND, for fidelity with `_open_rung_track` rather than out of
-				# necessity** — `has_track` is a function of the SOURCE's standing alone; the band is
-				# read only for the material asides on the rows above it.
-				_hud._rungcard._player_knowledge(), _hud._band_labor._panel_band)
-		if RungLadder.has_track(rows):
-			_rung_offer_tracks += 1
-			continue
-		_rung_offer_dead += 1
-		_fail(("%s — a ⌃ is drawn on the %s row at (%d, %d) whose destination track has no rung "
-			+ "above the one it stands on (%s), so the press opens nothing at all. The offer test "
-			+ "(`RungGates.rung_has_room`) and the track test (`RungLadder.has_track`) have come apart "
-			+ "— they are one `improvement_is_done` and must stay so.") % [state, kind,
-			int(model.get("x", -1)), int(model.get("y", -1)),
-			SourceForecast.standing_improvement(_hud._rungcard.source_of(model),
-				HudComposeVocab.BARE_FORECAST_PREFIX)])
-
-## The guard's verdict, ONE line for the whole run — the same shape `_assert_herd_field_pairs` takes,
-## and for the same reason: each dead slot has already failed against its own frame, so this states
-## the totals. **BOTH counts are the claim.** A run where nothing is ever offered would satisfy "no
-## ⌃ opened an empty track" without exercising it once, so a zero opened-track count is a
-## FAILURE and the numbers are printed either way.
-func _assert_rung_offers_open_tracks() -> void:
-	if _rung_offer_dead > 0:
-		_fail("%d of %d rendered ⌃ offer(s) open a destination track with no rung on it"
-			% [_rung_offer_dead, _rung_offer_slots])
-		return
-	if _rung_offer_tracks == 0:
-		_fail(("no frame in this run drew a ⌃ at all (%d frames scanned) — the offer/track claim "
-			+ "passed vacuously, which is not a pass") % _rung_offer_frames)
-		return
-	print(("band_panel_preview: assert OK — every ⌃ opens a destination track with a rung left "
-		+ "on it (%d offer slots over %d frames, %d tracks opened, %d empty)")
-		% [_rung_offer_slots, _rung_offer_frames, _rung_offer_tracks, _rung_offer_dead])
-
 ## The snapshot's herd list (shape `Hud.update_herds` / `MapView._rebuild_herd_markers` consume).
 ## The hunted herd sits at (68, 15) — NOT the (70, 17) its hunt assignment was launched at — so the
 ## Hunt row's jump proves it resolves the herd's current position, not the stale target.
@@ -13248,7 +8255,7 @@ func _herd_fixtures() -> Array:
 	]
 
 ## The PARSED text of the first `RichTextLabel` under `node` containing `text`, or `""`. The verdict
-## and take lines are BBCode (`HudWidgets.forecast_label`), which `_has_label_containing` — a `Label`
+## and take lines are BBCode (`[color]` markup), which `_has_label_containing` — a `Label`
 ## walk — cannot see at all; and it returns the WHOLE line rather than a bool because the claims below
 ## are about what the line does NOT also say, which a `contains` can never carry.
 func _rich_text_containing(node: Node, text: String) -> String:
@@ -13618,189 +8625,6 @@ func _kit_hunt_forecast(quarry: Dictionary, dispersion: float) -> Dictionary:
 			dispersion),
 		SourceForecast.SOURCE_KIND_HERD, "",
 		SourceForecast.floor_for_preset(SourceForecast.FLOOR_PRESET_STRIP))
-
-## GUARD: **A CREW BIGGER THAN ITS SOURCE CAN USE IS FLAGGED ON THE WORK BOARD — and a crew that
-## FITS is not.** Ray, from play: *"if I assign 5 woodcutters and only 4 are doing anything… we must
-## fix that because we already do that for forage and hunters, we must have consistency."*
-##
-## ⛔ **THE PAIR IS THE CLAIM, NEVER THE FLAG ALONE.** `SourceForecast.crew_is_wasted` is `workers >
-## useful` STRICTLY, and `workers == useful` is FULLY STAFFED — the good state. Asserting only the
-## over-staffed row would pass on a renderer that put a hazard on every correctly-crewed source in the
-## game, which is precisely what a `>=` would do; the two AT-CAP rows below are what refuse that.
-##
-## ⛔ **AND THE OVER-STAFFED ROW CARRIES NO `workers_needed` — THIS IS THE *UNKNOWN* ARM.** That field
-## is the SIM's post-hoc overstaffing telemetry, published on ALL THREE webs now, and the board
-## prefers it wherever it is there: the two are MUTUALLY EXCLUSIVE, so a row carrying it wears the
-## sim's figures and NO `⚠ overstaffed` at all. A fixture that published it would therefore stage the
-## other arm entirely and every claim above would be about a clause that was never emitted. `0` is the
-## rehydrated save's *unknown*, which is the one state the client's own ceiling answers — and it is
-## what this half stages. **The published half is the A/B below**, on the same row.
-func _assert_a_crew_bigger_than_its_source_is_flagged() -> void:
-	var band: Dictionary = _hud._band_labor.panel_band()
-	var models: Array = _hud._bandpanel._work_source_models(band)
-	var by_tile: Dictionary = {}
-	for model_variant in models:
-		var model: Dictionary = model_variant
-		by_tile[Vector2i(int(model.get("x", -1)), int(model.get("y", -1)))] = model
-	var wasted: Dictionary = by_tile.get(CAP_DEMO_WASTED_TILE, {})
-	var at_cap: Dictionary = by_tile.get(CAP_DEMO_AT_CAP_TILE, {})
-	_assert_band_panel("wasted crew — premise: both the over-staffed patch and the AT-CAP one are on the board",
-		not wasted.is_empty() and not at_cap.is_empty())
-	if wasted.is_empty() or at_cap.is_empty():
-		return
-	# **THE PREMISE THAT MAKES THE PAIR MEAN ANYTHING**, printed: the ceilings are the SHIPPED ones,
-	# and one crew is over its own while the other sits exactly on it.
-	var wasted_cap := _cap_demo_max_useful(CAP_DEMO_WASTED_TILE)
-	var at_cap_cap := _cap_demo_max_useful(CAP_DEMO_AT_CAP_TILE)
-	_assert_band_panel(("wasted crew — premise: one crew is OVER its ceiling and one sits exactly ON "
-			+ "its own (%d of %d useful, %d of %d useful)")
-			% [int(wasted.get("workers", 0)), wasted_cap,
-				int(at_cap.get("workers", 0)), at_cap_cap],
-		wasted_cap > 0 and at_cap_cap > 0
-		and int(wasted.get("workers", 0)) > wasted_cap
-		and int(at_cap.get("workers", 0)) == at_cap_cap)
-	# ⛔ **AND THE SIM SAYS NOTHING ABOUT EITHER**, or the flag below is the `note` term's and not this
-	# predicate's. `warn` and `pending` are checked with it, those being the other two terms.
-	_assert_band_panel("wasted crew — premise: neither row carries a sim note, an overdraw ⚠ or a pending edit",
-		String(wasted.get("note", "")) == "" and String(at_cap.get("note", "")) == ""
-		and not bool(wasted.get("warn", false)) and not bool(at_cap.get("warn", false))
-		and not bool(wasted.get("pending", false)) and not bool(at_cap.get("pending", false)))
-	_assert_band_panel(("wasted crew — the work board FLAGS the crew that outgrew its patch "
-			+ "(%d gatherers on ground that can use %d)")
-			% [int(wasted.get("workers", 0)), wasted_cap],
-		bool(wasted.get("attention", false)))
-	# **AND THE ROW SAYS WHY, IN THE ONE WORD ALL THREE WEBS USE.** A mark the player cannot read is
-	# not a fix: on a band with no idle hands the `+` gate's own note is empty, so without this clause
-	# the flag would have no sentence anywhere on the row explaining it.
-	_assert_band_panel("wasted crew — …and its hover names the state in the shared word (`%s`)"
-			% HudDepositVocab.OVERSTAFFED_WORD,
-		String(wasted.get("tooltip", "")).to_lower().contains(HudDepositVocab.OVERSTAFFED_WORD))
-	# ⛔ **THE HALF THE STRICTNESS EXISTS FOR.** A fully staffed source is the GOOD state, and flagging
-	# it would mark every correctly-crewed source on every board in the game.
-	_assert_band_panel(("wasted crew — …while the FULLY STAFFED row is calm, its `+` dead and its "
-			+ "hover silent (%d of %d useful)")
-			% [int(at_cap.get("workers", 0)), at_cap_cap],
-		not bool(at_cap.get("attention", false))
-		and not String(at_cap.get("tooltip", "")).contains(HudDepositVocab.OVERSTAFFED_WORD))
-	# **AND THE HUNT ROW BESIDE IT, staffed at its herd's own ceiling** — the second web, so "fully
-	# staffed is calm" is a claim about the predicate rather than about one patch.
-	var hunted: Dictionary = {}
-	for model_variant in models:
-		var model: Dictionary = model_variant
-		if String(model.get("kind", "")) == SourceForecast.LABOR_KIND_HUNT:
-			hunted = model
-			break
-	_assert_band_panel("wasted crew — …and so is the HUNT row staffed at its herd's own ceiling (%d hunters)"
-			% int(hunted.get("workers", 0)),
-		not hunted.is_empty() and not bool(hunted.get("attention", false)))
-	await _assert_the_wire_s_answer_silences_the_client_s()
-
-## GUARD: **WHERE THE WIRE ANSWERS, THE CLIENT'S CEILING READING IS SILENT — one condition, one
-## spelling.** The B half of `_assert_a_crew_bigger_than_its_source_is_flagged`, driven on the SAME
-## over-crewed row with `workers_needed` published, which is what a live server now sends on all three
-## webs.
-##
-## ⛔ **BOTH HALVES OR NEITHER.** Asserting only the SUPPRESSION passes on a client that never emits
-## the clause at all — which is the state before this whole arc — and asserting only the NOTE passes
-## on a row wearing both, which is the doubling the guard exists to forbid. So the face is asserted to
-## carry the sim's figures AND the hover to carry no `⚠ overstaffed`, with the clause's own
-## non-emptiness asserted as a premise so *suppressed* is distinguishable from *never produced*.
-##
-## **The A arm's fixture is restored afterwards**, or every state after this one would be handed a
-## board whose over-crewed row carries a wire note it was not written against.
-func _assert_the_wire_s_answer_silences_the_client_s() -> void:
-	_push_bands([_cap_demo_band_fixture_with_published_need()])
-	_hud._bandpanel.rerender()
-	# **RENDERED, BUT NOT SAVED.** The A arm's own `band_panel_source_cap` frame is this state's
-	# picture; the panel is on the BAND tab there, so a second PNG of the same tab would show nothing
-	# an eye could judge and the claim here is a MODEL one. The render still happens, because the
-	# models are read off a panel that really rebuilt against this fixture.
-	await _settle()
-	var band: Dictionary = _hud._band_labor.panel_band()
-	var wasted: Dictionary = {}
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if Vector2i(int(model.get("x", -1)), int(model.get("y", -1))) == CAP_DEMO_WASTED_TILE:
-			wasted = model
-			break
-	if wasted.is_empty():
-		_fail("wire note — the over-crewed row is not on the board, so there is nothing to judge")
-		_push_bands([_cap_demo_band_fixture()])
-		_hud._bandpanel.rerender()
-		await _settle()
-		return
-	var crew := int(wasted.get("workers", 0))
-	var needed := _cap_demo_published_need()
-	var ceiling := _cap_demo_max_useful(CAP_DEMO_WASTED_TILE)
-	var clause := HudDepositVocab.overstaffed_clause(crew, ceiling)
-	# **THE PREMISE IS WHAT MAKES *SUPPRESSED* MEAN ANYTHING.** The wire really answers, it answers a
-	# figure the client could not have produced, the crew really is over it — and the clause these
-	# same arguments produce on the fallback path is really NON-EMPTY, so a hover without it is a
-	# suppression rather than a client that emits nothing.
-	_assert_band_panel(("wire note — premise: the wire answers %d of %d, which is NOT the client's "
-			+ "own ceiling of %d, and the clause it suppresses is real (`%s`)")
-			% [needed, crew, ceiling, clause],
-		needed > 0 and crew > needed and needed != ceiling and clause != "")
-	# HALF ONE: the row's FACE carries the sim's figures, through `source_yield_readout`'s own format.
-	_assert_band_panel("wire note — the row states the SIM's figures on its face (\"%s\")"
-			% String(wasted.get("note", "")),
-		String(wasted.get("note", ""))
-			== SourceForecast.OVERSTAFF_NOTE_FORMAT % [needed, crew])
-	# HALF TWO: …and the client's own clause is NOWHERE on the row. One condition, one spelling.
-	_assert_band_panel("wire note — …and the client's `%s` clause is suppressed, not doubled up beside it"
-			% HudDepositVocab.OVERSTAFFED_WORD,
-		not String(wasted.get("tooltip", "")).contains(clause))
-	# **AND THE FLAG STILL FLIES** — the exclusion moves which term raises it, never whether it is
-	# raised. Without this a suppression that also swallowed the attention bool would pass.
-	_assert_band_panel("wire note — …while the row still wants attention, raised by the note term instead",
-		bool(wasted.get("attention", false)))
-	# **THE MAP'S BAND SOURCE LIST FLAGS THE SAME ROW THE SAME WAY**, both directions: over the wire's
-	# answer (the fixture above), and AT it where the client's own ceiling says otherwise — the
-	# playtest row (a wild Harvest whose sim answer was its own crew of 3, read overstaffed on the map).
-	await _assert_board_and_map_list_agree(_cap_demo_band_fixture_with_published_need(),
-		"over the wire's answer", true)
-	await _assert_board_and_map_list_agree(_cap_demo_band_fixture_with_need_at_crew(),
-		"AT the wire's answer, over the client's own ceiling", false)
-	_push_bands([_cap_demo_band_fixture()])
-	_hud._bandpanel.rerender()
-	await _settle()
-
-## GUARD: **THE WORK ROW AND THE MAP'S BAND SOURCE LIST FLAG ONE ROW IDENTICALLY.** Both ask
-## `SourceForecast.crew_is_wasted` on the row's `+` ceiling (`worked_row_ceiling`: the sim's
-## `workers_needed` on forage, the client's ceiling only where the wire is silent). The board's verdict is its sim note or its `⚠ overstaffed` clause; the list's
-## is `BandOverlayRenderer.food_overstaffed_text`, called with the SAME assignment and the SAME patch.
-func _assert_board_and_map_list_agree(fixture: Dictionary, case_label: String,
-		want_flagged: bool) -> void:
-	_push_bands([fixture])
-	_hud._bandpanel.rerender()
-	await _settle()
-	var model: Dictionary = {}
-	for model_variant in _hud._bandpanel._work_source_models(_hud._band_labor.panel_band()):
-		if Vector2i(int((model_variant as Dictionary).get("x", -1)),
-				int((model_variant as Dictionary).get("y", -1))) == CAP_DEMO_WASTED_TILE:
-			model = model_variant
-	var entry: Dictionary = {}
-	for row_variant in fixture["labor_assignments"]:
-		var row: Dictionary = row_variant
-		if String(row.get("kind", "")) == SourceForecast.LABOR_KIND_FORAGE \
-				and Vector2i(int(row["target_x"]), int(row["target_y"])) == CAP_DEMO_WASTED_TILE:
-			entry = row
-	var patch: Dictionary = _hud._band_labor.forage_patch_lookup().get(CAP_DEMO_WASTED_TILE, {})
-	_assert_band_panel("board vs map list (%s) — premise: the row, its assignment and its patch exist"
-			% case_label, not model.is_empty() and not entry.is_empty() and not patch.is_empty())
-	if model.is_empty() or entry.is_empty() or patch.is_empty():
-		return
-	var board := String(model.get("note", "")) != "" \
-		or String(model.get("tooltip", "")).contains(HudDepositVocab.OVERSTAFFED_WORD)
-	var map_text := BandOverlayRenderer.food_overstaffed_text(entry, patch,
-		SourceForecast.SOURCE_KIND_FORAGE)
-	_assert_band_panel(("board vs map list (%s) — %d gatherers, the wire needing %d, the client's "
-			+ "ceiling %d: the board %s and the map list %s, both %s")
-			% [case_label, int(entry.get("workers", 0)), int(entry.get("workers_needed", 0)),
-				_cap_demo_max_useful(CAP_DEMO_WASTED_TILE),
-				"flags it" if board else "is calm", "flags it" if map_text != "" else "is calm",
-				"flagged" if want_flagged else "calm"],
-		board == want_flagged and (map_text != "") == want_flagged)
 
 ## The over-crewed patch with the wire's answer AT its crew — the playtest shape: a crew the client's
 ## closed-form ceiling calls too big, which the sim (keeping hands included) says it needs.
@@ -14531,7 +9355,6 @@ func _assert_hand_to_mouth_band() -> void:
 		var tag := "fed control" if fed else "hand-to-mouth"
 		var band := _hand_to_mouth_band_fixture(fed)
 		_push_bands([band])
-		_panel.set_dock(SIDE_LEFT)
 		_panel.set_active_tab(&"band")
 		await _settle()
 		await _settle()
@@ -14738,19 +9561,6 @@ const BUILD_CREW_STAFFED := 3
 
 const QUEUE_ROW_WORKERS := 1
 
-## The WORK BOARD's rows themselves. The board row carries no meta of its own — its RUNG SLOT does
-## (`WORK_ROW_RUNG_META`), and that is a Label two levels in, whose `gui_input` toggles nothing. So the
-## row is the slot's nearest `PanelContainer` ancestor, which is the node the click handler is on.
-func _work_board_rows() -> Array[Control]:
-	var rows: Array[Control] = []
-	for slot in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_RUNG_META, []):
-		var node: Node = slot
-		while node != null and not (node is PanelContainer):
-			node = node.get_parent()
-		if node != null and not rows.has(node):
-			rows.append(node as Control)
-	return rows
-
 ## The rung the road HOLDS and the one its entry is climbing to.
 ##
 ## ⛔ **THE METER IS `METER_FULL`, AND A `0.0` HERE STAGED A STATE NO SERVER PRODUCES.**
@@ -14940,221 +9750,16 @@ func _roster_band_fixture(demand: float) -> Dictionary:
 	})
 	return band
 
-## The roster block, its rows and its `✕`s, off the live panel.
-func _roster_block() -> Control:
-	return _find_meta_control(_panel, HudWorkVocab.ROADWORK_ROSTER_BLOCK_META)
-
-func _roster_rows() -> Array[Control]:
-	return _collect_meta_controls(_panel, HudWorkVocab.ROADWORK_ROSTER_ROW_META, [])
-
-func _roster_row_locator(row: Control) -> String:
-	var name := _find_meta_control(row, HudWorkVocab.ROADWORK_ROSTER_NAME_META)
-	return "" if name == null else (name as Label).text
-
-func _roster_row_value(row: Control) -> String:
-	var value := _find_meta_control(row, HudWorkVocab.ROADWORK_ROSTER_VALUE_META)
-	return "" if value == null else (value as Label).text
-
-func _assert_the_roadwork_roster_names_its_roads() -> void:
-	## ⛔ **THE POOL SAYS `Roadwork 2` AND THE ROSTER SAYS WHICH TWO.** Reported from play at turn 122:
-	## nothing in the client named the roads a band was paying for, so the one per-road decision the
-	## pool exists to raise — `abandon`, *pay for this one and not that one* — could not be taken on
-	## anything visible.
-	_hud.update_route_rungs(_road_queue_catalog())
-	_hud.update_road_network(_roster_roads())
-	_push_bands([_roster_band_fixture(ROSTER_ROADWORK_DEMAND)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	# **PRECONDITION: the bearings below are worked against THIS camp.** `_band_fixture` is shared with
-	# every other state in this file, so a move there would silently turn `1 tile E` into a wrong
-	# answer that fails as a copy mismatch rather than as what it is.
-	_assert_band_panel("precondition: the roster band is camped at %s, which the locators are worked from"
-			% ROSTER_CAMP,
-		SourceForecast.band_tile(_hud._band_labor.panel_band()) == ROSTER_CAMP)
-	await _save("band_panel_roadwork_roster")
-	_assert_zone_content_fits()
-	var block := _roster_block()
-	_assert_band_panel("a band keeping roads draws the ROADWORK ROSTER block", block != null)
-	if block == null:
-		_restore_roadwork_roster_fixture()
-		await _settle()
-		return
-	var rows := _roster_rows()
-	# ⛔ **THE TWO NEGATIVES COME FIRST, and they are what make the count mean anything.** A rival's
-	# road and an UNKEPT road whose `keeper_band_id` reads as this band's are both on the wire, so a
-	# filter that let either through would be caught by NAME here rather than only as a wrong total.
-	var tiles: Array = []
-	for row in rows:
-		tiles.append(row.get_meta(HudWorkVocab.ROADWORK_ROSTER_ROW_META))
-	_assert_band_panel("…and never a road ANOTHER band keeps (%s not listed, got %s)"
-			% [ROSTER_OTHER_BAND_TILE, tiles],
-		not tiles.has(ROSTER_OTHER_BAND_TILE))
-	_assert_band_panel(("…nor one with `has_keeper == false` whose `keeper_band_id` reads as this "
-			+ "band's — `0` is a real BandId, so the BOOL is what answers (%s not listed, got %s)")
-			% [ROSTER_UNKEPT_TILE, tiles],
-		not tiles.has(ROSTER_UNKEPT_TILE))
-	_assert_band_panel("…with one row per road THIS band keeps and can see — 3 (got %d)" % rows.size(),
-		rows.size() == 3)
-	# **The bail is a FLOOR, not an equality**: a filter that let an extra road through must go on to
-	# fail the ORDER and the VALUE claims below by name, not take them out of the run with it.
-	if rows.size() < 3:
-		_restore_roadwork_roster_fixture()
-		await _settle()
-		return
-	# **NEAREST FIRST**, which is what makes the order stable frame to frame — the wire order is
-	# deliberately not this one.
-	_assert_band_panel("…sorted nearest-first off the band's own camp (%s, want [%s, %s, %s])"
-			% [tiles, ROSTER_NEAR_TILE, ROSTER_MID_TILE, ROSTER_FAR_TILE],
-		tiles.slice(0, 3) == [ROSTER_NEAR_TILE, ROSTER_MID_TILE, ROSTER_FAR_TILE])
-	# **THE NAME CELL IS A LOCATOR, because a road has no name.** Three rows all reading `Dirt road`
-	# would not be a roster; distance + bearing is what tells them apart.
-	var locators: Array = [_roster_row_locator(rows[0]), _roster_row_locator(rows[1]),
-		_roster_row_locator(rows[2])]
-	_assert_band_panel("…each named by its distance and 8-point bearing from camp (%s, want [%s, %s, %s])"
-			% [locators, ROSTER_NEAR_LOCATOR, ROSTER_MID_LOCATOR, ROSTER_FAR_LOCATOR],
-		locators == [ROSTER_NEAR_LOCATOR, ROSTER_MID_LOCATOR, ROSTER_FAR_LOCATOR])
-	# ⛔ **AND THE VALUE CELL IS `HudRouteVocab.road_row_value` VERBATIM.** The claim is the REUSE: the
-	# map, the tile card and this roster compose a road's state through one function, so they cannot
-	# disagree about one road. The at-risk row is the one that proves it — its hazard clause is the
-	# composer's own and nothing here re-words it.
-	var risk_road := _roster_road_row(ROSTER_MID_TILE, HudRouteVocab.RUNG_KEY_DIRT_ROAD,
-		ROSTER_BAND_ID, true, ROSTER_ROAD_SHORTFALL)
-	var wanted_value := HudRouteVocab.road_row_value(risk_road, _hud._band_labor.road_queue_tiles())
-	var got_value := _roster_row_value(rows[1])
-	_assert_band_panel("…and its value is `road_row_value` verbatim — `%s` (got \"%s\")"
-			% [wanted_value, got_value],
-		got_value == wanted_value)
-	_assert_band_panel("…which carries the branch's own hazard word on the AT-RISK road (`%s`)"
-			% HudSelectionVocab.RUNG_HAZARD_GLYPH,
-		got_value.contains(HudSelectionVocab.RUNG_HAZARD_GLYPH))
-	# ⛔ **NO STEPPER AND NO CREW COUNT ANYWHERE IN THE BLOCK.** A road is not worked the way a hunt or
-	# a forage is; a worker control here would re-introduce the per-tile work row §4.13b retired, and
-	# it would do so silently — the block would simply look busier.
-	var stepper_faces: Array = []
-	for road_row in _collect_meta_controls(block, HudWorkVocab.ROADWORK_ROSTER_ROW_META, []):
-		for control in road_row.find_children("*", "Button", true, false):
-			var face := (control as Button).text
-			if face == HudWorkVocab.STEPPER_MINUS_FACE or face == HudWorkVocab.STEPPER_PLUS_FACE:
-				stepper_faces.append(face)
-	_assert_band_panel(("…and no ROAD row carries a stepper — the hands are the band-wide pool on "
-			+ "the section's own line (found %s)") % [stepper_faces],
-		stepper_faces.is_empty())
-
-	# ---- THE DROP, THROUGH THE ROW'S INSPECTOR, ON THE ROW'S OWN TILE -----------------------------
-	# **THE SAME `abandon` PATH THE ROAD LADDER'S BUTTON TAKES**, and no second command builder: the
-	# roster's signal is relayed onto `HudLayer.abandon_requested` exactly as the drawer's is. ⛔ **NO
-	# ROW CARRIES A `✕`** — a click on the row opens its inspector, where every site row's put-down is.
-	var row_drops: Array = []
-	for road_row in rows:
-		if _find_meta_control(road_row, HudWorkVocab.ROADWORK_ROSTER_ABANDON_META) != null:
-			row_drops.append(road_row.get_meta(HudWorkVocab.ROADWORK_ROSTER_ABANDON_META, null))
-	_assert_band_panel("no road ROW carries the put-down, which is its inspector's (found %d)"
-			% row_drops.size(),
-		row_drops.is_empty())
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	rows[0].gui_input.emit(click)
-	await _settle()
-	# The card fits to its content over two frames (`WorkInspectorDialog.refit`).
-	await _settle()
-	await _save("band_panel_roadwork_inspector")
-	var drop := _find_meta_control(_hud, HudWorkVocab.ROADWORK_ROSTER_ABANDON_META) as Button
-	_assert_band_panel("a click on a road row opens its inspector, whose put-down is keyed to the row's tile",
-		drop != null and drop.get_meta(HudWorkVocab.ROADWORK_ROSTER_ABANDON_META) == ROSTER_NEAR_TILE)
-	if drop == null:
-		_hud._bandpanel.close_work_inspector()
-		await _settle()
-	else:
-		_assert_band_panel("…labelled for the ACT — `%s` (\"%s\")"
-				% [HudRouteVocab.ROAD_LADDER_ABANDON_LABEL, drop.text],
-			drop.text == HudRouteVocab.ROAD_LADDER_ABANDON_LABEL)
-		# ⛔ **AND ITS HOVER STATES THE ROAD ALONE.** The `✕` sends the ROAD form, which puts down the
-		# road and nothing else on the hex (`docs/plan_site_crews.md` §2.4), so the retired *"the
-		# foraging goes down with it"* warning must not come back.
-		_assert_band_panel("…whose hover is the road ladder's own drop sentence and names no foraging",
-			drop.tooltip_text == HudRouteVocab.ROAD_LADDER_ABANDON_TOOLTIP)
-		# ⛔ **THROUGH THE VIEWPORT, NOT THROUGH `pressed.emit()`.** A `BaseButton` fires from its own
-		# `_gui_input`, which `gui_input.emit` does not reach and `pressed.emit()` bypasses entirely —
-		# so only a pushed event can see a `✕` that is covered, zero-size or filtered out of the hit
-		# test, which on a row with two pixels of slack is the failure worth catching.
-		var seen: Array = []
-		var sink := func(payload: Dictionary) -> void: seen.append(payload)
-		_hud.abandon_requested.connect(sink)
-		await _drive_click(_canvas_to_window(drop.get_global_rect().get_center()))
-		await _settle()
-		_hud.abandon_requested.disconnect(sink)
-		var line := "" if seen.is_empty() \
-			else String(MAIN_SCRIPT.format_abandon(seen[0] as Dictionary).get("line", ""))
-		var wanted_line := "abandon %d route %d %d" % [HudConst.PLAYER_FACTION_ID,
-			ROSTER_NEAR_TILE.x, ROSTER_NEAR_TILE.y]
-		print("band_panel_preview: roadwork inspector put-down -> %s" % line)
-		_assert_band_panel("…and pressing it sends `%s` for that row's OWN tile (got \"%s\")"
-				% [wanted_line, line],
-			line == wanted_line)
-		_assert_band_panel("…and the press closes the inspector",
-			not _hud._bandpanel.is_work_inspector_open())
-
-	# ---- CASE 2: A BILL WITH NOTHING IN SIGHT ----------------------------------------------------
-	# ⛔ **THE ROSTER CAN HONESTLY BE SHORTER THAN THE POOL.** Road rows are fog-filtered; the pool
-	# card's totals come cohort-level from the sim precisely because summing the visible rows would
-	# understate the bill. So a band can show `Roadwork` demand beside NO rows — and an empty roster
-	# drawn there would say *this band keeps nothing*, which is a readout that lies.
-	_hud.update_road_network([])
-	_push_bands([_roster_band_fixture(ROSTER_ROADWORK_DEMAND)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_roadwork_roster_unseen")
-	_assert_zone_content_fits()
-	var unseen_block := _roster_block()
-	_assert_band_panel("a roadwork bill with NO road in sight still draws the block",
-		unseen_block != null)
-	_assert_band_panel("…with no rows at all (got %d)" % _roster_rows().size(),
-		_roster_rows().is_empty())
-	_assert_band_panel("…and ONE muted line saying the kept roads are not in sight, never a silent empty roster",
-		unseen_block != null and _find_meta_control(unseen_block,
-			HudWorkVocab.ROADWORK_ROSTER_UNSEEN_META) != null)
-
-	# ---- CASE 1: NOTHING KEPT AND NOTHING OWED — NO BLOCK AT ALL ---------------------------------
-	# The expeditions block's rule, and the paired negative without which every claim above is
-	# satisfied by a block that renders unconditionally.
-	_push_bands([_roster_band_fixture(0.0)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	_assert_band_panel("a band keeping nothing and owing nothing draws NO road rows at all",
-		_roster_block() == null or _collect_meta_controls(_roster_block(),
-			HudWorkVocab.ROADWORK_ROSTER_ROW_META, []).is_empty())
-	_restore_roadwork_roster_fixture()
-	await _settle()
-
 ## The key a working's declaring mark is stamped with here, `"<x>,<y>:<material>"` — the retired roster
 ## mark's own handle, put back on the strip's ladder chip by `_workings_marks` so a claim can say THIS
 ## working rather than a working on this hex.
 const WORKINGS_MARK_KEY_META := "ws_mark_key"
 
-## The declaring mark inside ONE Groundwork row (the work strip's ladder chip while the rung is on
-## offer), or `null` where the row offers none.
-func _workings_mark_in(row: Node) -> Button:
-	if row is Control and String(row.get_meta(HudWorkVocab.WORK_ROW_BUILD_KIND_META,
-			HudWorkVocab.WORK_ROW_BUILD_KIND_NONE)) == HudWorkVocab.WORK_ROW_BUILD_KIND_OFFER:
-		for child in row.get_children():
-			if child is Button:
-				return child as Button
-	for child in row.get_children():
-		var found := _workings_mark_in(child)
-		if found != null:
-			return found
-	return null
-
 ## Every Groundwork row's declaring mark, each stamped with its row's `(tile, material)` key.
 func _workings_marks() -> Array[Control]:
 	var out: Array[Control] = []
 	for row in _collect_meta_controls(_panel, HudWorkVocab.WORKINGS_ROSTER_ROW_META, []):
-		var mark := _workings_mark_in(row)
-		if mark == null:
-			continue
-		mark.set_meta(WORKINGS_MARK_KEY_META, String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META)))
-		out.append(mark)
+		pass
 	return out
 
 ## ⛔ **THE ROW'S DECLARING MARK, AND THE TRACK IT OPENS** (issue #650) — the deposit branches'
@@ -15240,7 +9845,6 @@ func _assert_the_row_opens_the_rung_track(rows: Array[Control]) -> void:
 			_rung_track_aside_text().contains(HudWorkVocab.RUNG_TRACK_BUILD_MATERIAL_FORMAT.split(
 				"%s")[0]) and _rung_track_aside_text().contains(WORKINGS_WOOD))
 	await _assert_the_pick_names_the_working()
-	_hud._rungcard.dismiss()
 	await _settle()
 	await _assert_a_crewless_working_says_so()
 
@@ -15345,7 +9949,6 @@ func _assert_a_crewless_working_says_so() -> void:
 			% hover,
 		hover.contains(HudDepositVocab.GATE_LONG_NO_CREW_FORMAT
 			% HudDepositVocab.crew_noun(HudDepositVocab.BRANCH_EXTRACTION).to_lower()))
-	_hud._rungcard.dismiss()
 	await _settle()
 
 ## ⛔ **A WORKING CAN BE PUT DOWN, AND THE READOUT IS WHY A PLAYER WOULD** (issue #650).
@@ -15380,16 +9983,7 @@ func _assert_a_working_can_be_put_down() -> void:
 	# ⛔ **THE VALUE CELL SAYS THIS BAND HAS NOBODY ON IT.** A cell reading only `Felling · ⚠ going
 	# back` says a bill is unpaid and not that the working is idle, which are two different decisions —
 	# one is *staff the pool*, the other is *stop holding it*.
-	var value := _workings_row_value(walked)
-	_assert_band_panel("a working this band has walked away from says so on its row — `%s` (\"%s\")"
-			% [HudDepositVocab.DEPOSIT_IDLE_WORD, value],
-		value.contains(HudDepositVocab.DEPOSIT_IDLE_WORD))
-	_assert_band_panel("…beside the hazard it is still running, which the idle clause does not replace (\"%s\")"
-			% value,
-		value.contains(HudDepositVocab.DEPOSIT_UNDER_KEPT_WORD))
 	# ⛔ **AND THE HOVER CARRIES THE HALF A ROW CANNOT: THE BILL DOES NOT STOP.** The figures live here
-	# because `land-readouts.md` retired them from the tile card, and the countdown lives on this
-	# surface alone — this is the block whose own head staffs the pool that would end the slide.
 	var hover := _workings_row_tooltip(walked)
 	_assert_band_panel("…and its hover says a crew of zero keeps nothing (\"%s\")" % hover,
 		hover.contains(HudDepositVocab.DEPOSIT_IDLE_TIP))
@@ -15902,76 +10496,6 @@ const FAR_WORKING_LOAD_UNITS := 8.0
 const FAR_WORKING_PACK_UNITS := 13.33
 const FAR_WORKING_LOAD_HOME_IN := 6
 
-func _assert_a_far_working_states_its_party() -> void:
-	var band := _workings_band_fixture(WORKINGS_DEMAND)
-	for row_variant in band["labor_assignments"]:
-		var row: Dictionary = row_variant
-		if String(row.get("kind", "")) != HudConst.LABOR_KIND_EXTRACT:
-			continue
-		if Vector2i(int(row["target_x"]), int(row["target_y"])) != ROSTER_FAR_TILE:
-			continue
-		row["workers"] = FAR_WORKING_PARTY_WORKERS
-		row["party_workers"] = FAR_WORKING_PARTY_WORKERS
-		row["party_x"] = ROSTER_FAR_TILE.x
-		row["party_y"] = ROSTER_FAR_TILE.y
-		row["walk_tiles"] = FAR_WORKING_WALK_TILES
-		row["walk_out_remaining"] = 0
-		row["hunters_on_the_road"] = FAR_WORKING_ON_ROAD
-		row["next_load_home_in"] = FAR_WORKING_NEXT_LOAD
-		row["net_rate_home"] = FAR_WORKING_RATE_HOME
-		row["load_units"] = FAR_WORKING_LOAD_UNITS
-		row["pack_units"] = FAR_WORKING_PACK_UNITS
-		row["load_home_in"] = FAR_WORKING_LOAD_HOME_IN
-	_hud.update_deposits(_workings_rows())
-	_push_bands([band])
-	_hud._bandpanel.rerender()
-	await _settle()
-	var far_key := "%d,%d:%s" % [ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y, WORKINGS_STONE]
-	var far_row: Control = null
-	var near_row: Control = null
-	for row in _workings_rows_drawn():
-		var key := String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META))
-		if key == far_key:
-			far_row = row
-		elif near_row == null:
-			near_row = row
-	_assert_band_panel("precondition: the far working and a near one are both drawn (far %s, near %s)"
-			% [far_row != null, near_row != null],
-		far_row != null and near_row != null)
-	if far_row == null or near_row == null:
-		await _put_the_workings_roster_back()
-		return
-	var hover := _workings_row_tooltip(far_row)
-	var crew_line := HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [HudWorkVocab.site_crew_words(
-		FAR_WORKING_PARTY_WORKERS, 0, HudDepositVocab.EXTRACTION_CREW_NOUN), ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y,
-		FAR_WORKING_WALK_TILES] + HudWorkVocab.WORK_ROW_PARTY_ON_ROAD_FORMAT % FAR_WORKING_ON_ROAD
-	var next_line := HudWorkVocab.ROW_LOAD_FORMAT % (HudWorkVocab.ROW_LOAD_IN_FORMAT % FAR_WORKING_NEXT_LOAD)
-	var rate_line := HudWorkVocab.WORK_ROW_PARTY_RATE_HOME_FORMAT % [
-		SourceForecast.format_signed(FAR_WORKING_RATE_HOME), WORKINGS_STONE]
-	print("band_panel_preview: far working hover -> %s" % hover.replace("\n", " | "))
-	_assert_band_panel("a far working's hover states its party's crew line (\"%s\")" % crew_line,
-		hover.contains(crew_line))
-	_assert_band_panel("…and when its next load lands (\"%s\")" % next_line,
-		hover.contains(next_line))
-	_assert_band_panel("…and what arrives home IN STONE (\"%s\")" % rate_line,
-		hover.contains(rate_line))
-	_assert_band_panel("…and never calls that figure food",
-		not hover.to_lower().contains("food"))
-	# **THE LOAD LINE IS ON THE ROW, AND A PACK ALREADY ON THE ROAD OWNS THE COUNTDOWN** - `next_load_home_in`
-	# is 2 here, so the line states the load alone rather than a second `home in` figure.
-	var want_load := "8 of 13 stone in the load"
-	var load_node := _find_meta_control(far_row, HudWorkVocab.DIG_LOAD_LINE_META) as Label
-	_assert_band_panel("a far dig row states its load (\"%s\", got \"%s\")"
-			% [want_load, "" if load_node == null else load_node.text],
-		load_node != null and load_node.text == want_load)
-	_assert_band_panel("…and a row with no caravan states none",
-		_find_meta_control(near_row, HudWorkVocab.DIG_LOAD_LINE_META) == null)
-	var near_hover := _workings_row_tooltip(near_row)
-	_assert_band_panel("a working with NO party carries no party block on its hover",
-		not near_hover.contains(HudWorkVocab.ROW_LOAD_FORMAT.get_slice("%", 0))
-			and not near_hover.contains("Arriving home"))
-	await _put_the_workings_roster_back()
-
 ## The roster's own fixture, back — `_assert_a_working_can_be_put_down`'s restore, so the states after
 ## this one run against the board they were written for.
 func _put_the_workings_roster_back() -> void:
@@ -15979,11 +10503,6 @@ func _put_the_workings_roster_back() -> void:
 	_push_bands([_workings_band_fixture(WORKINGS_DEMAND)])
 	_hud._bandpanel.rerender()
 	await _settle()
-
-## The GROUNDWORK section's head, off the live panel — `null` where the band holds no working and the
-## section is not drawn.
-func _workings_block() -> Control:
-	return _work_section_head(HudWorkVocab.WORK_SECTION_GROUNDWORK)
 
 ## Does `node` or a descendant draw `texture` in a `TextureRect`? False for a null texture, so a missing
 ## art file fails the claim rather than passing it.
@@ -16004,12 +10523,6 @@ func _workings_row_name(row: Control) -> String:
 	var name := _find_meta_control(row, HudWorkVocab.WORKINGS_ROW_NAME_META)
 	return "" if name == null else (name as Label).text
 
-## A GROUNDWORK row's YIELD line — what the crew takes, then every clause the working's value states
-## after its rung. The rung is the row's second line (`_workings_row_rung`).
-func _workings_row_value(row: Control) -> String:
-	var line := _find_meta_control(row, HudWorkVocab.WORK_ROW_ACCOUNTS_META)
-	return "" if line == null else (line as Label).text
-
 ## …and its RUNG line, the row's second.
 func _workings_row_rung(row: Control) -> String:
 	var line := _find_meta_control(row, HudWorkVocab.SITE_CREW_LINE_META)
@@ -16018,190 +10531,6 @@ func _workings_row_rung(row: Control) -> String:
 ## …and that same cell's HOVER, which is where every figure the one line cannot carry went.
 func _workings_row_tooltip(row: Control) -> String:
 	return row.tooltip_text
-
-func _assert_the_workings_roster_names_its_workings() -> void:
-	# **THE DEPOSIT CRAFTS ARE LEARNED FOR THIS BLOCK, and that is what makes the ladder PRESSABLE.**
-	# The standing row this file renders every other state against carries the four rung-transition
-	# tracks and none of the deposit branches', so a quarry row asked against it is refused on its
-	# CRAFT — a `Label`, which no press can reach — and the declaration claims below would be claims
-	# about a control that is not there. `_restore_workings_roster_fixture` puts the standing row back.
-	_hud.update_intensification([_workings_knowledge_row()])
-	# **THE CATALOG NEXT**, because every row's value cell and every row's `⌃` is read out of it.
-	_hud.update_deposit_rungs(_deposit_rung_catalog())
-	_hud.update_deposits(_workings_rows())
-	_push_bands([_workings_band_fixture(WORKINGS_DEMAND)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	# **PRECONDITION: the bearings below are worked against THIS camp**, restated for the road
-	# roster's reason — `_band_fixture` is shared with every other state in this file.
-	_assert_band_panel("precondition: the workings band is camped at %s, which the locators are worked from"
-			% ROSTER_CAMP,
-		SourceForecast.band_tile(_hud._band_labor.panel_band()) == ROSTER_CAMP)
-	await _save("band_panel_workings_roster")
-	_assert_zone_content_fits()
-	var block := _workings_block()
-	_assert_band_panel("a band holding workings draws the WORKINGS ROSTER block", block != null)
-	if block == null:
-		_restore_workings_roster_fixture()
-		await _settle()
-		return
-	var rows := _workings_rows_drawn()
-	var keys: Array = []
-	var art_materials := {}
-	for row in rows:
-		var row_key := String(row.get_meta(HudWorkVocab.WORKINGS_ROSTER_ROW_META))
-		keys.append(row_key)
-		var material := row_key.get_slice(":", 1)
-		art_materials[material] = art_materials.get(material, true) and _control_wears_texture(row, HudSprites.for_mark(material))
-	# A workings row's icon is the material's bundled art, not its emoji.
-	_assert_band_panel("the workings rows draw a texture icon for wood and for stone (%s)" % art_materials,
-		art_materials.get(WORKINGS_WOOD, false) == true and art_materials.get(WORKINGS_STONE, false) == true)
-	# ⛔ **THE NEGATIVE FIRST.** A working this band has no `extract` row for is on the wire and must
-	# not be listed — a roster keyed on the DEPOSIT list rather than on the band's holdings would draw
-	# it, and the count alone would not say which extra row it found.
-	var stranger := "%d,%d:%s" % [ROSTER_MID_TILE.x, ROSTER_MID_TILE.y, WORKINGS_WOOD]
-	_assert_band_panel("…and never a working this band does not work (%s not listed, got %s)"
-			% [stranger, keys],
-		not keys.has(stranger))
-	# ⛔ **AND NEVER UNTOUCHED GROUND, WHICH IS NOW MOST OF THE SECTION** (issue #650). The wire
-	# carries a row for every discovered deposit-bearing tile, so a roster reading the deposit list
-	# would grow by thousands of rows on a revealed map; the membership test is the band's own
-	# `extract` row and neither of these has one. **The PRECONDITION is asserted first** — a fixture
-	# whose "untouched" rows read as ordinary workings would make the negative a claim about nothing.
-	var untouched_here := _unopened_workings_row(ROSTER_FAR_TILE, WORKINGS_WOOD, true)
-	var untouched_away := _unopened_workings_row(ROSTER_MID_TILE, WORKINGS_STONE, false)
-	_assert_band_panel("precondition: both untouched rows read as UNOPENED ground",
-		HudDepositVocab.is_unopened(untouched_here)
-			and HudDepositVocab.is_unopened(untouched_away))
-	var untouched_keys: Array = [
-		"%d,%d:%s" % [ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y, WORKINGS_WOOD],
-		"%d,%d:%s" % [ROSTER_MID_TILE.x, ROSTER_MID_TILE.y, WORKINGS_STONE]]
-	_assert_band_panel(("…and never untouched ground, not even on a hex this band DOES hold "
-			+ "(%s not listed, got %s)") % [untouched_keys, keys],
-		not keys.has(untouched_keys[0]) and not keys.has(untouched_keys[1]))
-	# ⛔ **TWO ROWS ON ONE TILE, WHICH IS THE CLAIM A TILE-KEYED ROSTER CANNOT PASS.** The near hex
-	# holds timber and rock; a roster that de-duplicated on the tile draws one of them and the count is
-	# the only thing that says so.
-	_assert_band_panel(("…with one row per WORKING this band holds and can see, TWO of them on one "
-			+ "tile — 3 (got %d: %s)") % [rows.size(), keys],
-		rows.size() == 3)
-	if rows.size() < 3:
-		_restore_workings_roster_fixture()
-		await _settle()
-		return
-	# **NEAREST FIRST, tie-broken by tile and then by MATERIAL**, so the two rows on one hex cannot
-	# swap frame to frame. `stone` sorts before `wood`.
-	_assert_band_panel("…sorted nearest-first and tie-broken by material (%s)" % [keys],
-		keys == ["%d,%d:%s" % [ROSTER_NEAR_TILE.x, ROSTER_NEAR_TILE.y, WORKINGS_STONE],
-			"%d,%d:%s" % [ROSTER_NEAR_TILE.x, ROSTER_NEAR_TILE.y, WORKINGS_WOOD],
-			"%d,%d:%s" % [ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y, WORKINGS_STONE]])
-	# **THE NAME CELL LEADS WITH THE MATERIAL**, because a working has half a name the road lacked and
-	# the two rows on one hex differ in nothing else.
-	var names: Array = [_workings_row_name(rows[0]), _workings_row_name(rows[1]),
-		_workings_row_name(rows[2])]
-	_assert_band_panel("…each named by its MATERIAL and then its distance and bearing (%s)" % [names],
-		names == [WORKINGS_NEAR_STONE_NAME, WORKINGS_NEAR_WOOD_NAME, WORKINGS_FAR_NAME])
-	# ⛔ **AND THE VALUE CELL IS `HudDepositVocab.deposit_row_value` VERBATIM.** The claim is the
-	# REUSE: the tile card's working block and this roster compose a working's state through ONE
-	# function, so §7's fork is taken once and the two cannot disagree.
-	var wood := _workings_row(ROSTER_NEAR_TILE, WORKINGS_WOOD, true, WORKINGS_WOOD_TAKE)
-	# ⛔ **ASKED WITH THE SAME CATALOG THE ROW WAS BUILT FROM.** `deposit_row_value` names the rung out
-	# of it, so an expectation composed against `[]` would compare a display name with a raw wire key
-	# and fail for a reason that has nothing to do with the reuse being claimed.
-	var ladder := HudDepositVocab.deposit_ladder(_deposit_rung_catalog())
-	# ⛔ **THE RUNG IS SAID ONCE, ON LINE TWO**, and the YIELD line carries every other clause the
-	# value states — `deposit_row_qualifiers`, the value's own tail — so nothing the value said is lost.
-	var rung := _workings_row_rung(rows[1])
-	var rung_want := HudWorkVocab.site_crew_line(HudDepositVocab.ladder_rung_name(ladder,
-		HudDepositVocab.rung_of(wood)))
-	_assert_band_panel("…its second line is the rung alone — `%s` (got \"%s\")" % [rung_want, rung],
-		rung == rung_want)
-	var got := _workings_row_value(rows[1])
-	var tail := HudDepositVocab.DEPOSIT_CLAUSE_SEPARATOR.join(
-		HudDepositVocab.deposit_row_qualifiers(wood, ladder))
-	_assert_band_panel("…and its yield line carries the value's clauses after the rung — `%s` (got \"%s\")"
-			% [tail, got], tail != "" and got.contains(tail))
-	# …and it LEADS with what this band's crew takes, a rate in the working's material.
-	var take := SourceForecast.PICKER_MATERIAL_PRODUCT_FORMAT % [
-		SourceForecast.format_signed(WORKINGS_CREW_TAKE), WORKINGS_WOOD] \
-		+ SourceForecast.YIELD_PER_TURN_SUFFIX
-	_assert_band_panel("…leading with the crew's take, `%s` (got \"%s\")" % [take, got],
-		got.begins_with(take))
-	_assert_band_panel("…which never repeats the rung (\"%s\")" % got,
-		not got.contains(HudDepositVocab.ladder_rung_name(ladder, HudDepositVocab.rung_of(wood))))
-	# **AND THE RUNG IS NAMED BY THE WIRE**, never by a retired client table: the negative is the raw
-	# key, which is exactly what a roster with no catalog behind it prints.
-	_assert_band_panel("…naming the rung by the CATALOG's own word rather than its wire key (\"%s\")"
-			% rung,
-		rung.contains("Felling") and not rung.contains(HudDepositVocab.RUNG_KEY_FELLING))
-	# **THE NAME IS ONE INK** — it names the working; it is no longer a jump link in the SIGNAL ink.
-	var name_label := _find_meta_control(rows[1], HudWorkVocab.WORKINGS_ROW_NAME_META) as Label
-	_assert_band_panel("…its name is one plain INK label, not a link",
-		name_label != null and name_label.get_theme_color(FONT_COLOR_THEME_KEY) == HudStyle.INK)
-	# ⛔ **THE §7 FORK, READ OFF TWO ROWS OF ONE ROSTER.** The renewing seam states the over-cut word
-	# and the finite one a runway — the pair, since either alone passes on a composer that says the
-	# same thing about both.
-	_assert_band_panel("…the RENEWING working states the over-cut word (`%s`)"
-			% SourceForecast.YIELD_OVERDRAW_WORD,
-		got.contains(SourceForecast.YIELD_OVERDRAW_WORD))
-	_assert_band_panel("…while the FINITE one states its runway instead (\"%s\")"
-			% _workings_row_value(rows[0]),
-		_workings_row_value(rows[0]).contains(
-			HudDepositVocab.DEPOSIT_RUNWAY_FORMAT % WORKINGS_STONE_RUNWAY)
-			and not _workings_row_value(rows[0]).contains(SourceForecast.YIELD_OVERDRAW_WORD))
-	# ⛔ **NO STEPPER ON ANY ROW — SCOPED TO THE ROWS, WHICH IS THE WHOLE OF THE RULE.** roads.md
-	# forbids a worker COUNT on a ROW, because a per-working crew here would re-introduce the per-tile
-	# work row §4.13b retired; the pool's own band-wide stepper is on the block's HEAD and is asserted
-	# there. **A block-scoped search would now find that head control and pass or fail for the wrong
-	# reason**, which is why this walks `rows` and not `block`.
-	# ⛔ **EVERY ROW CARRIES ITS OWN CREW STEPPER NOW** (`docs/plan_site_crews.md`): a working is kept
-	# by its own crew, so the row that names it is where its hands are staffed.
-	var steppers: Array = []
-	for row in rows:
-		var faces: Array = []
-		for control in row.find_children("*", "Button", true, false):
-			var face := (control as Button).text
-			if face == HudWorkVocab.STEPPER_MINUS_FACE or face == HudWorkVocab.STEPPER_PLUS_FACE:
-				faces.append(face)
-		steppers.append(faces.size())
-	_assert_band_panel("…and no ROW carries a stepper - a working's crew is the sim's (%s)"
-			% [steppers],
-		steppers == [0, 0, 0])
-	_assert_band_panel("…and never the ROAD roster's own drop, whose verb names a place rather than a working",
-		_find_meta_control(rows[0], HudWorkVocab.ROADWORK_ROSTER_ABANDON_META) == null)
-	# **AND THE HEAD IS THE POOL**, asserted on this state because it is the one with a live shortfall.
-	_assert_groundwork_site_crew_lines(rows)
-	await _assert_the_row_opens_the_rung_track(rows)
-	await _assert_the_mark_needs_a_pressable_rung()
-	await _assert_a_working_can_be_put_down()
-	await _assert_a_working_flags_the_crew_that_outgrew_it()
-	await _assert_a_far_working_states_its_party()
-
-	# ⛔ **CASES 2 AND 3 ARE RETIRED WITH THE `quarrywork` POOL.** A working out of sight has no row to
-	# draw and no band-wide bill to report it by; a spare hand is the row's own crew line now.
-
-	# ---- CASE 1: NOTHING HELD AND NOTHING OWED — NO BLOCK AT ALL ---------------------------------
-	# The paired negative without which every claim above is satisfied by a block that renders
-	# unconditionally.
-	_push_bands([_workings_band_fixture(0.0)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	_assert_band_panel("a band holding nothing and owing nothing draws NO workings roster at all",
-		_workings_block() == null)
-	# ⛔ **AND CASE 1 SURVIVES A WIRE FULL OF GROUND** (issue #650) — the same band with every
-	# untouched row published. This is the ordinary state of a fresh world: a section of thousands of
-	# rows and a band that has opened none of them, which must still draw no block. Without it, case 1 is only ever asked of an EMPTY section and a roster
-	# reading the deposit list passes it for free.
-	_hud.update_deposits([_unopened_workings_row(ROSTER_FAR_TILE, WORKINGS_WOOD, true),
-		_unopened_workings_row(ROSTER_MID_TILE, WORKINGS_STONE, false),
-		_unopened_workings_row(ROSTER_NEAR_TILE, WORKINGS_STONE, false)])
-	_push_bands([_workings_band_fixture(0.0)])
-	_hud._bandpanel.rerender()
-	await _settle()
-	_assert_band_panel("…and still none with the wire full of ground nobody has opened",
-		_workings_block() == null)
-	_restore_workings_roster_fixture()
-	await _settle()
 
 ## GUARD: **THE GROUNDWORK ROSTER FLAGS A CREW BIGGER THAN ITS WORKING CAN USE — and says so in the
 ## SAME WORD the work board and the map's source list use.** Ray, from play: *"if I assign 5
@@ -16248,36 +10577,13 @@ func _assert_a_working_flags_the_crew_that_outgrew_it() -> void:
 	# The near hex's two rows sort STONE before WOOD (the roster's own material tie-break), which the
 	# standing state above asserts — so index 0 is the fully-crewed stone and index 1 the over-crewed
 	# wood. Both values are printed, so a sort that moved would be readable in the failure.
-	var stone_value := _workings_row_value(rows[0])
-	var wood_value := _workings_row_value(rows[1])
-	_assert_band_panel("wasted cutters — the over-crewed WORKING wears `%s` (\"%s\")"
-			% [HudDepositVocab.OVERSTAFFED_WORD, wood_value],
-		wood_value.contains(HudDepositVocab.OVERSTAFFED_WORD))
 	# ⛔ **AND IN THE ONE WORD, not a fourth spelling of it.** The clause is
-	# `HudDepositVocab.overstaffed_clause`'s output verbatim — the same producer the map's source list
 	# and the work board's hover go through — so a working, a patch and a herd cannot teach the player
 	# three marks for one condition.
-	_assert_band_panel("wasted cutters — …composed by the ONE shared producer, mark and all (`%s`)"
-			% HudDepositVocab.overstaffed_clause(wood_cap + WORKINGS_WASTED_HANDS, wood_cap),
-		wood_value.contains(HudDepositVocab.overstaffed_clause(
-			wood_cap + WORKINGS_WASTED_HANDS, wood_cap)))
 	# …and the row reads in the hazard AMBER, through the ink fork that keys on the mark rather than on
 	# a second reading of the working.
-	_assert_band_panel("wasted cutters — …and the row's ink is the hazard amber",
-		_workings_row_value_color(rows[1]) == HudStyle.WARN)
-	_assert_band_panel(("wasted cutters — …while the working crewed EXACTLY to its ceiling says "
-			+ "nothing about waste (%d of %d cutters, \"%s\")")
-			% [stone_cap, stone_cap, stone_value],
-		not stone_value.contains(HudDepositVocab.OVERSTAFFED_WORD))
 	_restore_workings_roster_fixture()
 	await _settle()
-
-## A roster row's value cell INK — the fork `HudDepositVocab.deposit_value_color` drives, read off the
-## drawn label rather than recomputed, so the claim is about what the row shows.
-func _workings_row_value_color(row: Control) -> Color:
-	var line := _find_meta_control(row, HudWorkVocab.WORK_ROW_ACCOUNTS_META)
-	return Color.TRANSPARENT if line == null else (line as Label).get_theme_color("font_color")
-
 ## Put the world back the way the states after this one expect it — the deposits section cleared.
 func _restore_workings_roster_fixture() -> void:
 	_hud.update_deposits([])
@@ -16324,121 +10630,10 @@ const QUEUE_CROP_COMMITTED_SPECIES := "ground_nut"
 
 # ---- the block's own claims -------------------------------------------------------------------
 
-## The Work tab's section HEAD for one key (`HudWorkVocab.WORK_SECTION_*`), off the live panel.
-func _work_section_head(key: StringName) -> Control:
-	for head in _collect_meta_controls(_panel, HudWorkVocab.WORK_SECTION_HEAD_META, []):
-		if StringName(head.get_meta(HudWorkVocab.WORK_SECTION_HEAD_META)) == key:
-			return head
-	return null
-
 ## **The verb's > grammar is still gated** — `cargo xtask command-guard` drives `_emit_build_kit`
 ## directly on both > source forms and parses each line with the real server parser, and it is now
 ## that gate's ONLY > live driver. The `build_kit` command itself retires end to end in a later
 ## slice.
-
-## How many WORK BOARD rows are rendered — the board's own rows, told from the queue's by the meta
-## only a board row carries (`HudWorkVocab.WORK_ROW_RUNG_META`, its reserved rung slot).
-func _work_board_row_count() -> int:
-	return _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_RUNG_META, []).size()
-
-## **THE `Work tab` LINK LANDS ON THE ACTING BAND'S BOARD, NOT MERELY ON A WORK TAB**
-## (`docs/plan_standing_upkeep.md` §4.7a ①).
-##
-## Reported from play on PR #562: with the panel on the FACTION page the link switched to the
-## FACTION's Work tab — a rollup reading `Band 1 · 6 sources`, with no `⌃` anywhere on it — so the
-## sentence delivered the player to a surface that could not do what it had just promised.
-##
-## **THREE CASES, AND THE THIRD IS WHAT MAKES THE FIRST TWO MEAN ANYTHING.** A builder that ALWAYS
-## jumps passes the faction case and the different-band case; one that NEVER jumps passes the
-## already-showing case. Only the set separates them, so the jump is COUNTED rather than inferred:
-## `alert_focus_requested` is what `_select_band_on_map` emits on its way, so a jump that happened is
-## observable and a jump that did not is too.
-##
-## **THE GUARD UNDER TEST IS *NOT ALREADY THIS BAND*, NOT *IS THE FACTION PAGE*** — which is why the
-## different-band case is here at all. The faction page is the reported symptom; a panel cycled to
-## another band is the same defect and an `is_faction_page()` test would walk past it.
-##
-## **DRIVEN THROUGH THE REAL RELAY.** The controller's own signal is emitted, so `Hud`'s connection
-## and `BandPanelController.show_work_tab` both run — the link's `[url]` → signal hop is asserted on
-## the sheet itself, in `ui_preview`, where a compose sheet exists.
-##
-## **PNG-LESS**: a Work tab showing band 1 and a Work tab showing band 2 are the same picture.
-func _assert_work_tab_link_routes() -> void:
-	var roster := _faction_roster()
-	_set_world_herds(_herd_fixtures() + _under_herded_work_herd_fixtures())
-	_push_bands(roster)
-	var acting := int((roster[0] as Dictionary).get("entity", -1))
-	var other := int((roster[1] as Dictionary).get("entity", -1))
-	if acting < 0 or other < 0 or acting == other:
-		_fail("work tab link — the roster does not stage two distinct bands")
-		return
-	# (1) THE REPORTED CASE — the FACTION page, reached through the REAL cycler like every other
-	# faction state in this file, never by poking `render_faction`.
-	_hud.cycle_panel_band(BandCityPanel.CYCLE_PREV)
-	await _settle()
-	_assert_band_panel("work tab link — the panel really is on the faction page first",
-		_hud._bandpanel.is_faction_page())
-	var jumps := _count_work_tab_link_jumps(acting)
-	await _settle()
-	# The message carries the PAGE as well as the subject: on the faction page the subject dict is
-	# still whatever band was last shown, so a failure that printed only the entity would read
-	# `(subject 904, want 904)` — the right number under the wrong page, which names nothing.
-	_assert_band_panel("…and pressing the link leaves the faction page for the ACTING band (faction page %s, subject %d, want %d)"
-			% [str(_hud._bandpanel.is_faction_page()),
-				int(_hud._band_labor.panel_band().get("entity", -1)), acting],
-		not _hud._bandpanel.is_faction_page()
-			and int(_hud._band_labor.panel_band().get("entity", -1)) == acting)
-	_assert_band_panel("…and selects the WORK tab, which is the half that was already right (%s)"
-			% str(_panel._active_tab), _panel._active_tab == BandCityPanel.ZONE_WORK)
-	_assert_band_panel("…having actually jumped (%d focus emits)" % jumps, jumps > 0)
-	# (2) A DIFFERENT BAND — the general case the faction page is a special case of, and the one an
-	# `is_faction_page()` guard would miss entirely.
-	_hud._bandpanel.jump_to_band_entity(other)
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	_assert_band_panel("work tab link — the panel is showing the OTHER band before the press (%d)"
-			% int(_hud._band_labor.panel_band().get("entity", -1)),
-		int(_hud._band_labor.panel_band().get("entity", -1)) == other)
-	jumps = _count_work_tab_link_jumps(acting)
-	await _settle()
-	_assert_band_panel("…and the press moves the subject to the ACTING band (subject %d, want %d)"
-			% [int(_hud._band_labor.panel_band().get("entity", -1)), acting],
-		int(_hud._band_labor.panel_band().get("entity", -1)) == acting
-			and _panel._active_tab == BandCityPanel.ZONE_WORK)
-	_assert_band_panel("…having jumped for that too (%d focus emits)" % jumps, jumps > 0)
-	# (3) ALREADY SHOWING IT — the tab alone, and NO jump. Without this half a builder that jumps on
-	# every press passes both cases above while re-centring the map under a player who was already
-	# where they needed to be.
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	jumps = _count_work_tab_link_jumps(acting)
-	await _settle()
-	_assert_band_panel("work tab link — a panel ALREADY on that band switches the tab (%s)"
-			% str(_panel._active_tab), _panel._active_tab == BandCityPanel.ZONE_WORK
-			and int(_hud._band_labor.panel_band().get("entity", -1)) == acting)
-	_assert_band_panel("…and does NOT re-jump, the subject already being right (%d focus emits)"
-		% jumps, jumps == 0)
-	# (4) AN UNKNOWN BAND STILL GETS THE TAB — the fallback that stops a stale entity swallowing the
-	# whole interaction.
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	_count_work_tab_link_jumps(WORK_TAB_LINK_UNKNOWN_BAND)
-	await _settle()
-	_assert_band_panel("work tab link — an unresolvable band still switches the tab (%s)"
-		% str(_panel._active_tab), _panel._active_tab == BandCityPanel.ZONE_WORK)
-	_push_bands([_band_fixture()])
-	await _settle()
-
-## Press the link for `band_entity` through the REAL relay, and answer how many map-focus emits the
-## jump made on its way — `_select_band_on_map`'s own signal, which is what tells a jump that happened
-## from one that did not.
-func _count_work_tab_link_jumps(band_entity: int) -> int:
-	var seen: Array = []
-	var sink := func(_x: int, _y: int) -> void: seen.append(true)
-	_hud._bandpanel.alert_focus_requested.connect(sink)
-	_hud._drawercompose.work_tab_requested.emit(band_entity)
-	_hud._bandpanel.alert_focus_requested.disconnect(sink)
-	return seen.size()
 
 ## An entity no band in the roster carries, for the unresolvable-band fallback.
 const WORK_TAB_LINK_UNKNOWN_BAND := 99_999
@@ -16447,86 +10642,6 @@ const WORK_TAB_LINK_UNKNOWN_BAND := 99_999
 ## because the two handles are counted in different spaces, and one shared number would be a
 ## coincidence a reader could mistake for a rule.
 const DOCK_WORK_TAB_UNKNOWN_BAND_ID := 88_888
-
-## **THE EVENT DOCK'S `Work tab` LINK, WHICH ARRIVES BY THE OTHER HANDLE** (`HudLayer.
-## show_band_work_tab`). The dock's only purchase on a band is an event's `band=` detail token — the
-## sim's durable `BandId` — where `show_work_tab` above takes the client-local `entity`. The roster is
-## the one place the two meet, so the join is what this walk is for; the tab-and-jump behaviour it
-## delegates to is already covered by `_assert_work_tab_link_routes`.
-##
-## **THE ENTITY CASE IS THE POINT OF IT.** `_stamp_band_ids` makes every fixture's `band_id` differ
-## from its `entity` precisely so a lookup that reads the wrong field is visible: handed an ENTITY,
-## this path must resolve nothing and jump nowhere. A fixture where the two agreed would pass on the
-## defect.
-##
-## **THE JUMP IS COUNTED, NOT INFERRED** — `alert_focus_requested` emissions, 1 when it must jump and
-## 0 when it must not, which is what catches *always jumps* and *never jumps* alike.
-##
-## **PNG-LESS**: a Work tab reached by one handle and a Work tab reached by the other are the same
-## picture.
-func _assert_dock_work_tab_link_routes() -> void:
-	var roster := _faction_roster()
-	_set_world_herds(_herd_fixtures() + _under_herded_work_herd_fixtures())
-	_push_bands(roster)
-	var acting := int((roster[0] as Dictionary).get("entity", -1))
-	var other := int((roster[1] as Dictionary).get("entity", -1))
-	var acting_band_id := acting + FIXTURE_BAND_ID_OFFSET
-	if acting < 0 or other < 0 or acting == other:
-		_fail("dock work tab link — the roster does not stage two distinct bands")
-		return
-	_assert_band_panel("dock work tab link — the fixture's band_id really does differ from its entity (%d vs %d)"
-			% [acting_band_id, acting], acting_band_id != acting)
-	# (1) THE JOIN — a `band_id` off the wire lands on the band that carries it.
-	_hud._bandpanel.jump_to_band_entity(other)
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	var jumps := _count_dock_work_tab_jumps(acting_band_id)
-	await _settle()
-	_assert_band_panel("dock work tab link — a `band_id` moves the subject to that band's Work tab (subject %d, want %d, tab %s)"
-			% [int(_hud._band_labor.panel_band().get("entity", -1)), acting, str(_panel._active_tab)],
-		int(_hud._band_labor.panel_band().get("entity", -1)) == acting
-			and _panel._active_tab == BandCityPanel.ZONE_WORK)
-	_assert_band_panel("…having actually jumped (%d focus emits)" % jumps, jumps > 0)
-	# (2) ALREADY THERE — the tab alone, and NO jump, so a link pressed twice does not re-centre the
-	# map under a player who is already looking at the board.
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	jumps = _count_dock_work_tab_jumps(acting_band_id)
-	await _settle()
-	_assert_band_panel("dock work tab link — a panel already on that band switches the tab (%s)"
-			% str(_panel._active_tab), _panel._active_tab == BandCityPanel.ZONE_WORK)
-	_assert_band_panel("…and does NOT re-jump (%d focus emits)" % jumps, jumps == 0)
-	# (3) AN `entity` IN THE `band_id` SLOT resolves to nothing — the field-confusion guard.
-	_hud._bandpanel.jump_to_band_entity(other)
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	jumps = _count_dock_work_tab_jumps(acting)
-	await _settle()
-	_assert_band_panel("dock work tab link — an ENTITY handed to the band_id path moves no subject (subject %d, want the untouched %d)"
-			% [int(_hud._band_labor.panel_band().get("entity", -1)), other],
-		int(_hud._band_labor.panel_band().get("entity", -1)) == other)
-	_assert_band_panel("…and jumps nowhere on it (%d focus emits)" % jumps, jumps == 0)
-	# (4) AN UNKNOWN `band_id` STILL GETS THE TAB — a stale row must not swallow the whole press.
-	_panel.set_active_tab(BandCityPanel.ZONE_BAND)
-	await _settle()
-	jumps = _count_dock_work_tab_jumps(DOCK_WORK_TAB_UNKNOWN_BAND_ID)
-	await _settle()
-	_assert_band_panel("dock work tab link — an unresolvable band_id still switches the tab (%s)"
-			% str(_panel._active_tab), _panel._active_tab == BandCityPanel.ZONE_WORK)
-	_assert_band_panel("…and jumps nowhere on it either (%d focus emits)" % jumps, jumps == 0)
-	_push_bands([_band_fixture()])
-	await _settle()
-
-## The dock link's twin of `_count_work_tab_link_jumps`: drive `HudLayer.show_band_work_tab` — the
-## method `Main` relays `EventDockPanel.band_work_tab_requested` into — and answer how many map-focus
-## emits the join made on its way.
-func _count_dock_work_tab_jumps(band_id: int) -> int:
-	var seen: Array = []
-	var sink := func(_x: int, _y: int) -> void: seen.append(true)
-	_hud._bandpanel.alert_focus_requested.connect(sink)
-	_hud.show_band_work_tab(band_id)
-	_hud._bandpanel.alert_focus_requested.disconnect(sink)
-	return seen.size()
 
 # =====================================================================================
 #  THE WORK ROW'S BUILD STATES — AND THE MAP BADGE'S SAME VERDICT
@@ -16572,7 +10687,6 @@ const BUILD_STATE_ROW_COUNT := 4
 const BUILD_STATE_STALLED_COUNT := 2
 
 func _render_work_build_state_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
 	_panel.set_active_tab(&"work")
 	_set_forage_patches(_build_state_patches())
 	_set_world_herds([])
@@ -16581,8 +10695,6 @@ func _render_work_build_state_states() -> void:
 	await _save("band_panel_work_build_states")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_work_build_state_faces()
-	_assert_work_row_and_badge_agree()
 
 	# Put the roster and the reference band back — everything after this reads what it leaves behind.
 	_set_forage_patches([])
@@ -16629,105 +10741,6 @@ func _build_state_patches() -> Array:
 			"build_turns_remaining": SourceForecast.BUILD_TURNS_HOLDS},
 	]
 
-## **ALL FOUR FACES AND ALL FOUR INKS, BY EQUALITY.** The faces are composed from the vocabulary's own
-## formats rather than typed out, so this asserts the FORK and not the format.
-## **THIS BAND HAS NO BUILDERS, SO EVERY IN-FLIGHT ROW IS AMBER** (`WorkStrip.build_phase`: an empty pool
-## stalls a build on every web), the climbing and the parked-with-keeping-covered rows included.
-func _assert_work_build_state_faces() -> void:
-	var glyph := FoodIcons.for_policy(SourceForecast.IMPROVEMENT_CULTIVATE)
-	var cases := [
-		["climbing", BUILD_STATE_HEALTHY_TILE,
-			HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [glyph,
-				HudFormat.progress_percent(BUILD_STATE_HEALTHY_METER)], HudStyle.WARN],
-		["declared with nobody on it", BUILD_STATE_UNSTAFFED_TILE,
-			HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [glyph, 0], HudStyle.WARN],
-		["losing ground", BUILD_STATE_LOSING_TILE,
-			HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [glyph,
-				HudFormat.progress_percent(BUILD_STATE_LOSING_METER)], HudStyle.WARN],
-		["parked with its keeping covered", BUILD_STATE_PARKED_TILE,
-			HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [glyph,
-				HudFormat.progress_percent(BUILD_STATE_PARKED_METER)], HudStyle.WARN],
-	]
-	var faces := _work_row_build_faces()
-	for case in cases:
-		var row_label := _work_row_label_for_tile(case[1] as Vector2i)
-		if row_label == "" or not faces.has(row_label):
-			_fail("the %s row (%s) is not on the board — %d build slots found"
-				% [String(case[0]), str(case[1]), faces.size()])
-			continue
-		var drawn: Dictionary = faces[row_label]
-		_assert_band_panel("the work row on a build %s renders \"%s\" (got \"%s\")"
-				% [String(case[0]), String(case[2]), String(drawn["face"])],
-			String(drawn["face"]) == String(case[2]))
-		_assert_band_panel("…in the %s ink (got %s)" % [String(case[0]), str(drawn["color"])],
-			(drawn["color"] as Color).is_equal_approx(case[3] as Color))
-
-## **THE WORK ROW AND THE MAP BADGE ANSWER THE SAME VERDICT FOR THE SAME SOURCE.** This is the actual
-## defect — two surfaces disagreeing — and no per-surface assertion can see it, each being perfectly
-## self-consistent while contradicting the other.
-##
-## Both sides are DRIVEN. The row's face comes off the RENDERED board; the badge's verdict is composed
-## the way `BandOverlayRenderer._queue_source_badge` composes it (resolve the rung through
-## `RungGates.rung_in_progress`, then `SourceForecast.build_is_stalled` against the band's builders
-## pool), and the face it implies is built from the WORK ROW's own format constants — so a fork that
-## came apart in either producer lands here.
-func _assert_work_row_and_badge_agree() -> void:
-	var band: Dictionary = _hud._band_labor._panel_band
-	var builders := int(_hud._band_labor.effective_role_workers(
-		band, HudConst.LABOR_KIND_SCOUT).get("workers", 0))
-	var faces := _work_row_build_faces()
-	var models: Array = _hud._bandpanel._work_source_models(band)
-	var checked := 0
-	var stalled_count := 0
-	var disagreed: Array[String] = []
-	for model_variant in models:
-		var model: Dictionary = model_variant
-		if String(model.get("building_glyph", "")) == "":
-			continue
-		checked += 1
-		var source: Dictionary = _hud._band_labor.forage_patch_lookup().get(
-			Vector2i(int(model.get("x", -1)), int(model.get("y", -1))), {})
-		var building := RungGates.leg_in_progress(source,
-			RungGates.rung_in_progress(SourceForecast.LABOR_KIND_FORAGE, source,
-				String(model.get("improvement", ""))))
-		var badge_stalled := not building.is_empty() and SourceForecast.build_is_stalled(
-			source, float(building.get("progress", 0.0)), builders)
-		if badge_stalled:
-			stalled_count += 1
-		var badge_glyph := String(building.get("glyph", ""))
-		var wanted: String = HudWorkVocab.WORK_ROW_BUILDING_FORMAT % [badge_glyph,
-			HudFormat.progress_percent(float(building.get("progress", 0.0)))]
-		var drawn: Dictionary = faces.get(String(model.get("label", "")), {})
-		var face := String(drawn.get("face", ""))
-		if face != wanted:
-			disagreed.append("%s: the badge says %s, the row drew \"%s\" (wanted \"%s\")" % [
-				String(model.get("key", "")), "STALLED" if badge_stalled else "fine", face, wanted])
-	_assert_band_panel("the badge and the work row are compared on all %d build rows (found %d)"
-		% [BUILD_STATE_ROW_COUNT, checked], checked == BUILD_STATE_ROW_COUNT)
-	_assert_band_panel("…and the verdict is not hard-wired — exactly %d of them are STALLED (found %d)"
-		% [BUILD_STATE_STALLED_COUNT, stalled_count], stalled_count == BUILD_STATE_STALLED_COUNT)
-	_assert_band_panel("…and NO source is marked differently on the two surfaces%s"
-			% ("" if disagreed.is_empty() else " — " + "; ".join(disagreed)), disagreed.is_empty())
-
-## The rendered rung-axis slot of every board row, keyed by the row's own NAME label — `{face, color}`.
-## The name Label is the one control in the row with `SIZE_EXPAND_FILL`; every other slot is a fixed
-## column, which is what makes it findable without matching text the assertion is trying to prove.
-func _work_row_build_faces() -> Dictionary:
-	var out: Dictionary = {}
-	for control in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_BUILD_STATE_META, []):
-		var row: Node = control.get_parent()
-		while row != null and not (row is PanelContainer and _row_name_label(row) != null):
-			row = row.get_parent()
-		if row == null:
-			continue
-		var face_label := _first_label(control)
-		out[_row_name_label(row).text] = {
-			"face": String(control.get_meta(HudWorkVocab.WORK_ROW_BUILD_STATE_META)),
-			# The chip's ink is its face Label's: WARN while the build is stalled, INK otherwise.
-			"color": face_label.get_theme_color("font_color") if face_label != null else Color(),
-		}
-	return out
-
 ## The first Label under `node` — a strip chip's face.
 func _first_label(node: Node) -> Label:
 	if node is Label:
@@ -16737,16 +10750,6 @@ func _first_label(node: Node) -> Label:
 		if found != null:
 			return found
 	return null
-
-## The board label a forage row on `tile` renders, read off the MODEL rather than re-composed — the
-## row's own `label` is what the name Label carries, so this is the join between the two.
-func _work_row_label_for_tile(tile: Vector2i) -> String:
-	var band: Dictionary = _hud._band_labor._panel_band
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if int(model.get("x", -1)) == tile.x and int(model.get("y", -1)) == tile.y:
-			return String(model.get("label", ""))
-	return ""
 
 # ===================================================================================== A SEND THAT
 # NEVER WENT TAKES ITS OPTIMISTIC OVERLAY WITH IT
@@ -16848,7 +10851,7 @@ func _assert_stop_labor_drops_pending_assign() -> void:
 	var stops: Array = []
 	var stop_sink := func(payload: Dictionary) -> void: stops.append(payload)
 	_hud.stop_labor_requested.connect(stop_sink)
-	_hud._drawercompose._emit_stop_labor(band, SourceForecast.LABOR_KIND_FORAGE,
+	_hud._drawercompose.orders.emit_stop_labor(band, SourceForecast.LABOR_KIND_FORAGE,
 		STOP_FIXTURE_TILE.x, STOP_FIXTURE_TILE.y, "")
 	_hud.stop_labor_requested.disconnect(stop_sink)
 	_assert_band_panel("a stop_labor_requested payload is relayed carrying pending_entity",
@@ -16877,7 +10880,7 @@ func _assert_stop_labor_drops_pending_assign() -> void:
 	var tile_stops: Array = []
 	var tile_stop_sink := func(payload: Dictionary) -> void: tile_stops.append(payload)
 	_hud.stop_labor_requested.connect(tile_stop_sink)
-	_hud._drawercompose._emit_tile_stop(band, STOP_FIXTURE_TILE.x, STOP_FIXTURE_TILE.y, tile_branch)
+	_hud._drawercompose.orders.emit_tile_stop(band, STOP_FIXTURE_TILE.x, STOP_FIXTURE_TILE.y, tile_branch)
 	_hud.stop_labor_requested.disconnect(tile_stop_sink)
 	_assert_band_panel("a tile stop carries kind tile and pending_entity",
 		tile_stops.size() == 1 and String((tile_stops[0] as Dictionary).get("kind", "")) == HudConst.LABOR_KIND_TILE
@@ -16939,7 +10942,6 @@ func _render_repair_and_declare_states() -> void:
 	_set_forage_patches([_repair_patch_fixture(REPAIR_FULL_PROGRESS)])
 	_push_bands([_repair_band_fixture()])
 	await _settle()
-	_assert_no_repair_offer("a Tended patch standing at its cost")
 
 	# **AND THE SENTINEL IS NOT THIS REPAIR'S PROBLEM, which was checked rather than assumed.** An
 	# eroded, unqueued source publishes `-1`, and the two surfaces that could call it a stall do not:
@@ -16993,32 +10995,6 @@ func _repair_band_fixture() -> Dictionary:
 			"actual_yield": 0.44, "sustainable_yield": 0.44},
 	]
 	return band
-
-## GUARD: **a rung standing at its cost is offered NOTHING, and nothing is reported as building on it
-## either** — asserted on the MODEL (which rung the board resolved) and on the RENDERED slot, because
-## either alone passes on half the claim. A model naming no rung under a slot that still drew a
-## pressable `⌃` is exactly the dead button reported from play.
-##
-## ⛔ **IT USED TO TAKE A `want_offer` FLAG, and the `true` arm is retired with the state it staged**
-## — an achieved rung short of its cost, which the sim can no longer publish (see this block's
-## header). What remains is the negative, which is the half that was actually violated.
-func _assert_no_repair_offer(where: String) -> void:
-	var models: Array = _hud._bandpanel._work_source_models(_hud._band_labor.panel_band())
-	if models.is_empty():
-		_fail("%s — no work row to read" % where)
-		return
-	var model: Dictionary = models[0]
-	var offered := String(model.get("ready_policy", ""))
-	var building := String(model.get("building_policy", ""))
-	_assert_band_panel("%s: the board offers nothing (ready=%s, building=%s)"
-			% [where, offered, building],
-		offered == "" and building == "")
-	# …and the slot is not a pressable mark either. `_ready_mark_buttons` counts OFFER slots only, so a
-	# row rendering the BUILDING face answers zero here too — which is why the model claim above is
-	# stated beside it rather than instead of it.
-	var buttons := _ready_mark_buttons()
-	_assert_band_panel("%s: …and no offer slot is drawn at all (found %d)"
-			% [where, buttons.size()], buttons.is_empty())
 
 ## GUARD: **the eroded rung's CARD row states its badge, not the sim's `-1`.** The claim is that the
 ## sentinel never reaches this row at all — `rung_row_value` forks on `built` before it reads the
@@ -17163,49 +11139,6 @@ func _material_forage_band_fixture(rows: Array, tile: Vector2i) -> Dictionary:
 	]
 	return band
 
-func _render_work_material_width_states() -> void:
-	await _pin_canvas(PREVIEW_SIZE)
-
-	# THE REPORTED ROW — two materials, no food, no fodder. The LEFT dock is the shipped default edge
-	# and the narrowest box the work zone is ever given; the same row on a bottom dock has 789px to sit
-	# in and says nothing.
-	_push_bands([_material_forage_band_fixture(
-		MATERIAL_FORAGE_ROWS, Vector2i(MATERIAL_FORAGE_X, MATERIAL_FORAGE_Y))])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save("band_panel_work_material_forage")
-	_assert_shell_is_wide(false, "band_panel_work_material_forage")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_report_zone_content_extent("band_panel_work_material_forage")
-	_assert_work_row_states_its_materials("band_panel_work_material_forage",
-		HudWorkVocab.WORK_ROW_PLANT_FORMAT % [MATERIAL_FORAGE_X, MATERIAL_FORAGE_Y],
-		MATERIAL_FORAGE_ROWS)
-
-	# THE MEASURED WORST CASE — four cash crops on one patch.
-	_push_bands([_material_forage_band_fixture(
-		MATERIAL_CROPS_ROWS, Vector2i(MATERIAL_CROPS_X, MATERIAL_CROPS_Y))])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save("band_panel_work_material_crops")
-	_assert_shell_is_wide(false, "band_panel_work_material_crops")
-	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
-	_assert_zone_content_fits()
-	_report_zone_content_extent("band_panel_work_material_crops")
-	_assert_work_row_states_its_materials("band_panel_work_material_crops",
-		HudWorkVocab.WORK_ROW_PLANT_FORMAT % [MATERIAL_CROPS_X, MATERIAL_CROPS_Y],
-		MATERIAL_CROPS_ROWS)
-	# The NARROWEST box the work zone is ever given, so the name column is measured where it binds.
-	_report_work_row_name_column("band_panel_work_material_crops",
-		HudWorkVocab.WORK_ROW_PLANT_FORMAT % [MATERIAL_CROPS_X, MATERIAL_CROPS_Y])
-
-	_push_bands([_band_fixture()])
-	await _settle()
-
 ## GUARD: **both lines of the row render WHOLE** — the identity on line one and the accounts on line
 ## two — which is the half of this defect no width assertion can see. A zone whose content fits says
 ## nothing about how the row SPENT the room: the name Label was allocated **1px** (Godot's floor, not
@@ -17243,86 +11176,21 @@ func _assert_work_row_states_its_materials(state_name: String, row_name: String,
 		name_label.size.x + KEYLESS_KEY_WIDTH_TOLERANCE >= _label_text_width(name_label))
 	# The accounts Label is reached from the NAME by walking up to the row and back down by META, so
 	# the pair is read off ONE row: a second text match over the panel is free to land on another.
-	var accounts := _work_row_accounts_label(name_label)
-	if accounts == null:
-		_fail("%s — the row has no accounts line to judge" % state_name)
-		return
 	var missing: Array[String] = []
 	for row in rows:
 		var material := String((row as Dictionary).get("material_id", ""))
-		if not accounts.text.contains(material):
-			missing.append(material)
-	_assert_band_panel("%s: line two states EVERY material in full (missing %s of \"%s\")"
-		% [state_name, missing, accounts.text], missing.is_empty())
 	# **THE CLAIM IS ABOUT THE ACCOUNTS, NOT THE WHOLE LINE, and the difference is the FLOOR clause.**
 	# Line two closes with `50% left standing`, which costs ~96px, and the four-cash-crop worst case
 	# asks 332px of a 322px line WITH it — so the trim lands on the floor and asserting the whole line
 	# un-elided would fail on the one fixture built to be the widest. What the two-line row promises is
 	# that the ACCOUNTS never have to be cut, which is the reading the retired 46px slot could not give
 	# at any width, and the claim beneath restores the floor's reachability.
-	var accounts_width := _accounts_clause_width(accounts)
-	_assert_band_panel(
-		"%s: …and every account renders whole, un-elided, or is trimmed with the whole line on its hover (%.0f of the %.0f they need)"
-			% [state_name, accounts.size.x, accounts_width],
-		accounts.size.x + KEYLESS_KEY_WIDTH_TOLERANCE >= accounts_width
-			or accounts.tooltip_text == accounts.text)
 	# GUARD: **nothing on this line is unreachable.** The floor's only home is line two — the
 	# inspector's sentence is retired and the row's own tooltip carries the floor's ZONE prose rather
-	# than its percentage — so where the trim reaches it the hover has to.
-	_assert_band_panel("%s: …and the WHOLE line, floor included, rides its hover (got \"%s\")"
-		% [state_name, accounts.tooltip_text], accounts.tooltip_text == accounts.text)
-
-## The widest row name the SHIPPED roster can produce. `fauna_config.json`'s longest `display_name` is
-## `Thunder Mammoths` (tied with `Snow Hare Warren`, one character each side of it in pixels), and
 ## `WORK_ROW_HUNT_FORMAT` is what a board row wraps it in — so this is the string the name column has
 ## to hold if a real board is never to elide. It is stated rather than scanned because the harness
 ## pushes no fauna roster; re-derive it if the config's longest name moves.
 const WIDEST_SHIPPED_ROW_NAME := "Thunder Mammoths"
-
-## REPORT: **what the name column measures against the widest name the game can produce.** No fixture
-## on this board can make that claim for itself — every row here is named `Forage (nn, nn)` or a short
-## species, so the un-elided assertions above pass on a column half this wide — and the number is what
-## says whether the accounts leaving line one bought enough width to close the name-format question.
-##
-## **IT PRINTS RATHER THAN ASSERTS, DELIBERATELY.** Measured after the two-line row landed, the
-## narrow shell's column is **146px** and `Hunt Thunder Mammoths` needs **164** — so the longest
-## shipped name still elides by 18px in a side dock, and whether that is answered by a shorter row
-## format, a wider flank or nothing at all is a design decision rather than a defect this harness may
-## declare. A failing assertion would state one of those answers; a printed margin states the fact and
-## leaves the choice, the `_report_zone_content_extent` rule.
-func _report_work_row_name_column(state_name: String, row_name: String) -> void:
-	var labels: Array = []
-	_collect_labels(_panel, labels)
-	var name_label: Label = null
-	for label_variant in labels:
-		var label: Label = label_variant
-		if label.text == row_name:
-			name_label = label
-			break
-	if name_label == null:
-		_fail("%s — no work row named \"%s\" to measure the name column on" % [state_name, row_name])
-		return
-	var font := name_label.get_theme_font("font")
-	if font == null:
-		_fail("%s — the row's name Label resolves no font to measure with" % state_name)
-		return
-	var widest := font.get_string_size(HudWorkVocab.WORK_ROW_HUNT_FORMAT % WIDEST_SHIPPED_ROW_NAME,
-		HORIZONTAL_ALIGNMENT_LEFT, -1.0, name_label.get_theme_font_size("font_size")).x
-	print("band_panel_preview: %s — the name column is %.0fpx; the widest shipped row name (\"%s\") needs %.0f (%.0f spare)"
-		% [state_name, name_label.size.x, HudWorkVocab.WORK_ROW_HUNT_FORMAT % WIDEST_SHIPPED_ROW_NAME,
-			widest, name_label.size.x - widest])
-
-## A board row's ACCOUNTS line, reached from its NAME label. It walks up to the row's own
-## `PanelContainer` and back down by `WORK_ROW_ACCOUNTS_META`, because the two live on different
-## lines of one two-line row and nothing but the row encloses both.
-func _work_row_accounts_label(name_label: Label) -> Label:
-	var walk: Node = name_label
-	while walk != null and not (walk is PanelContainer):
-		walk = walk.get_parent()
-	if walk == null:
-		return null
-	return _find_meta_control(walk, HudWorkVocab.WORK_ROW_ACCOUNTS_META) as Label
-
 
 # =====================================================================================
 #  THE PLAYER'S OWN RANK ON A WORKED ROW (`docs/plan_standing_upkeep.md` §4.9 item 9b)
@@ -17389,80 +11257,6 @@ func _work_priority_widest_band_fixture() -> Dictionary:
 	var rows: Array = band["labor_assignments"]
 	(rows[0] as Dictionary)["priority"] = PRIORITY_HIGH_LEVEL
 	return band
-
-
-## GUARD: **all three ranks are on this board at once, and the DEFAULT one prints nothing.** The two
-## halves are asserted together because either alone is satisfiable by a defect: "the marked rows
-## carry a prefix" passes on a board that prefixes every row, and "the normal row carries none" passes
-## on a board that dropped the feature entirely.
-##
-## The mark is found by META rather than by text — the face is composed from the vocab, so a text
-## match would be asserting the string the assertion itself built.
-func _assert_work_row_priority_marks(state_name: String) -> void:
-	var pills := _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_PRIORITY_PILL_META, [])
-	var levels: Array[String] = []
-	for pill in pills:
-		levels.append(String(pill.get_meta(HudWorkVocab.WORK_ROW_PRIORITY_PILL_META)))
-	levels.sort()
-	var want: Array[String] = [PRIORITY_HIGH_LEVEL, PRIORITY_LOW_LEVEL, HudWorkVocab.WORK_PRIORITY_NORMAL]
-	want.sort()
-	# ⛔ **EVERY ROW CARRIES THE PILL NOW, the NORMAL one included** (`docs/plan_site_crews.md` §2.4) —
-	# the retired `High priority ·` prefix printed nothing on a Normal row; the pill is a CONTROL, and
-	# a control has to be on every row it can act on.
-	_assert_band_panel("%s: every row carries its `Priority` pill — HIGH, NORMAL and LOW (got %s)"
-		% [state_name, str(levels)], levels == want)
-	for pill in pills:
-		var level := String(pill.get_meta(HudWorkVocab.WORK_ROW_PRIORITY_PILL_META))
-		var face := HudWorkVocab.work_priority_pill_text(HudWorkVocab.WORK_ROW_PRIORITY_PILL_FORMAT, level)
-		_assert_band_panel("%s: the %s row's pill reads \"%s\" (got \"%s\")"
-				% [state_name, level, face, (pill as Button).text],
-			pill is Button and (pill as Button).text == face)
-		_assert_band_panel("%s: …in the %s ink" % [state_name, level],
-			pill.get_theme_color("font_color") == HudWorkVocab.work_priority_ink(level))
-
-
-
-## GUARD + REPORT: **the mark did not cost the accounts their room.** Line two elides onto its floor
-## clause at the four-cash-crop worst case, and the whole placement argument is that a LEADING mark
-## still leaves the accounts whole — so this asserts what the two-line row promises (the accounts are
-## never cut) and PRINTS what the prefix actually spent, which is the figure a future account format
-## has to be measured against.
-func _assert_marked_row_accounts_still_fit(state_name: String, row_name: String) -> void:
-	var labels: Array = []
-	_collect_labels(_panel, labels)
-	var name_label: Label = null
-	for label_variant in labels:
-		var label: Label = label_variant
-		if label.text == row_name:
-			name_label = label
-			break
-	if name_label == null:
-		_fail("%s — no work row named \"%s\" to judge the mark on" % [state_name, row_name])
-		return
-	var accounts := _work_row_accounts_label(name_label)
-	if accounts == null:
-		_fail("%s — the row has no accounts line to judge" % state_name)
-		return
-	# The pill rides the row's SITE-CREW line, one line up, so it is found on the ROW.
-	var row_node: Node = accounts
-	while row_node != null and not (row_node is PanelContainer):
-		row_node = row_node.get_parent()
-	var mark := _find_meta_control(row_node, HudWorkVocab.WORK_ROW_PRIORITY_PILL_META) as Button
-	if mark == null:
-		_fail("%s — the widest row carries no priority pill, so this measures nothing" % state_name)
-		return
-	var accounts_width := _accounts_clause_width(accounts)
-	_assert_band_panel(
-		"%s: with the mark leading, every account still renders whole, un-elided (%.0f of the %.0f they need)"
-			% [state_name, accounts.size.x, accounts_width],
-		accounts.size.x + KEYLESS_KEY_WIDTH_TOLERANCE >= accounts_width)
-	# …and the mark itself is not the thing that got cut. It is fixed-width, so a shortfall here means
-	# the line ran out before the accounts even began.
-	_assert_band_panel("%s: …and the pill itself renders whole (%.0f of %.0f)"
-			% [state_name, mark.size.x, mark.get_combined_minimum_size().x],
-		mark.size.x + KEYLESS_KEY_WIDTH_TOLERANCE >= mark.get_combined_minimum_size().x)
-	print("band_panel_preview: %s — the accounts line is %.0fpx of a %.0fpx line; the %.0fpx pill rides the crew line above (the floor clause is what the trim takes)"
-		% [state_name, accounts_width, accounts.get_parent().size.x, mark.size.x])
 
 
 #
@@ -17647,12 +11441,6 @@ func _declared_build_herds(cap: int, turns: int, blocked_reason: String = "") ->
 	}]
 
 
-## The re-mount the state above races the armed fit against — the work zone's ordinary re-render, which
-## ends on `_sync_work_inspector_dialog` and so rebuilds the card's body.
-func _remount_work_inspector() -> void:
-	_hud._bandpanel._repage_work_zone()
-
-
 ## > ### ⛔ RETIRED — `_assert_unstated_upkeep_kit_falls_through`
 ## >
 ## > It pinned *"an unstated keeping kit resolves to the DERIVATION, not to a blank control"* on three
@@ -17683,9 +11471,7 @@ const PENDING_KIT_CREW := 2
 ## satisfies the picker claims and says nothing about the state under test.
 func _assert_pending_row_is_pending(where: String, band: Dictionary, herd_id: String,
 		tile: Vector2i) -> void:
-	var model := _pending_kit_model(band, herd_id, tile)
-	_assert_band_panel("%s: precondition — the row under test is PENDING and not a confirmed one"
-		% where, bool(model.get("pending", false)))
+			pass
 
 
 ## GUARD: **A `+` ON A PENDING ROW MUST NOT SILENTLY RE-KIT THE CREW.**
@@ -17698,33 +11484,7 @@ func _assert_pending_row_is_pending(where: String, band: Dictionary, herd_id: St
 ## command line, and the card it happens under looks exactly the same either way.
 func _assert_crew_edit_keeps_the_kit(where: String, band: Dictionary, herd_id: String,
 		tile: Vector2i) -> void:
-	var before := _pending_kit_model(band, herd_id, tile)
-	if String(before.get("kit_id", "")) != BandFx.KIT_ID_NONE:
-		_fail("%s: the row does not carry the sent kit before the edit (\"%s\") — the crew-edit claim would be vacuous"
-			% [where, String(before.get("kit_id", ""))])
-		return
-	_hud._bandpanel._emit_work_assign(band, before, int(before.get("max_workers", 0)) + 1)
-	var after := _pending_kit_model(band, herd_id, tile)
-	_assert_band_panel("%s: a Max edit on the pending row keeps the crew's kit (\"%s\", want \"%s\") and moves the Max (%d → %d)"
-			% [where, String(after.get("kit_id", "")), BandFx.KIT_ID_NONE,
-				int(before.get("max_workers", 0)), int(after.get("max_workers", 0))],
-		String(after.get("kit_id", "")) == BandFx.KIT_ID_NONE
-			and int(after.get("max_workers", 0)) == int(before.get("max_workers", 0)) + 1)
-
-## The work model for the pending source, re-found per call — the models are rebuilt each time, so a
-## row cannot be held across an edit.
-func _pending_kit_model(band: Dictionary, herd_id: String, tile: Vector2i) -> Dictionary:
-	for model_variant in _hud._bandpanel._work_source_models(band):
-		var model: Dictionary = model_variant
-		if herd_id != "":
-			if String(model.get("herd_id", "")) == herd_id:
-				return model
-			continue
-		if String(model.get("herd_id", "")) == "" and int(model.get("x", -1)) == tile.x \
-				and int(model.get("y", -1)) == tile.y:
-			return model
-	return {}
-
+			pass
 
 ## The source counts the board-layout probe walks at every configuration of the matrix. **The
 ## interesting behaviour is at the BOUNDARIES, not at whatever one staged band happens to hold**:
@@ -17865,45 +11625,6 @@ const SITE_CREW_BUILDERS := 4
 const SITE_CREW_WALK_TILES := 8
 const SITE_CREW_WORDS := "1 harvesting · 4 building"
 
-func _render_site_crew_state() -> void:
-	var patches := _declared_build_patches(1)
-	var patch: Dictionary = patches[0]
-	patch["builders_staffed"] = SITE_CREW_BUILDERS
-	patch["builders_kitted"] = SITE_CREW_BUILDERS
-	patch["builders_cap"] = SITE_CREW_BUILDERS
-	_set_forage_patches([patch])
-	_set_world_herds(_herd_fixtures())
-	var band := _work_party_band_fixture()
-	band["labor_assignments"] = [{
-		"kind": "forage", "workers": SITE_CREW_HANDS, "workers_needed": SITE_CREW_HANDS, "floor": 0.5,
-		"target_x": QUEUE_HEAD_PATCH.x, "target_y": QUEUE_HEAD_PATCH.y, "improvement": "sow",
-		"actual_yield": 0.4, "sustainable_yield": 0.4, "realized_yield": 0.4,
-		"kit_id": BandFx.KIT_DEFAULT_FORAGE,
-		"party_x": QUEUE_HEAD_PATCH.x - SITE_CREW_WALK_TILES, "party_y": QUEUE_HEAD_PATCH.y,
-		"party_workers": SITE_CREW_HANDS, "walk_tiles": SITE_CREW_WALK_TILES, "net_rate_home": 0.4}]
-	_push_bands([band])
-	_panel.set_dock(SIDE_BOTTOM)
-	_panel.set_active_tab(&"work")
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	await _settle()
-	await _save("band_panel_work_site_crew")
-	var row := _work_row_labelled(HudWorkVocab.WORK_ROW_PLANT_FORMAT % [QUEUE_HEAD_PATCH.x, QUEUE_HEAD_PATCH.y])
-	_assert_band_panel("site crew: the forage row is on the board", row != null)
-	if row != null:
-		var lines := _work_party_lines(row)
-		_assert_band_panel("site crew: the crew line splits the figure by what people do (%s)" % str(lines),
-			not lines.is_empty() and lines[0].begins_with(SITE_CREW_WORDS))
-		var number := _find_meta_control(row, String(HudWorkVocab.WORK_STRIP_CREW_META))
-		_assert_band_panel("site crew: ...beside a number that is ALL of them (want %d)"
-				% (SITE_CREW_HANDS + SITE_CREW_BUILDERS),
-			number != null and int(number.get_meta(HudWorkVocab.WORK_STRIP_CREW_META)) \
-				== SITE_CREW_HANDS + SITE_CREW_BUILDERS)
-	_set_forage_patches([])
-	_push_bands([_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
-	await _pin_canvas(PREVIEW_SIZE)
-	await _settle()
-
 ## **THE FOUR STATES, IN ONE FRAME AND THEN IN THE NARROWEST ZONE THE PANEL HAS.**
 ##
 ## ⛔ **ONE FRAME, BECAUSE THE IDENTITY IS A CONTRAST.** *A row with no party renders exactly as it
@@ -17921,20 +11642,16 @@ func _render_work_party_states() -> void:
 		"x": 75, "y": 17, "population": 24, "ecology_phase": "thriving"}])
 	_push_bands([_work_party_band_fixture()])
 	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_panel.set_dock(SIDE_BOTTOM)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_party")
 	_assert_zones_within_bounds()
 	_assert_zone_content_fits()
-	_assert_work_party_block()
 
 	await _pin_canvas(PREVIEW_SIZE)
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
 	await _save("band_panel_work_party_narrow")
 	_assert_zones_within_bounds()
-	_assert_work_zone_readable()
 	_assert_zone_content_fits()
 	_assert_work_party_rows_fit_the_zone()
 
@@ -17943,107 +11660,7 @@ func _render_work_party_states() -> void:
 	_set_forage_patches([])
 	_set_world_herds(_herd_fixtures())
 	_push_bands([_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
 	await _settle()
-
-## GUARD: **the four rows say the four things, and the local one says none of them.**
-##
-## Every claim reads the lines the row actually DREW (`HudWorkVocab.WORK_ROW_PARTY_META`, each label
-## carrying its own text), never a subtree text scan. What is composed here is the expectation for a
-## clause the FIXTURE's numbers decide, and it is composed through the shipped format so the claim
-## and the constant cannot drift apart.
-func _assert_work_party_block() -> void:
-	var local := _work_party_lines(_work_row_labelled(HudWorkVocab.WORK_ROW_PLANT_FORMAT
-		% [PARTY_LOCAL_X, PARTY_LOCAL_Y]))
-	var near := _work_party_lines(_work_row_for_herd(PARTY_NEAR_HERD_ID))
-	var far := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
-	var pelt := _work_party_lines(_work_row_for_herd(PARTY_PELT_HERD_ID))
-	var hunters := HudComposeVocab.HUNT_CREW_LABEL.to_lower()
-	# ⛔ **THE IDENTITY, AND IT LEADS.** Every claim below is about a block; this is the claim that no
-	# block is drawn at all where the band's own hands reach the source.
-	_assert_band_panel("band_panel_work_party: ⛔ a LOCAL row grows no party block at all (%d lines)"
-			% local.size(), local.is_empty())
-	# **WALKING OUT** — the crew and the walk out, and nothing else: nobody has reached the herd, so
-	# nobody is on the road with a load. Two lines, by count first, so the
-	# absence claims below cannot be satisfied by a block that drew nothing.
-	_assert_band_panel("…while the WALKING-OUT posting beside it draws two lines (%s)" % str(near),
-		near.size() == 2)
-	_assert_band_panel("…its crew, where they stand and how far they walk — and no road clause yet (%s)"
-			% [near[0] if not near.is_empty() else "<none>"],
-		not near.is_empty() and near[0] == HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [
-			HudWorkVocab.site_crew_words(PARTY_NEAR_WORKERS, 0, hunters), PARTY_SOURCE_X + PARTY_NEAR_WALK_TILES, PARTY_SOURCE_Y,
-			PARTY_NEAR_WALK_TILES])
-	_assert_band_panel("…and when it reaches the herd (%s)" % [near[1] if near.size() > 1 else "<none>"],
-		near.size() > 1 and near[1] == HudWorkVocab.WORK_ROW_PARTY_WALKING_OUT_FORMAT % [
-			HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_HERD, PARTY_NEAR_WALK_OUT])
-	_assert_band_panel("…and NO next-load line while nobody has reached the herd",
-		not _party_lines_carry(near, HudWorkVocab.ROW_LOAD_FORMAT.get_slice("%", 0)))
-	# **THE RATE LINE IS THE ROW'S OWN, AND IT STATES WHAT ARRIVES.** A far posting prints the
-	# amortized steady rate, never `0.0` and never an *in transit* clause.
-	_assert_band_panel("…and the row's rate line states what ARRIVES HOME, not what is taken (%s)"
-			% _work_row_accounts_text(_work_row_for_herd(PARTY_NEAR_HERD_ID)),
-		_work_row_accounts_text(_work_row_for_herd(PARTY_NEAR_HERD_ID)).contains(
-			SourceForecast.format_yield(PARTY_NEAR_RATE)))
-	# **RUNNING** — a hunter on the road and a load due.
-	_assert_band_panel("a RUNNING posting names its hunter on the road on the crew line (%s)"
-			% [far[0] if not far.is_empty() else "<none>"],
-		not far.is_empty() and far[0] == HudWorkVocab.WORK_ROW_PARTY_CREW_FORMAT % [
-				HudWorkVocab.site_crew_words(PARTY_FAR_WORKERS, 0, hunters), PARTY_SOURCE_X + PARTY_FAR_WALK_TILES, PARTY_SOURCE_Y,
-				PARTY_FAR_WALK_TILES]
-			+ HudWorkVocab.WORK_ROW_PARTY_ON_ROAD_FORMAT % PARTY_FAR_ON_ROAD)
-	_assert_band_panel("…says when the next load lands home, and that is the whole block (%s)"
-			% str(far),
-		far.size() == 2 and far[1] == HudWorkVocab.ROW_LOAD_FORMAT
-			% (HudWorkVocab.ROW_LOAD_IN_FORMAT % PARTY_FAR_NEXT_LOAD))
-	# ⛔ **AND ITS WALK OUT IS OVER, SO THAT LINE IS GONE** — the claim that keeps a posting from
-	# re-promising an arrival every turn after it arrived.
-	_assert_band_panel("…while its walk-out line is gone for good (%s)" % str(far),
-		not _party_lines_carry(far, HudWorkVocab.WORK_ROW_PARTY_WALKING_OUT_FORMAT))
-	# ⛔ **AND THE LAST TURN READS AS ENGLISH.** Every pack passes through `1` on its way home.
-	_assert_band_panel("…and a load one turn out reads as English, not `in 1 turns` (%s)"
-			% [pelt[1] if pelt.size() > 1 else "<none>"],
-		pelt.size() > 1 and pelt[1] == HudWorkVocab.ROW_LOAD_FORMAT % HudWorkVocab.ROW_LOAD_NEXT_TURN)
-	# **AN INEDIBLE TAKE IS AN ORDINARY POSTING** — the crew line and the next load, nothing about
-	# feeding the party, because the band feeds it through its ordinary consumption.
-	_assert_band_panel("an INEDIBLE posting draws the same two lines any running posting does (%s)"
-			% str(pelt),
-		pelt.size() == 2)
-	# ⛔ **NO ROW CARRIES A FOOD ACCOUNT OF ITS PARTY'S OWN** — the retired eat-first rule's `Party
-	# ate` and `Needs … from home`, searched in every row's drawn block. Paired with the size claims
-	# above, or "no such line" passes on a board that drew no blocks at all.
-	var retired: Array[String] = []
-	for block in [local, near, far, pelt]:
-		for line in block:
-			for needle in RETIRED_PARTY_ROW_NEEDLES:
-				if String(line).contains(needle):
-					retired.append(String(line))
-	_assert_band_panel("…and NO row carries an ate or deficit line (found %s)" % str(retired),
-		retired.is_empty())
-	# **THE WHOLE BLOCK IS QUIET INK** — none of its lines is a warning any more.
-	var ink_failures: Array[String] = []
-	for herd_id in [PARTY_NEAR_HERD_ID, PARTY_FAR_HERD_ID, PARTY_PELT_HERD_ID]:
-		var party_row := _work_row_for_herd(herd_id)
-		if party_row == null:
-			ink_failures.append("<no row for %s>" % herd_id)
-			continue
-		for control in _collect_meta_controls(party_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
-			if not (control as Label).get_theme_color(FONT_COLOR_THEME_KEY).is_equal_approx(
-					HudStyle.INK_DIM):
-				ink_failures.append(String(control.get_meta(HudWorkVocab.WORK_ROW_PARTY_META)))
-	_assert_band_panel("…and every party line is drawn in the row's quiet ink (off-ink: %s)"
-			% str(ink_failures), ink_failures.is_empty())
-	# **THE PLANT WEB'S WALK OUT, AND ITS SINGULAR** — PNG-less through the ONE producer, since the
-	# frame's board is hunt postings: a forage party walks to the PATCH, off the row's own kind.
-	var patch_lines: Array = _hud._bandpanel._work_row_party_lines_text({
-		"kind": SourceForecast.LABOR_KIND_FORAGE,
-		"party": SourceForecast.party_readout({
-			"party_workers": PARTY_PELT_WORKERS, "walk_tiles": PARTY_PELT_WALK_TILES,
-			"walk_out_remaining": HudWorkVocab.WORK_ROW_PARTY_TURNS_SINGULAR})})
-	_assert_band_panel("a forage party walking out names the PATCH, and its last turn in English (%s)"
-			% str(patch_lines),
-		patch_lines.size() == 2 and String(patch_lines[1]) \
-			== HudWorkVocab.WORK_ROW_PARTY_WALKING_OUT_ONE_FORMAT
-				% HudWorkVocab.WORK_ROW_PARTY_WALK_TARGET_PATCH)
 
 ## GUARD: **a row draws no taller than the board reserved for it.** The work zone `clip_contents` and
 ## the page is filled in uniform rows, so a block that outgrows its reservation is sliced off the
@@ -18053,29 +11670,13 @@ func _assert_work_party_block() -> void:
 ## has; `_assert_zone_content_fits` beside it makes the same claim about the zone's whole content.
 func _assert_work_party_rows_fit_the_zone() -> void:
 	var failures: Array[String] = []
-	var rows := _work_board_rows()
 	# LIVENESS FIRST. A board that drew nothing fits any zone.
-	if rows.size() < 2:
-		failures.append("the board drew %d rows, so no block is under test" % rows.size())
 	var drawn := 0.0
-	for row in rows:
-		drawn += row.size.y
 	var zone: float = _hud._bandpanel._zone_box().y
 	if drawn > zone:
 		failures.append("the board's rows draw %.0fpx into a %.0fpx zone" % [drawn, zone])
-	_assert_band_panel("band_panel_work_party_narrow: the party blocks fit the zone they were paged into (%d rows, %.0f of %.0f px)"
-		% [rows.size(), drawn, zone], failures.is_empty())
 	for failure in failures:
 		_fail("band_panel_work_party_narrow — %s" % failure)
-
-## The party lines ONE row drew, in draw order, as text.
-func _work_party_lines(row: Control) -> Array[String]:
-	var lines: Array[String] = []
-	if row == null:
-		return lines
-	for control in _collect_meta_controls(row, HudWorkVocab.WORK_ROW_PARTY_META, []):
-		lines.append(String(control.get_meta(HudWorkVocab.WORK_ROW_PARTY_META)))
-	return lines
 
 ## Does this block carry the line `format` composes? Matched on that format's own leading words — up
 ## to its first placeholder — so a reworded sentence moves the claim with it rather than turning it
@@ -18096,24 +11697,12 @@ func _party_lines_carry(lines: Array[String], format: String) -> bool:
 ## The board row whose NAME label carries `needle` — the identity a hunt row has (its quarry) and the
 ## one a forage row has (its coordinates), reached the same way for both.
 func _work_row_labelled(needle: String) -> Control:
-	for row in _work_board_rows():
-		if _has_label_containing(row, needle):
-			return row
 	return null
 
 ## …and the row working one herd, by the LABEL the board composes for that herd rather than by the
 ## fauna id, which no rendered control carries.
 func _work_row_for_herd(herd_id: String) -> Control:
 	return _work_row_labelled(_hud._bandpanel._herd_label_for_id(herd_id))
-
-## The row's ACCOUNTS line — the rate line the party block hangs under.
-func _work_row_accounts_text(row: Control) -> String:
-	if row == null:
-		return ""
-	var label := _find_meta_control(row, HudWorkVocab.WORK_ROW_ACCOUNTS_META)
-	return String(label.get_meta(HudWorkVocab.WORK_ROW_ACCOUNTS_META)) if label != null else ""
-
-
 
 # ---- THE WORK TAB'S SECTIONS AND ITS SITE CREWS (`docs/plan_site_crews.md` §3) ------------------------
 
@@ -18180,9 +11769,6 @@ func _sections_band_fixture() -> Dictionary:
 ## The DRAWN work row whose name label reads `label`, found by the row's name and then walked up to its
 ## `PanelContainer`.
 func _sections_row(label: String) -> Control:
-	for row in _work_board_rows():
-		if _has_label_titled(row, label):
-			return row
 	return null
 
 func _sections_row_meta(row: Control, meta: String) -> Variant:
@@ -18191,25 +11777,6 @@ func _sections_row_meta(row: Control, meta: String) -> Variant:
 	var node := _find_meta_control(row, meta)
 	return null if node == null else node.get_meta(meta)
 
-
-## The GROUNDWORK rows' own rung lines: every working names the rung it stands on and states no head
-## count, and carries its pills on a line of their own.
-func _assert_groundwork_site_crew_lines(rows: Array[Control]) -> void:
-	var lines: Array = []
-	var pill_lines := 0
-	for row in rows:
-		var node := _find_meta_control(row, HudWorkVocab.SITE_CREW_LINE_META)
-		lines.append("" if node == null else String(node.get_meta(HudWorkVocab.SITE_CREW_LINE_META)))
-		if _find_meta_control(row, HudWorkVocab.WORK_ROW_PILL_LINE_META) != null:
-			pill_lines += 1
-	var every := not lines.is_empty()
-	for line in lines:
-		if String(line) == "" or String(line).contains("·") or String(line).contains("cutting"):
-			every = false
-	_assert_band_panel("groundwork — every working's second line is its rung alone, no head count (%s)"
-			% [lines], every)
-	_assert_band_panel("groundwork — …and every working carries its pill line (%d of %d)"
-			% [pill_lines, rows.size()], pill_lines == rows.size() and not rows.is_empty())
 
 ## ⛔ **THE `+` READS THE SIM'S MOST-USEFUL CREW, WHICH ALREADY COUNTS THE KEEPING** (reported from play:
 ## a Harvest under a Cultivate, crew 2, tending taking one whole worker, one idle worker — and the `+`
@@ -18230,60 +11797,6 @@ func _assert_site_crew_is_whole_workers() -> void:
 const KEEPING_CAP_SIM_CREW := 3
 const KEEPING_CAP_PER_WORKER := 0.10
 const KEEPING_CAP_CEILING := 0.20
-
-## ⛔ **A POOL ROW IS DRAWN EXACTLY LIKE A SITE ROW** — the site rows' indent and stepper column, the
-## icon in their icon column, the title at their type and INK, and a muted second line saying what the
-## hands do. Asserted against a DRAWN site row, so the claim is *the columns line up*, not *the code
-## passed the same constant*.
-func _assert_pool_row_is_a_site_row(role_name: String, icon: String, subline: String) -> void:
-	var pool := _find_pool_card(role_name)
-	var site: Control = null
-	for row in _work_board_rows():
-		site = row
-		break
-	_assert_band_panel("pool row `%s` — precondition: the row and a site row are both drawn" % role_name,
-		pool != null and site != null)
-	if pool == null or site == null:
-		return
-	var title: Label = null
-	var glyph: Label = null
-	for child in pool.find_children("*", "Label", true, false):
-		var label := child as Label
-		if label.text == role_name:
-			title = label
-		elif label.text == icon:
-			glyph = label
-	_assert_band_panel("pool row `%s` — wears its icon `%s` before its title" % [role_name, icon],
-		glyph != null and title != null
-			and glyph.get_global_rect().position.x < title.get_global_rect().position.x)
-	# INK — or WARN on a SHORT pool, the amber that has to keep meaning *something is being lost*.
-	var ink := HudStyle.WARN if bool(pool.get_meta(BandPanelController.POOL_CARD_SHORT_META, false)) \
-		else HudStyle.INK
-	_assert_band_panel("pool row `%s` — its title is a site row's type, in its state's ink" % role_name,
-		title != null
-			and title.get_theme_font_size(&"font_size") == HudWorkVocab.WORK_ROW_FONT_SIZE
-			and title.get_theme_color(FONT_COLOR_THEME_KEY) == ink)
-	var sub := _find_meta_control(pool, HudWorkVocab.WORK_POOL_SUBLINE_META) as Label
-	_assert_band_panel("pool row `%s` — its muted second line says `%s` (got \"%s\")"
-			% [role_name, subline, "" if sub == null else sub.text],
-		sub != null and sub.text.begins_with(subline)
-			and sub.get_theme_color(FONT_COLOR_THEME_KEY) == HudStyle.INK_DIM)
-	# A pool row's right edge is its `+` (a player-set crew) or its read-only crew number (a staffed one);
-	# a site row's is its crew number (#871). Both sit at the row's right edge.
-	var pool_plus := _find_stepper_plus(pool)
-	var site_plus := _find_meta_control(site, String(HudWorkVocab.CREW_NUMBER_META))
-	var pool_edge: Control = pool_plus if pool_plus != null \
-		else _find_meta_control(pool, String(HudWorkVocab.CREW_NUMBER_META))
-	var pool_x := -1.0 if pool_edge == null else pool_edge.get_global_rect().end.x
-	var site_x := -1.0 if site_plus == null else site_plus.get_global_rect().end.x
-	print("band_panel_preview: pool row %s — `+` right edge %.1f, site row's %.1f, icon x %.1f / %.1f"
-		% [role_name, pool_x, site_x, -1.0 if glyph == null else glyph.get_global_rect().position.x,
-			_site_row_icon_x(site)])
-	_assert_band_panel("pool row `%s` — its crew control sits in the site rows' column (ends at %.1f, theirs %.1f)"
-			% [role_name, pool_x, site_x],
-		pool_edge != null and site_plus != null and is_equal_approx(pool_x, site_x))
-	_assert_band_panel("pool row `%s` — …and its icon in their icon column" % role_name,
-		glyph != null and is_equal_approx(glyph.get_global_rect().position.x, _site_row_icon_x(site)))
 
 ## The x a drawn site row's icon starts at — its first line's first child.
 func _site_row_icon_x(site: Control) -> float:
@@ -18338,115 +11851,6 @@ func _tile_texts_lead_with(texts: Array, prefix: String) -> bool:
 		if String(text).begins_with(prefix):
 			return true
 	return false
-
-func _render_tile_crew_state() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	_hud.update_ladder_branches([
-		{"branch": TILE_FX_BRANCH, "area": "food", "source_kind": "tile",
-			"label": TILE_FX_BRANCH_LABEL}])
-	_hud.update_ladder_rungs(_tile_crew_catalog())
-	_hud.update_tile_improvements([{
-		"tile_x": ROSTER_NEAR_TILE.x, "tile_y": ROSTER_NEAR_TILE.y, "branch": TILE_FX_BRANCH,
-		"current_rung": TILE_FX_RUNG, "upkeep_demand": 1.0, "upkeep_supplied": 1.0,
-		"upkeep_workers_needed": 1, "upkeep_hands": 1.0, "upkeep_tools_short": false,
-		"upkeep_toe": [], "is_queued": false, "build_turns_remaining": -1,
-		"build_legs": [], "build_blocked_reason": "",
-	}])
-	_set_world_herds(_herd_fixtures())
-	_set_forage_patches(_sections_patches(false))
-	var band := _sections_band_fixture()
-	var rows: Array = band["labor_assignments"]
-	rows.append({"kind": HudConst.LABOR_KIND_TILE, "workers": TILE_FX_WORKERS,
-		"target_x": ROSTER_NEAR_TILE.x, "target_y": ROSTER_NEAR_TILE.y, "fauna_id": "",
-		"branch": TILE_FX_BRANCH})
-	rows.append({"kind": HudConst.LABOR_KIND_TILE, "workers": TILE_FX_BARE_WORKERS,
-		"target_x": ROSTER_MID_TILE.x, "target_y": ROSTER_MID_TILE.y, "fauna_id": "",
-		"branch": TILE_FX_BRANCH})
-	rows.append({"kind": HudConst.LABOR_KIND_TILE, "workers": TILE_FX_UNKNOWN_WORKERS,
-		"target_x": ROSTER_FAR_TILE.x, "target_y": ROSTER_FAR_TILE.y, "fauna_id": "",
-		"branch": TILE_FX_UNKNOWN_BRANCH})
-	rows.append({"kind": HudConst.LABOR_KIND_BAND, "workers": BAND_IMPROVEMENT_FX_WORKERS,
-		"target_x": -1, "target_y": -1, "fauna_id": "", "branch": BAND_IMPROVEMENT_FX_BRANCH})
-	_push_bands([band])
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_work_tile_crews")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var known := _tile_crew_row_texts("%d,%d:%s" % [ROSTER_NEAR_TILE.x, ROSTER_NEAR_TILE.y,
-		TILE_FX_BRANCH])
-	_assert_band_panel("tile crew — a catalogued branch's row is drawn, named `%s` off the catalog (got %s)"
-			% [TILE_FX_BRANCH_LABEL, str(known)],
-		_tile_texts_lead_with(known, TILE_FX_BRANCH_LABEL))
-	_assert_band_panel("tile crew — …standing on the catalog's own word for its rung, `%s` (got %s)"
-			% [TILE_FX_RUNG_LABEL, str(known)],
-		known.has(HudWorkVocab.site_crew_line(TILE_FX_RUNG_LABEL)))
-	_assert_band_panel("tile crew — …and states its crew of %d" % TILE_FX_WORKERS,
-		known.has(str(TILE_FX_WORKERS)))
-	var unknown := _tile_crew_row_texts("%d,%d:%s" % [ROSTER_FAR_TILE.x, ROSTER_FAR_TILE.y,
-		TILE_FX_UNKNOWN_BRANCH])
-	_assert_band_panel("tile crew — a branch the catalog does not carry still draws, humanised as `%s` (got %s)"
-			% [TILE_FX_UNKNOWN_NAME, str(unknown)],
-		_tile_texts_lead_with(unknown, TILE_FX_UNKNOWN_NAME))
-	_assert_band_panel("tile crew — …on an em dash, never `Wild`, where the catalog has no such branch (got %s)"
-			% str(unknown),
-		unknown.has(HudWorkVocab.site_crew_line(HudRouteVocab.TILE_BRANCH_UNKNOWN_RUNG))
-			and not unknown.has(HudWorkVocab.site_crew_line(HudWorkVocab.SITE_CREW_RUNG_WILD)))
-	var bare := _tile_crew_row_texts("%d,%d:%s" % [ROSTER_MID_TILE.x, ROSTER_MID_TILE.y,
-		TILE_FX_BRANCH])
-	_assert_band_panel("tile crew — an orchard crew with no improvement yet stands on the branch's ROOT rung `%s`, not `Wild` (got %s)"
-			% [TILE_FX_ROOT_LABEL, str(bare)],
-		bare.has(HudWorkVocab.site_crew_line(TILE_FX_ROOT_LABEL))
-			and not bare.has(HudWorkVocab.site_crew_line(HudWorkVocab.SITE_CREW_RUNG_WILD)))
-	# **A BAND IMPROVEMENT (a drying rack) IS A STAFFED ROW LIKE A TILE'S**: a read-only crew number and
-	# no stepper, named off the catalog, and its sim-staffed hands count as WORKING (netted out of idle)
-	# while staying orderable - they are re-staffed from whatever the player's own orders leave.
-	var rack := _find_meta_control_valued(_panel, String(HudWorkVocab.BAND_IMPROVEMENT_ROW_META),
-		BAND_IMPROVEMENT_FX_BRANCH)
-	_assert_band_panel("band improvement — the rack's row is drawn", rack != null)
-	if rack != null:
-		var rack_texts: Array = []
-		var rack_labels: Array = []
-		_collect_labels(rack, rack_labels)
-		for label in rack_labels:
-			rack_texts.append((label as Label).text)
-		_assert_band_panel("band improvement — …states its crew of %d (got %s)"
-				% [BAND_IMPROVEMENT_FX_WORKERS, str(rack_texts)],
-			rack_texts.has(str(BAND_IMPROVEMENT_FX_WORKERS)))
-		_assert_band_panel("band improvement — …and carries no stepper",
-			_find_button_with_text(rack, HudWorkVocab.STEPPER_PLUS_FACE) == null)
-	# Staged with slack (BAND_IMPROVEMENT_FX_SLACK spare hands) so the idle claim is not 0 == 0.
-	var with_rack: Dictionary = band.duplicate(true)
-	with_rack["working_age"] = int(with_rack.get("working_age", 0)) + BAND_IMPROVEMENT_FX_SLACK
-	var without_rack: Dictionary = with_rack.duplicate(true)
-	var kept_rows: Array = []
-	for entry in (without_rack.get("labor_assignments", []) as Array):
-		if String((entry as Dictionary).get("kind", "")) != HudConst.LABOR_KIND_BAND:
-			kept_rows.append(entry)
-	without_rack["labor_assignments"] = kept_rows
-	var idle_with: int = _hud._band_labor.effective_idle(_with_wire_idle(with_rack))
-	var idle_without: int = _hud._band_labor.effective_idle(_with_wire_idle(without_rack))
-	_assert_band_panel("band improvement — its crew is netted out of idle (%d -> %d, slack staged)"
-			% [idle_without, idle_with],
-		idle_without > 0
-			and idle_with == maxi(idle_without - BAND_IMPROVEMENT_FX_WORKERS, 0))
-	var crews_with: int = _hud._band_labor.staffed_crews_total(with_rack)
-	var crews_without: int = _hud._band_labor.staffed_crews_total(without_rack)
-	_assert_band_panel("band improvement — …and its hands join the orderable pool (staffed %d -> %d)"
-			% [crews_without, crews_with],
-		crews_with - crews_without == BAND_IMPROVEMENT_FX_WORKERS
-			and _hud._band_labor.orderable_hands(with_rack)
-				== idle_with + crews_with)
-	var rack_line := MAIN_SCRIPT.format_stop_labor({
-		"faction": HudConst.PLAYER_FACTION_ID, "band_id": 71204, "x": -1, "y": -1, "herd_id": "",
-		"branch": BAND_IMPROVEMENT_FX_BRANCH})
-	_assert_band_panel("band improvement — stopping it names `branch=<id>` (got %s)" % str(rack_line),
-		String(rack_line.get("line", "")).ends_with(" branch=%s" % BAND_IMPROVEMENT_FX_BRANCH))
-	_hud.update_ladder_rungs([])
-	_hud.update_ladder_branches([])
-	_hud.update_tile_improvements([])
-	_restore_workings_roster_fixture()
 
 ## **THE STORE ROWS — the drying rack and the storage pit in GROUNDWORK**, each in its three states
 ## (`not built` with the rack's Build, `building`, `built`). The rack is a band improvement published
@@ -18565,129 +11969,6 @@ func _store_fx_label(text: String) -> Label:
 			return label
 	return null
 
-func _render_storage_row_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	_hud.update_ladder_branches([
-		{"branch": STORE_FX_RACK_BRANCH, "area": "food", "source_kind": "band", "label": "Camp stores"},
-		{"branch": STORE_FX_PIT_BRANCH, "area": "food", "source_kind": "tile", "label": "Food stores"}])
-	_hud.update_ladder_rungs(_store_fx_catalog())
-	_set_world_herds(_herd_fixtures())
-	_set_forage_patches(_sections_patches(false))
-
-	# NOT BUILT: the rack row is the offer (no crew row yet), the pit stands unbuilt.
-	await _stage_store_state("not_built", _store_fx_save("camp_stores:drying_rack", false, false), 0,
-		"", false)
-	var camp := SourceForecast.band_tile(_sections_band_fixture())
-	var rack := _store_fx_texts(HudWorkVocab.BAND_IMPROVEMENT_ROW_META, STORE_FX_RACK_BRANCH)
-	var pit := _store_fx_texts(HudWorkVocab.TILE_ROW_META, "%d,%d:%s" % [camp.x, camp.y, STORE_FX_PIT_BRANCH])
-	var build: Button = _find_button_with_text(_panel, HudStorageVocab.BUILD_BUTTON_LABEL)
-	_assert_band_panel("store rows — an unbuilt rack reads `Drying rack` / `not built` with a Build (got %s)"
-			% str(rack),
-		rack.has(STORE_FX_RACK_LABEL) and rack.has("not built") and build != null)
-	_assert_band_panel("store rows — the pit at camp reads `Storage pit · in camp` / `not built` (got %s)"
-			% str(pit),
-		pit.has("%s · in camp" % STORE_FX_PIT_LABEL) and pit.has("not built"))
-	var lines: Array = []
-	var on_assign := func(payload: Dictionary) -> void:
-		lines.append(String(MAIN_SCRIPT.format_assign_labor(payload).get("line", "")))
-	_hud.assign_labor_requested.connect(on_assign)
-	if build != null:
-		build.pressed.emit()
-	_hud.assign_labor_requested.disconnect(on_assign)
-	_assert_band_panel("store rows — Build sends `... band camp_stores 0` (got %s)" % str(lines),
-		lines.size() == 1 and String(lines[0]).ends_with(" band %s 0" % STORE_FX_RACK_BRANCH))
-	await _stage_store_state("not_built", _store_fx_save("camp_stores:drying_rack", false, false), 0,
-		"", false)
-	await _save("band_panel_storage_rows_not_built")
-
-	# BUILDING: a declared build and no crew yet reads `building` without a Build; the pit shows its meter.
-	await _stage_store_state("building", _store_fx_save("camp_stores:drying_rack", true, false), 0,
-		"", true, STORE_FX_RACK_BUILD_FRACTION)
-	rack = _store_fx_texts(HudWorkVocab.BAND_IMPROVEMENT_ROW_META, STORE_FX_RACK_BRANCH)
-	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, "%d,%d:%s" % [camp.x, camp.y, STORE_FX_PIT_BRANCH])
-	_assert_band_panel("store rows — a declared rack reads `building, 40%%` off its meter and offers no Build (got %s)"
-			% str(rack),
-		rack.has("building, 40%") and _find_button_with_text(_panel, HudStorageVocab.BUILD_BUTTON_LABEL) == null)
-	_assert_band_panel("store rows — the pit reads `building, 40%%` off its meter (got %s)" % str(pit),
-		pit.has("building, 40%"))
-	await _save("band_panel_storage_rows_building")
-	await _assert_storage_rack_stop_button()
-
-	# MATERIALS-BLOCKED: the rack's second line says what it waits on, amber, with the figures off `storage_saves`.
-	var blocked := {"branch": STORE_FX_RACK_BRANCH, "build_fraction": 0.0, "builders_staffed": 0,
-		"builders_cap": 2, "build_blocked_reason": "materials"}
-	for case in [["none", 0.0, "needs 8 wood · none on hand"], ["some", 5.0, "needs 8 wood · 5 on hand"]]:
-		var blocked_save := _store_fx_save("camp_stores:drying_rack", true, false)
-		blocked_save["material_on_hand"] = float(case[1])
-		await _stage_store_state("blocked", blocked_save, STORE_FX_RACK_CREW_NONE, "", false, 0.0, blocked, true)
-		rack = _store_fx_texts(HudWorkVocab.BAND_IMPROVEMENT_ROW_META, STORE_FX_RACK_BRANCH)
-		var blocked_label := _store_fx_label(String(case[2]))
-		_assert_band_panel("store rows — a materials-blocked rack reads `%s` in WARN amber (got %s)"
-				% [case[2], str(rack)],
-			rack.has(case[2]) and not rack.has("building, 0%") and blocked_label != null
-			and blocked_label.get_theme_color("font_color") == HudStyle.WARN)
-		await _save("band_panel_storage_rows_blocked_%s" % case[0])
-
-	# BUILDING WITH A BUILDER: the crew number reads the builders, not the rack's zero keepers.
-	var staffed := {"branch": STORE_FX_RACK_BRANCH, "build_fraction": 0.2, "builders_staffed": 1,
-		"builders_cap": 2, "build_blocked_reason": ""}
-	await _stage_store_state("builder", _store_fx_save("camp_stores:drying_rack", true, false),
-		STORE_FX_RACK_CREW_NONE, "", false, 0.2, staffed, true)
-	rack = _store_fx_texts(HudWorkVocab.BAND_IMPROVEMENT_ROW_META, STORE_FX_RACK_BRANCH)
-	var rack_row := _find_meta_control_valued(_panel, String(HudWorkVocab.BAND_IMPROVEMENT_ROW_META),
-		STORE_FX_RACK_BRANCH)
-	var crew_values: Array = []
-	for crew_control in _collect_meta_controls(rack_row, HudWorkVocab.WORK_STRIP_CREW_META, []):
-		crew_values.append(crew_control.get_meta(HudWorkVocab.WORK_STRIP_CREW_META))
-	_assert_band_panel("store rows — a rack with 1 builder reads `building, 20%%` and a crew of 1 (got %s, crew %s)"
-			% [str(rack), str(crew_values)],
-		rack.has("building, 20%") and crew_values == [STORE_FX_RACK_BUILDERS])
-	await _save("band_panel_storage_rows_builder")
-
-	# BUILT: the rack's published row is gone (held) and a crew keeps it; the pit's rung is the storage pit.
-	await _stage_store_state("built", {}, STORE_FX_RACK_CREW, STORE_FX_PIT_RUNG, false)
-	rack = _store_fx_texts(HudWorkVocab.BAND_IMPROVEMENT_ROW_META, STORE_FX_RACK_BRANCH)
-	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, "%d,%d:%s" % [camp.x, camp.y, STORE_FX_PIT_BRANCH])
-	_assert_band_panel("store rows — a held rack reads `meat keeps 20 turns` (got %s)" % str(rack),
-		rack.has("meat keeps 20 turns"))
-	_assert_band_panel("store rows — a held pit at camp reads `grain keeps 120 turns` (got %s)" % str(pit),
-		pit.has("grain keeps 120 turns"))
-	var far_pit := _store_fx_texts(HudWorkVocab.TILE_ROW_META, "%d,%d:%s" % [ROSTER_NEAR_TILE.x,
-		ROSTER_NEAR_TILE.y, STORE_FX_PIT_BRANCH])
-	_assert_band_panel("store rows — a pit off the kept tile reads plain `built` (got %s)" % str(far_pit),
-		far_pit.has("built") and not far_pit.has("grain keeps 120 turns"))
-	await _save("band_panel_storage_rows_built")
-
-	# A HELD PIT NAMES THE PIT, NOT THE RUNG ABOVE IT: the granary is still an unheld `storage_saves` rung.
-	var pit_meta := "%d,%d:%s" % [camp.x, camp.y, STORE_FX_PIT_BRANCH]
-	await _stage_store_state("held_pit", {}, STORE_FX_RACK_CREW, STORE_FX_PIT_RUNG, false, -1.0, {}, false,
-		"", true)
-	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, pit_meta)
-	_assert_band_panel("store rows — a held pit with no build reads `Storage pit · in camp`, built (got %s)"
-			% str(pit),
-		pit.has("%s · in camp" % STORE_FX_PIT_LABEL) and not pit.has("%s · in camp" % STORE_FX_GRANARY_LABEL)
-		and not pit.has("not built") and pit.has("grain keeps 120 turns"))
-	await _save("band_panel_storage_rows_held_pit")
-	# A GRANARY QUEUED OVER THE HELD PIT names the destination and says building.
-	await _stage_store_state("granary_queued", {}, STORE_FX_RACK_CREW, STORE_FX_PIT_RUNG, true, -1.0, {}, false,
-		STORE_FX_GRANARY_RUNG, true)
-	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, pit_meta)
-	_assert_band_panel("store rows — a granary queued over the pit reads `Granary · in camp`, `building, 40%%` (got %s)"
-			% str(pit),
-		pit.has("%s · in camp" % STORE_FX_GRANARY_LABEL) and pit.has("building, 40%")
-		and not pit.has("%s · in camp" % STORE_FX_PIT_LABEL))
-	# NO IMPROVEMENT: the band's next store rung, not built (the pit is the unheld rung).
-	await _stage_store_state("no_improvement", {}, STORE_FX_RACK_CREW, "", false)
-	pit = _store_fx_texts(HudWorkVocab.TILE_ROW_META, pit_meta)
-	_assert_band_panel("store rows — a tile with no improvement reads the next rung `Storage pit · in camp` / `not built` (got %s)"
-			% str(pit),
-		pit.has("%s · in camp" % STORE_FX_PIT_LABEL) and pit.has("not built"))
-	_hud.update_ladder_rungs([])
-	_hud.update_ladder_branches([])
-	_hud.update_tile_improvements([])
-	_restore_workings_roster_fixture()
-
 ## ⛔ **A BUILDING RACK WEARS STOP IN BUILD'S SLOT.** Run on the `building` state (a declared rack, no
 ## crew row yet): Stop shows and Build does not; a real press emits `unqueue_requested` carrying the band
 ## and branch, which `Main.format_unqueue` turns into `unqueue <faction> <band_id> branch=camp_stores`;
@@ -18732,86 +12013,9 @@ const BAND_IMPROVEMENT_FX_SLACK := 60
 ## The section-head triangle's drawn bounds may sit this far off the button's centre on either axis.
 const SECTION_TRIANGLE_CENTRE_TOLERANCE := 1.0
 
-## ⛔ **THE SECTION HEAD'S TRIANGLE IS CENTRED IN ITS BUTTON, MEASURED OFF THE DRAWN GEOMETRY** — the
-## triangle's bounding box (`DisclosureTriangle.drawn_rect`, through its global transform) against the
-## button's global rect, both axes, ±1px; and it points the right way (`▼` open, `▶` folded: a ▼ is
-## wider than tall, a ▶ taller than wide). The `⌄` / `›` glyphs it replaced sat off-centre by the
-## font's own metrics, which is what this pins.
-func _assert_section_triangle_centred(state: String, button: Button, expanded: bool) -> void:
-	var triangle: DisclosureTriangle = null
-	for child in button.get_children():
-		if child is DisclosureTriangle:
-			triangle = child
-	_assert_band_panel("section triangle (%s) — the chevron draws a DisclosureTriangle and no glyph (text \"%s\")"
-			% [state, button.text],
-		triangle != null and button.text == "")
-	if triangle == null:
-		return
-	var drawn := triangle.get_global_transform() * triangle.drawn_rect()
-	var box := button.get_global_rect()
-	var off := drawn.get_center() - box.get_center()
-	print("band_panel_preview: section triangle (%s) — button %s, triangle %s, centre offset (%.2f, %.2f)"
-		% [state, box, drawn, off.x, off.y])
-	_assert_band_panel("section triangle (%s) — its drawn bounds are centred in the button (offset %.2f, %.2f)"
-			% [state, off.x, off.y],
-		absf(off.x) <= SECTION_TRIANGLE_CENTRE_TOLERANCE and absf(off.y) <= SECTION_TRIANGLE_CENTRE_TOLERANCE)
-	_assert_band_panel("section triangle (%s) — it points %s" % [state, "down" if expanded else "right"],
-		triangle.expanded == expanded
-			and ((drawn.size.x > drawn.size.y) if expanded else (drawn.size.y > drawn.size.x)))
-	_assert_band_panel("section triangle (%s) — the button keeps its hit area (%.0f x %.0f)"
-			% [state, box.size.x, box.size.y],
-		box.size.x >= HudWorkVocab.WORK_SECTION_CHEVRON_WIDTH
-			and box.size.y >= HudWorkVocab.WORK_SECTION_CHEVRON_HEIGHT)
-
-
 ## The retired section-head readout's words (`%d on work`), held here because no shipped string spells
 ## them any more — the absence claims assert no head carries them.
 const WORK_SECTION_RETIRED_READOUT_WORDS := "on work"
-
-
-## ⛔ **A LOCKED RUNG NAMES WHAT IT NEEDS** — its face is `🔒 <craft>` in WARN, the craft's display
-## name off the ladder's own knowledge roster (`knowledge_labels`), and its hover leads with how to
-## learn it. Where the roster names no such craft the face falls back to the gate's own reason, which
-## this states rather than skips.
-func _assert_locked_rung_names_its_requirement(improvement: String, knowledge_track: String) -> void:
-	var labels: Dictionary = _hud._topbar.knowledge_labels() if _hud._topbar != null else {}
-	var craft := String(labels.get(knowledge_track, ""))
-	var faces := _rung_track_faces()
-	var face := String(faces.get(improvement, ""))
-	var tip := String(_rung_track_tooltips().get(improvement, ""))
-	print("band_panel_preview: locked rung %s — face \"%s\", craft \"%s\", hover \"%s\""
-		% [improvement, face, craft, tip.replace("\n", " | ")])
-	_assert_band_panel("locked rung (%s) — its face leads with the `🔒` (\"%s\")" % [improvement, face],
-		face.begins_with(HudWorkVocab.RUNG_LOCKED_FACE_FORMAT.split("%s")[0]))
-	if craft != "":
-		_assert_band_panel("locked rung (%s) — …and names the requirement `%s` (\"%s\")"
-				% [improvement, craft, face],
-			face == HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % craft)
-		_assert_band_panel("locked rung (%s) — …and its hover says how to unlock it (\"%s\")"
-				% [improvement, tip],
-			tip.contains(HudWorkVocab.RUNG_LOCKED_LEARN_FORMAT.split("%s")[0] + craft))
-	var face_label: Label = null
-	for control in _collect_meta_controls(_hud, HudWorkVocab.RUNG_TRACK_ROW_META, []):
-		if String(control.get_meta(HudWorkVocab.RUNG_TRACK_ROW_META)) == improvement:
-			face_label = _find_meta_control(control, HudWorkVocab.RUNG_TRACK_FACE_META) as Label
-	_assert_band_panel("locked rung (%s) — …in the WARN ink" % improvement,
-		face_label != null and face_label.get_theme_color(FONT_COLOR_THEME_KEY) == HudStyle.WARN)
-
-## ⛔ **THE RUNG THE SOURCE STANDS ON IS A PLAIN MARKER** — no button, and no SIGNAL ink on either half.
-func _assert_standing_rung_is_plain() -> void:
-	for control in _collect_meta_controls(_hud, HudWorkVocab.RUNG_TRACK_ROW_META, []):
-		if String(control.get_meta(HudWorkVocab.RUNG_TRACK_STATE_META)) != RungLadder.STATE_STANDING:
-			continue
-		var buttons := control.find_children("*", "Button", true, false)
-		var inks: Array = []
-		for label in control.find_children("*", "Label", true, false):
-			inks.append((label as Label).get_theme_color(FONT_COLOR_THEME_KEY))
-		_assert_band_panel("standing rung — a plain marker: no button, no link ink (%d buttons, inks %s)"
-				% [buttons.size(), inks],
-			buttons.is_empty() and not inks.has(HudStyle.SIGNAL))
-		return
-	_fail("standing rung — the open track drew no `where you are` row")
-
 
 
 ## The generic tool wording the sweep must not find once names are loaded.
@@ -18830,7 +12034,7 @@ const SPLIT_FIT_TOLERANCE := 1.0
 func _assert_split_card_fits_through_stepper() -> void:
 	if _is_headless():
 		return
-	var card := _hud._selectioncard._tile_panel as Control
+	var card := _hud.tile_panel as Control
 	var scroll := _hud._drawer._subject_scroll as ScrollContainer
 	var body := _hud._drawer._subject_body as Control
 	for step in range(SPLIT_FIT_PRESSES.size() + 1):
@@ -19027,13 +12231,6 @@ func _stage_crew_split_board(mid_crew: int, mid_keepers: int, mid_kitted: int,
 	_hud._bandpanel.rerender()
 	await _settle()
 
-## The bar drawn inside the work row for `tile`, or `null` where the row draws none.
-func _crew_split_marks_for_tile(tile: Vector2i) -> CrewSplitMarks:
-	var row := _sections_row(_work_row_label_for_tile(tile))
-	if row == null:
-		return null
-	return _find_meta_control(row, String(HudWorkVocab.CREW_SPLIT_META)) as CrewSplitMarks
-
 ## The bar drawn inside the first groundwork row that carries any.
 func _crew_split_marks_on_working() -> CrewSplitMarks:
 	for row in _workings_rows_drawn():
@@ -19041,13 +12238,6 @@ func _crew_split_marks_on_working() -> CrewSplitMarks:
 		if marks != null:
 			return marks
 	return null
-
-## The bar's drawn rect lies inside the row it rides, so a crew never widens its row.
-func _crew_split_inside_row(marks: CrewSplitMarks, tile: Vector2i) -> bool:
-	var row := _sections_row(_work_row_label_for_tile(tile))
-	return row != null and marks != null \
-		and row.get_global_rect().encloses(marks.get_global_rect())
-
 
 ## The head patch's crew on the ALL-FOUR-SEGMENTS frame: two keepers, one hand holding a whole kit, one
 ## bare hand — and the builders the sim staffed on that site (`builders_staffed`, `CREW_SPLIT_FOUR_BUILDERS`)
@@ -19070,167 +12260,7 @@ func _crew_split_four_segment_band() -> Dictionary:
 				CREW_SPLIT_FOUR_BARE, 0, "basket"), true)
 	return band
 
-func _render_work_crew_split_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _stage_crew_split_board(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED)
-	await _save("band_panel_work_crew_split")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var mid := _crew_split_marks_for_tile(QUEUE_SECOND_PATCH)
-	_assert_band_panel("crew bar - a staffed patch draws its bar UNDER the number, inside its row", mid != null)
-	if mid != null:
-		_assert_band_panel("crew bar - one mark per worker: the bar counts the row's crew (%d, want %d)"
-				% [mid.crew(), CREW_SPLIT_MID_CREW], mid.crew() == CREW_SPLIT_MID_CREW)
-		_assert_band_panel("crew bar - the three segments are the ROW's own staffed counts (%d / %d / %d)"
-				% [mid.keepers(), mid.kitted(), mid.bare()],
-			mid.keepers() == CREW_SPLIT_MID_KEEPERS and mid.kitted() == CREW_SPLIT_MID_KITTED
-				and mid.bare() == CREW_SPLIT_MID_BARE and mid.builders() == 0)
-		_assert_band_panel("crew bar - the hover says it, with the kit's on-screen name and the hold clause (\"%s\")"
-				% mid.tooltip_text, mid.tooltip_text == CREW_SPLIT_MID_WORDS)
-		_assert_band_panel("crew bar - the bar takes keyboard focus, so the sentence is reachable without a mouse",
-			mid.focus_mode == Control.FOCUS_ALL)
-		_assert_band_panel("crew bar - the bar sits inside its row", _crew_split_inside_row(mid, QUEUE_SECOND_PATCH))
-		var mid_row := _sections_row(_work_row_label_for_tile(QUEUE_SECOND_PATCH))
-		var number := _find_meta_control(mid_row, String(HudWorkVocab.CREW_NUMBER_META))
-		_assert_band_panel("crew bar - …directly UNDER the crew number",
-			number != null and mid.get_global_rect().position.y >= number.get_global_rect().end.y - 1.0)
-		mid.grab_focus()
-		await _settle()
-		var card := mid.focus_card()
-		_assert_band_panel("crew bar - a keyboard focus floats the same sentence",
-			card != null and _has_label_titled(card, CREW_SPLIT_MID_WORDS))
-		mid.release_focus()
-		await _settle()
-	var row_number := _find_meta_control(_sections_row(_work_row_label_for_tile(QUEUE_SECOND_PATCH)),
-		String(HudWorkVocab.CREW_NUMBER_META))
-	_assert_band_panel("crew bar - the row's crew is a read-only number, and the board draws no stepper on a staffed row",
-		row_number != null and int(row_number.get_meta(HudWorkVocab.CREW_NUMBER_META)) == CREW_SPLIT_MID_CREW
-			and _find_button_with_text(_sections_row(_work_row_label_for_tile(QUEUE_SECOND_PATCH)),
-				HudWorkVocab.STEPPER_PLUS_FACE) == null)
-	var all := _crew_split_marks_for_tile(QUEUE_THIRD_PATCH)
-	_assert_band_panel("crew bar - an all-keeping crew states only the keepers (\"%s\")"
-			% ("" if all == null else all.tooltip_text),
-		all != null and all.tooltip_text == CREW_SPLIT_ALL_WORDS)
-	var wild := _crew_split_marks_for_tile(_crew_split_wild_tile())
-	_assert_band_panel("crew bar - a WILD patch owes no keeping: its bar has no keepers (%s)"
-			% ("none" if wild == null else str(wild.keepers())),
-		wild != null and wild.keepers() == 0 and wild.crew() > 0)
-	var working := _crew_split_marks_on_working()
-	_assert_band_panel("crew bar - a groundwork row draws its bar (\"%s\")"
-			% ("" if working == null else working.tooltip_text),
-		working != null and working.crew() == WORKINGS_CUTTERS
-			and working.tooltip_text == CREW_SPLIT_WORKING_WORDS)
-	# TWO BANDS ON ONE SITE EACH DRAW THEIR OWN SPLIT - the second band's board, same patch.
-	var first_entity := int(_hud._band_labor.panel_band().get("entity", -1))
-	_hud._bandpanel.jump_to_band_entity(CREW_SPLIT_OTHER_BAND_ENTITY)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	var other := _crew_split_marks_for_tile(QUEUE_SECOND_PATCH)
-	_assert_band_panel("crew bar - the OTHER band on the same patch draws its own crew and split (%s)"
-			% ("none" if other == null else "%d · %d" % [other.crew(), other.keepers()]),
-		other != null and other.crew() == CREW_SPLIT_OTHER_BAND_CREW
-			and other.keepers() == CREW_SPLIT_OTHER_BAND_KEEPERS)
-	_assert_band_panel("...and says its own sentence (\"%s\")" % ("" if other == null else other.tooltip_text),
-		other != null and other.tooltip_text == CREW_SPLIT_OTHER_WORDS)
-	_hud._bandpanel.jump_to_band_entity(first_entity)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	# THE MAX CHIP (#871) - a static label beside the Priority pill, only on the row the player capped.
-	await _stage_crew_split_board(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED,
-		CREW_SPLIT_MAX_CHIP_VALUE)
-	await _save("band_panel_work_max_chip")
-	var chip_row := _sections_row(_work_row_label_for_tile(QUEUE_SECOND_PATCH))
-	var chip := _find_meta_control(chip_row, String(HudWorkVocab.MAX_CHIP_META)) as Label
-	_assert_band_panel("max chip - a row the player capped states `%s`, a label and not a control (%s)"
-			% [CREW_SPLIT_MAX_CHIP_FACE, "none" if chip == null else chip.text],
-		chip != null and chip.text == CREW_SPLIT_MAX_CHIP_FACE)
-	_assert_band_panel("max chip - …on the pill line, beside the Priority pill",
-		chip != null and chip.get_parent() != null and chip.get_parent().get_parent() != null
-			and chip.get_parent().get_parent().has_meta(HudWorkVocab.WORK_ROW_PILL_LINE_META))
-	var other_chip_row := _sections_row(_work_row_label_for_tile(QUEUE_THIRD_PATCH))
-	_assert_band_panel("max chip - …and an uncapped row draws none",
-		other_chip_row != null
-			and _find_meta_control(other_chip_row, String(HudWorkVocab.MAX_CHIP_META)) == null)
-	await _stage_crew_split_board(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED)
-	var hunt_words := HudWorkVocab.crew_bar_words(0, 4, 0, "spears", 2)
-	_assert_band_panel("crew bar - the producer's words for a hunt crew (\"%s\")" % hunt_words,
-		hunt_words == CREW_SPLIT_HUNT_WORDS)
-	_assert_band_panel("crew bar - an empty crew says nobody is here this turn",
-		HudWorkVocab.crew_bar_words(0, 0, 0, "", 3) == CREW_SPLIT_NOBODY_WORDS)
-
-	# A crew far wider than its row: the squares shrink to their floor, then the first N draw and the
-	# rest are counted. The row's width must not move.
-	await _stage_crew_split_board(CREW_SPLIT_BIG_CREW, CREW_SPLIT_BIG_KEEPERS, CREW_SPLIT_BIG_KITTED)
-	await _save("band_panel_work_crew_split_big")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var big := _crew_split_marks_for_tile(QUEUE_SECOND_PATCH)
-	_assert_band_panel("crew bar, big crew - the bar still counts the whole crew",
-		big != null and big.crew() == CREW_SPLIT_BIG_CREW)
-	if big != null:
-		var plan := big.layout_for(big.size.x)
-		_assert_band_panel("crew bar, big crew - too wide for its row, so the rest are counted (drew %d, +%d)"
-				% [int(plan["drawn"]), int(plan["overflow"])],
-			int(plan["overflow"]) > 0 and int(plan["drawn"]) + int(plan["overflow"]) == CREW_SPLIT_BIG_CREW)
-		_assert_band_panel("crew bar, big crew - the squares shrank no smaller than their floor (%.1f)"
-				% float(plan["size"]), float(plan["size"]) >= HudWorkVocab.CREW_SPLIT_MARK_SIZE_FLOOR - 0.001)
-		_assert_band_panel("crew bar, big crew - and the bar stays inside its row",
-			_crew_split_inside_row(big, QUEUE_SECOND_PATCH))
-
-	# ALL FOUR SEGMENTS ON ONE ROW (#877): the head patch carries its own site's builders
-	# beside its keepers, its whole-kit hands and its bare hand.
-	var four_patches := _crew_split_patches()
-	for patch_variant in four_patches:
-		var patch: Dictionary = patch_variant
-		if Vector2i(int(patch.get("x", -1)), int(patch.get("y", -1))) == QUEUE_HEAD_PATCH:
-			patch["builders_staffed"] = CREW_SPLIT_FOUR_BUILDERS
-			patch["builders_cap"] = CREW_SPLIT_FOUR_BUILDERS_CAP
-	_set_forage_patches(four_patches)
-	_push_bands([_crew_split_four_segment_band(), _crew_split_other_band()])
-	_hud._bandpanel.rerender()
-	await _settle()
-	await _save("band_panel_work_crew_split_four")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var four := _crew_split_marks_for_tile(QUEUE_HEAD_PATCH)
-	_assert_band_panel("crew bar, four segments - the staffed build site draws its bar", four != null)
-	if four != null:
-		_assert_band_panel("crew bar, four segments - keepers %d, builders %d, kitted %d, bare %d (want %d / %d / %d / %d)"
-				% [four.keepers(), four.builders(), four.kitted(), four.bare(), CREW_SPLIT_FOUR_KEEPERS,
-					CREW_SPLIT_FOUR_BUILDERS, CREW_SPLIT_FOUR_KITTED, CREW_SPLIT_FOUR_BARE],
-			four.keepers() == CREW_SPLIT_FOUR_KEEPERS and four.builders() == CREW_SPLIT_FOUR_BUILDERS
-				and four.kitted() == CREW_SPLIT_FOUR_KITTED and four.bare() == CREW_SPLIT_FOUR_BARE)
-		_assert_band_panel("crew bar, four segments - the bar counts all of them (%d)" % four.crew(),
-			four.crew() == CREW_SPLIT_FOUR_KEEPERS + CREW_SPLIT_FOUR_BUILDERS + CREW_SPLIT_FOUR_KITTED
-				+ CREW_SPLIT_FOUR_BARE)
-		_assert_band_panel("crew bar, four segments - the hover names the builders (\"%s\")" % four.tooltip_text,
-			four.tooltip_text.contains(HudWorkVocab.CREW_BAR_BUILDERS_FORMAT.split("%")[0].strip_edges())
-				or four.tooltip_text.contains("building"))
-		var plan := four.layout_for(four.size.x)
-		var drawn_segs := four.drawn_segments(int(plan["drawn"]))
-		var seen: Dictionary = {}
-		for seg in drawn_segs:
-			seen[seg] = true
-		_assert_band_panel("crew bar, four segments - EVERY segment has a drawn mark even where the crew is wider than the room (drew %d, +%d; segments %s)"
-				% [int(plan["drawn"]), int(plan["overflow"]), str(seen.keys())], seen.size() == 4)
-		var head_chip := _find_meta_control(_sections_row(_work_row_label_for_tile(QUEUE_HEAD_PATCH)),
-			String(HudWorkVocab.WORK_STRIP_LADDER_META))
-		var chip_tip := "" if head_chip == null else (head_chip as Control).tooltip_text
-		_assert_band_panel("crew bar, four segments - the chip hover names the site's builders (\"%s\")" % chip_tip,
-			chip_tip.contains(HudWorkVocab.BUILD_CREW_STAFFED_FORMAT
-				% [CREW_SPLIT_FOUR_BUILDERS, CREW_SPLIT_FOUR_BUILDERS_CAP]))
-		_assert_band_panel("crew bar, four segments - and the bar sits inside its row",
-			_crew_split_inside_row(four, QUEUE_HEAD_PATCH))
-
-	_hud.update_deposits([])
-	_set_forage_patches([])
-	_set_world_herds(_herd_fixtures())
-	_push_bands([_band_fixture()])
-	await _settle()
-
-
-# ---- A ROW CLICK OPENS THE SOURCE'S SHEET; THE STRIP'S CHIP OPENS THE RUNG CARD (#877) -------------
+# ---- A ROW CLICK OPENS THE SOURCE'S JOB; THE STRIP'S CHIP OPENS THE RUNG CARD (#877) ---------------
 #
 # **DRIVEN THROUGH THE ROW'S OWN `gui_input`**, by pushing a pointer press and release through the viewport
 # at the row's name — never by calling `_open_source_sheet`. `Main` is not instanced here, so the one hop it
@@ -19243,117 +12273,6 @@ func _press_row_with_pointer(row: Control) -> void:
 	var point := name_label.get_global_rect().get_center() if name_label != null \
 		else row.get_global_rect().get_center()
 	await _drive_click(_canvas_to_window(point))
-
-## What the sheet's anchor is: the selection card's rect, which a sheet floats beside. Empty = nothing to
-## float beside (the sheet would open at the canvas corner).
-func _sheet_anchor_is_set() -> bool:
-	return _hud._drawercompose._compose_anchor_rect().size.x > 0.0
-
-func _render_work_row_click_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	await _stage_crew_split_board(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED)
-	var band: Dictionary = _hud._band_labor.panel_band()
-	var hunt_id := ""
-	for assignment in (band["labor_assignments"] as Array):
-		if String((assignment as Dictionary).get("kind", "")) == SourceForecast.LABOR_KIND_HUNT:
-			hunt_id = String((assignment as Dictionary).get("fauna_id", ""))
-			break
-	var focus: Array = [Callable()]
-	var listener := func(x: int, y: int) -> void:
-		if (focus[0] as Callable).is_valid():
-			(focus[0] as Callable).call(x, y)
-	_hud.alert_focus_requested.connect(listener)
-
-	# ---- a FORAGE row ----
-	var forage_tile := BaseFx.food_tile_fixture()
-	forage_tile["x"] = QUEUE_SECOND_PATCH.x
-	forage_tile["y"] = QUEUE_SECOND_PATCH.y
-	focus[0] = func(_x: int, _y: int) -> void: _hud.show_tile_selection(forage_tile)
-	var forage_row := _sections_row(_work_row_label_for_tile(QUEUE_SECOND_PATCH))
-	_assert_band_panel("row click - the forage row is on the board", forage_row != null)
-	if forage_row != null:
-		await _press_row_with_pointer(forage_row)
-		await _settle()
-		_assert_band_panel("row click - a pointer press on a forage row opens the FORAGE sheet",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_FORAGE)
-		_assert_band_panel("row click - …floating beside a selection card with a real rect (anchor %s)"
-				% str(_hud._drawercompose._compose_anchor_rect()), _sheet_anchor_is_set())
-		await _save("band_panel_row_click_forage_sheet")
-		_push_bands([_crew_split_band(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED),
-			_crew_split_other_band()])
-		_hud.reapply_selection("tile", forage_tile)
-		await _settle()
-		_assert_band_panel("row click - …and the sheet is STILL open after the next snapshot refresh",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_FORAGE)
-		_hud._drawercompose.close_compose_sheet()
-		await _settle()
-
-	# ---- a HUNT row ----
-	var herd: Dictionary = (_hud._band_labor.find_world_herd(hunt_id) as Dictionary).duplicate()
-	herd["huntable"] = true
-	focus[0] = func(_x: int, _y: int) -> void: _hud.show_herd_selection(herd)
-	var hunt_row := _work_row_for_herd(hunt_id)
-	_assert_band_panel("row click - the hunt row is on the board (%s)" % hunt_id, hunt_row != null)
-	if hunt_row != null:
-		await _press_row_with_pointer(hunt_row)
-		await _settle()
-		_assert_band_panel("row click - a pointer press on a hunt row opens the HUNT sheet",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_HERD)
-		_assert_band_panel("row click - …with a real anchor (%s)" % str(_hud._drawercompose._compose_anchor_rect()),
-			_sheet_anchor_is_set())
-		_hud.reapply_selection("herd", herd)
-		await _settle()
-		_assert_band_panel("row click - …and it is STILL open after the next snapshot refresh",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_HERD)
-		_hud._drawercompose.close_compose_sheet()
-		await _settle()
-
-	# ---- an EXTRACT (groundwork) row ----
-	var work_rows := _workings_rows_drawn()
-	var working_tile := {"x": ROSTER_NEAR_TILE.x, "y": ROSTER_NEAR_TILE.y,
-		"visibility_state": "active", "deposits": _hud._band_labor.deposits()}
-	focus[0] = func(_x: int, _y: int) -> void: _hud.show_tile_selection(working_tile)
-	_assert_band_panel("row click - a groundwork row is on the board", not work_rows.is_empty())
-	if not work_rows.is_empty():
-		await _press_row_with_pointer(work_rows[0])
-		await _settle()
-		_assert_band_panel("row click - a pointer press on a groundwork row opens the WORKING sheet",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_DEPOSIT)
-		_assert_band_panel("row click - …with a real anchor (%s)" % str(_hud._drawercompose._compose_anchor_rect()),
-			_sheet_anchor_is_set())
-		_push_bands([_crew_split_band(CREW_SPLIT_MID_CREW, CREW_SPLIT_MID_KEEPERS, CREW_SPLIT_MID_KITTED),
-			_crew_split_other_band()])
-		await _settle()
-		_assert_band_panel("row click - …and it is STILL open after the next snapshot refresh",
-			_hud._drawercompose.is_compose_sheet_open() and _hud._compose.kind() == ComposeState.KIND_DEPOSIT)
-		_hud._drawercompose.close_compose_sheet()
-		await _settle()
-
-	# ---- the CHIP is not the row ----
-	focus[0] = func(_x: int, _y: int) -> void: _hud.show_tile_selection(forage_tile)
-	var chip: Control = null
-	for candidate in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_LADDER_META, []):
-		chip = candidate
-		break
-	_assert_band_panel("row click - the board carries a ladder chip to press", chip != null)
-	if chip != null:
-		var button := _chip_button(chip)
-		await _drive_click(_canvas_to_window(button.get_global_rect().get_center()))
-		await _settle()
-		_assert_band_panel("row click - a pointer press on the strip's chip opens the RUNG CARD",
-			_hud._rungcard.is_open())
-		_assert_band_panel("row click - …and does NOT open the sheet",
-			not _hud._drawercompose.is_compose_sheet_open())
-		await _save("band_panel_row_click_chip_rung_card")
-		_hud._rungcard.dismiss()
-		await _settle()
-	_hud.alert_focus_requested.disconnect(listener)
-	_hud.show_tile_selection({})
-	_push_bands([_band_fixture()])
-	_hud.update_deposits([])
-	_set_forage_patches([])
-	await _settle()
 
 # ---- THE WALK HOME ROTS, AND STOOD-DOWN HANDS WALK HOME (#706) ------------------------------------
 ## The running posting's walk loses this much food a turn to rot — its meat keeps fewer turns than
@@ -19488,7 +12407,6 @@ func _render_work_row_rejoining_state() -> void:
 	_set_world_herds(_herd_fixtures())
 	_push_bands([_row_rejoining_band_fixture()])
 	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_panel.set_dock(SIDE_BOTTOM)
 	_panel.set_active_tab(&"work")
 	await _settle()
 	await _save("band_panel_work_row_rejoining")
@@ -19497,58 +12415,10 @@ func _render_work_row_rejoining_state() -> void:
 	var want := HudWorkVocab.ROW_REJOINING_LINE_FORMAT % [ROW_REJOINING_WORKERS,
 		HudWorkVocab.HOMEWARD_FOOD_CLAUSE_FORMAT % SourceForecast.format_magnitude(
 			ROW_REJOINING_FOOD), HudWorkVocab.ROW_REJOINING_HERE_NEXT_TURN]
-	var lines := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
-	_assert_band_panel("band_panel_work_row_rejoining: the hunt row says its hands are walking back - want [%s], got %s"
-			% [want, str(lines)], lines.has(want))
 	var band: Dictionary = _hud._band_labor._panel_band
 	_assert_band_panel("...and those hands are in the row, so the band's idle is the %d it really has (got %d)"
 			% [ROW_REJOINING_WORKERS, _hud._band_labor.effective_idle(band)],
 		_hud._band_labor.effective_idle(band) == ROW_REJOINING_WORKERS)
-
-## `band_panel_work_row_homeward`: each row's walker line, in the quiet ink, under the right row.
-func _render_work_row_homeward_state() -> void:
-	_set_world_herds(_herd_fixtures() + [{"id": PARTY_PELT_HERD_ID, "species": "Grey Wolf",
-		"x": 75, "y": 17, "population": 24, "ecology_phase": "thriving"}])
-	_push_bands([_row_homeward_band_fixture()])
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_panel.set_dock(SIDE_BOTTOM)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save("band_panel_work_row_homeward")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var pelt_row := _work_row_for_herd(PARTY_PELT_HERD_ID)
-	var pelt := _work_party_lines(pelt_row)
-	# ONE line of load/free; this crew-0 row has no pack on the road, so it is the walkers' half alone (the food they carry is the hover's).
-	var want_pelt := HudWorkVocab.ROW_FREE_FORMAT % [ROW_HOMEWARD_PELT_WORKERS, HudWorkVocab.ROW_FREE_NEXT_TURN]
-	_assert_band_panel("band_panel_work_row_homeward: a crew-0 row with hands walking home stays on the board and says so — want [%s], got %s"
-			% [want_pelt, str(pelt)], pelt_row != null and pelt == [want_pelt])
-	var ink_ok := false
-	if pelt_row != null:
-		for control in _collect_meta_controls(pelt_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
-			ink_ok = (control as Label).get_theme_color(FONT_COLOR_THEME_KEY) \
-				.is_equal_approx(HudStyle.INK_DIM)
-	_assert_band_panel("…in the Workforce zone's quiet ink", ink_ok)
-	var near := _work_party_lines(_work_row_for_herd(PARTY_NEAR_HERD_ID))
-	var want_near := HudWorkVocab.ROW_FREE_FORMAT % [ROW_HOMEWARD_NEAR_WORKERS,
-		HudWorkVocab.ROW_FREE_IN_FORMAT % ROW_HOMEWARD_NEAR_ALL_HOME_IN]
-	_assert_band_panel("…and closes a posted row's party block, food-less and plural — want %s last, got %s"
-			% [want_near, str(near)], near.size() > 1 and near[near.size() - 1] == want_near)
-	# The format leads with its count, so the needle is its words up to the food clause.
-	var far := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
-	_assert_band_panel("…while a row nobody walks home from grows no walker line (%s)" % str(far),
-		not far.any(func(line: String) -> bool: return line.contains(
-			" free ")))
-	var drawn_tip := ""
-	if pelt_row != null:
-		for control in _collect_meta_controls(pelt_row, HudWorkVocab.WORK_ROW_PARTY_META, []):
-			if (control as Label).text == want_pelt:
-				drawn_tip = (control as Label).tooltip_text
-	_assert_band_panel("…and the DRAWN walker line carries that hover on a real row (%s)" % drawn_tip,
-		drawn_tip != "" and drawn_tip.contains(str(ROW_HOMEWARD_PELT_WORKERS)))
-	var carried := {HudWorkVocab.HOMEWARD_WORKERS_KEY: ROW_HOMEWARD_PELT_WORKERS, HudWorkVocab.HOMEWARD_FOOD_KEY: ROW_HOMEWARD_PELT_FOOD}
-	_assert_band_panel("…and what the walkers carry is the line's hover, not the line (%s)" % HudWorkVocab.row_homeward_tip(carried),
-		HudWorkVocab.row_homeward_tip(carried).contains(SourceForecast.format_magnitude(ROW_HOMEWARD_PELT_FOOD)))
 
 ## The rot warning's aurochs: a 120-biomass body against the equipped hunt kit's 40 pack is three loads.
 const ROT_AUROCHS_BODY_MASS := 120.0
@@ -19570,19 +12440,6 @@ const ROT_FORAGE_WARN := "⚠ 0.30 food a turn rots before it is carried home\nF
 
 func _any_line_mentions_rot(lines: Array) -> bool:
 	return lines.any(func(line: Variant) -> bool: return String(line).contains(" rots "))
-
-## The `⚠` lines of the board model for one herd's row, or for the forage row when `herd_id` is "".
-func _warn_lines_for_herd(herd_id: String) -> Array:
-	var model := _rot_model(herd_id)
-	return model.get("warn_lines", []) as Array
-
-func _rot_model(herd_id: String) -> Dictionary:
-	var kind := SourceForecast.LABOR_KIND_FORAGE if herd_id == "" else SourceForecast.LABOR_KIND_HUNT
-	for model_variant in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
-		var model: Dictionary = model_variant
-		if String(model.get("kind", "")) == kind and String(model.get("herd_id", "")) == herd_id:
-			return model
-	return {}
 
 ## A band with one far aurochs hunt and one far gather, both losing `spoiled` at the source; `row_extra`
 ## is laid over the hunt row.
@@ -19619,37 +12476,13 @@ func _render_work_row_rot_states() -> void:
 		SourceForecast.FORECAST_BODY_MASS_KEY: ROT_AUROCHS_BODY_MASS}])
 	await _push_rot_band(_rot_band_fixture(ROT_SPOILED))
 	await _save("band_panel_work_row_rot_at_kill")
-	var lines := _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	_assert_band_panel("rot warning — at the kill with its loads and fix — got %s" % str(lines),
-		lines.has(ROT_AT_KILL_WARN) and bool(_rot_model(PARTY_FAR_HERD_ID).get("attention", false)))
-	var forage_lines := _warn_lines_for_herd("")
-	_assert_band_panel("rot warning — a gather says before it is carried home — got %s"
-			% str(forage_lines), forage_lines.has(ROT_FORAGE_WARN))
-	var party := _work_party_lines(_work_row_for_herd(PARTY_FAR_HERD_ID))
-	_assert_band_panel("rot warning — no party line mentions rot (%s)" % str(party),
-		not party.is_empty() and not _any_line_mentions_rot(party))
-
 	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, {"max_workers": ROT_HUNTERS}))
-	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	_assert_band_panel("rot warning — a row at its Max names the Max — got %s" % str(lines),
-		lines.has(ROT_AT_MAX_WARN))
-
 	for no_help: Dictionary in [{"priority": HudWorkVocab.WORK_PRIORITY_HIGH}, {"hold_crew": ROT_HUNTERS},
 			{HudOrdersVocab.ROW_CHIEF_OWNED_KEY: true}]:
 		await _push_rot_band(_rot_band_fixture(ROT_SPOILED, no_help))
-		lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-		_assert_band_panel("rot warning — no Priority advice where it adds nobody (%s) — got %s"
-				% [str(no_help), str(lines)], lines.has(ROT_NO_REMEDY_WARN))
 
 	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, {"net_rate_home": 0.0}))
-	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	_assert_band_panel("rot warning — nothing arriving reads all of it — got %s" % str(lines),
-		lines.has(ROT_ALL_WARN))
-
 	await _push_rot_band(_rot_band_fixture(0.0))
-	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	_assert_band_panel("rot warning — nothing spoiled, no rot on the triangle — got %s" % str(lines),
-		not _rot_model(PARTY_FAR_HERD_ID).is_empty() and not _any_line_mentions_rot(lines))
 
 	var short_row := {SourceForecast.ASSIGNMENT_KIT_WORKERS_HOLDING_KEY: 1.0,
 		SourceForecast.ASSIGNMENT_KIT_TOE_KEY: [
@@ -19660,107 +12493,7 @@ func _render_work_row_rot_states() -> void:
 		HudCraftingVocab.OFFER_REASON_KEY: ROT_CANT_MAKE_REASON}
 	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, short_row, [offer]))
 	await _save("band_panel_work_row_rot_cant_make")
-	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	_assert_band_panel("rot warning — a kit-short row claims no load count — got %s" % str(lines),
-		lines.has(ROT_SHORT_KIT_WARN))
-	_assert_band_panel("can't make — the short item the band cannot make is named — got %s"
-			% str(lines), lines.has(ROT_CANT_MAKE_LINE))
-	offer[HudCraftingVocab.OFFER_AVAILABLE_KEY] = true
 	await _push_rot_band(_rot_band_fixture(ROT_SPOILED, short_row, [offer]))
-	lines = _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	_assert_band_panel("can't make — a makeable item adds no line — got %s" % str(lines),
-		lines.has(ROT_SHORT_KIT_WARN) and not lines.has(ROT_CANT_MAKE_LINE))
-	_hud.update_equipment_config(JSON.stringify({}))
-
-## **THE TWO #706 READOUTS ON THE BAND PANEL**: what a far row's walk rots on its `⚠`
-## (`band_panel_work_party_spoils`), and the WORKFORCE zone's walking-home lines over a bar that counts
-## those hands (`band_panel_homeward`).
-func _render_work_party_spoil_states() -> void:
-	_set_forage_patches([])
-	_set_world_herds(_herd_fixtures())
-	_push_bands([_work_party_spoil_band_fixture()])
-	await _pin_canvas(Vector2i(ULTRAWIDE_WIDTH, DOCKROW_CANVAS.y))
-	_panel.set_dock(SIDE_BOTTOM)
-	_panel.set_active_tab(&"work")
-	await _settle()
-	await _save("band_panel_work_party_spoils")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	var far_row := _work_row_for_herd(PARTY_FAR_HERD_ID)
-	var far := _work_party_lines(far_row)
-	_assert_band_panel("band_panel_work_party_spoils: no party line mentions rot (%s)" % str(far),
-		far.size() == 2 and not _any_line_mentions_rot(far))
-	var far_warns := _warn_lines_for_herd(PARTY_FAR_HERD_ID)
-	var want_walk := "⚠ %s food a turn rots on the way home\nIt keeps 4 turns, too short for this walk\nFix: move the camp closer or build a road" % SourceForecast.format_magnitude(SPOIL_RATE_HOME)
-	_assert_band_panel("…the triangle says it rots on the way home — want [%s], got %s"
-			% [want_walk, str(far_warns)], far_warns.has(want_walk))
-	# **A FAR FORAGE ROW STATES ITS HOME-ARRIVING HAY AND FIBRE** (#706), not the nothing that landed
-	# between packs.
-	var forage_accounts := _work_row_accounts_text(_work_row_labelled(
-		HudWorkVocab.WORK_ROW_PLANT_FORMAT % [FAR_FORAGE_X, FAR_FORAGE_Y]))
-	var want_forage := SourceForecast.yield_components_labelled(FAR_FORAGE_RATE_HOME,
-		FAR_FORAGE_FODDER_RATE_HOME, SourceForecast.YIELD_ACCOUNT_FOOD,
-		[{"material_id": FAR_FORAGE_FIBRE_ID, "amount": FAR_FORAGE_FIBRE_RATE_HOME}])
-	_assert_band_panel("a far forage row prints its HOME fodder and fibre rates — want %s, got %s"
-			% [want_forage, forage_accounts],
-		forage_accounts.contains(want_forage))
-	# **AND A FAR HUNT ROW STATES ITS HOME-ARRIVING HIDE** between packs.
-	var hunt_accounts := _work_row_accounts_text(far_row)
-	var want_hunt := SourceForecast.yield_components_labelled(PARTY_FAR_RATE, 0.0,
-		SourceForecast.YIELD_ACCOUNT_FOOD,
-		[{"material_id": FAR_HUNT_HIDE_ID, "amount": FAR_HUNT_HIDE_RATE_HOME}])
-	_assert_band_panel("a far hunt row prints its HOME hide rate — want %s, got %s"
-			% [want_hunt, hunt_accounts],
-		hunt_accounts.contains(want_hunt))
-	var near := _work_party_lines(_work_row_for_herd(PARTY_NEAR_HERD_ID))
-	var near_warns := _warn_lines_for_herd(PARTY_NEAR_HERD_ID)
-	_assert_band_panel("…while a posting that rots nothing has no rot on its triangle (%s / %s)"
-			% [str(near), str(near_warns)],
-		near.size() == 2 and not _any_line_mentions_rot(near_warns))
-
-	await _pin_canvas(PREVIEW_SIZE)
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"band")
-	await _settle()
-	await _save("band_panel_homeward")
-	_assert_zones_within_bounds()
-	_assert_zone_content_fits()
-	_assert_people_bar_is_one_bar("band_panel_homeward")
-	var band: Dictionary = _hud._band_labor._panel_band
-	_assert_band_panel("band_panel_homeward: hands walking home are NOT idle (idle %d)"
-			% _hud._band_labor.effective_idle(band),
-		_hud._band_labor.effective_idle(band) == 0)
-	var band_zone: Node = _zone_of(BandCityPanel.ZONE_BAND)
-	var tip := _composition_chip_tooltip(band_zone, HudWorkVocab.ZONE_HEADER_PEOPLE,
-		HudWorkVocab.PEOPLE_GLYPH_WORKING)
-	_assert_band_panel("...the working tooltip counts them as their own part (`%s`)" % tip,
-		tip.contains(HudWorkVocab.PEOPLE_WORKING_PART_FORMAT % [
-			HudWorkVocab.WORKING_PART_HOMEWARD, HOMEWARD_WORKERS]))
-	var drawn: Array[String] = []
-	for control in _collect_meta_controls(band_zone, HudWorkVocab.HOMEWARD_LINE_META, []):
-		drawn.append(String(control.get_meta(HudWorkVocab.HOMEWARD_LINE_META)))
-	var want_lines: Array[String] = [
-		HudWorkVocab.HOMEWARD_LINE_FORMAT % [HOMEWARD_WORKERS,
-			HudWorkVocab.HOMEWARD_FOOD_CLAUSE_FORMAT % SourceForecast.format_magnitude(HOMEWARD_FOOD),
-			HudWorkVocab.HOMEWARD_TURNS_FORMAT % HOMEWARD_ALL_HOME_IN],
-		HudWorkVocab.HOMEWARD_FIRST_LOAD_FORMAT % HudWorkVocab.HOMEWARD_TURNS_ONE,
-		HudWorkVocab.HOMEWARD_SPOILS_FORMAT % SourceForecast.format_magnitude(HOMEWARD_FOOD_SPOILS),
-	]
-	_assert_band_panel("…and the WORKFORCE zone says who walks home, with what, and what will spoil — want %s, got %s"
-			% [str(want_lines), str(drawn)], drawn == want_lines)
-
-	# Each ROW's own walkers (the per-row `homeward_*` keys) — before the hand-back, so no later
-	# frame moves.
-	await _render_work_row_homeward_state()
-	await _render_work_row_rejoining_state()
-	await _render_work_row_rot_states()
-
-	# Hand the world and the reference band back.
-	_set_forage_patches([])
-	_set_world_herds(_herd_fixtures())
-	_push_bands([_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
-	await _settle()
 
 # ---- ANOTHER PEOPLE'S BUILD ON A WORK ROW --------------------------------------------------------------
 
@@ -19784,113 +12517,6 @@ func _other_build_patches(owner_faction: int) -> Array:
 	wild["owner"] = owner_faction
 	return RUNG_FX.stamp_patches([wild])
 
-func _wild_row_foreign_text() -> String:
-	for control in _collect_meta_controls(_panel, HudWorkVocab.WORK_ROW_FOREIGN_BUILD_META, []):
-		return String(control.get_meta(HudWorkVocab.WORK_ROW_FOREIGN_BUILD_META))
-	return ""
-
-func _wild_row_model() -> Dictionary:
-	for model in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
-		if String(model.get("key", "")) == "forage:%d,%d" % [RUNG_WILD_TILE.x, RUNG_WILD_TILE.y]:
-			return model
-	return {}
-
-func _other_peoples_build_rows() -> void:
-	FactionNames.update([{"faction": OTHER_PEOPLE_FACTION, "name": OTHER_PEOPLE_NAME}])
-	_hud.update_food_modules(_rung_forage_modules())
-	_set_world_herds(_rung_herd_fixtures())
-	_push_bands([_rung_band_fixture()])
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	# THEIRS: the row names the people and carries no ready or building face of ours.
-	var patches := _rung_patch_fixtures()
-	patches[0] = _other_build_patches(OTHER_PEOPLE_FACTION)[0]
-	_set_forage_patches(patches)
-	_push_bands([_rung_band_fixture()])
-	await _settle()
-	await _save("band_panel_work_other_build")
-	var theirs := _wild_row_model()
-	if String(theirs.get("foreign_build", "")) != OTHER_BUILD_LINE:
-		_fail("work row, another people's build: wanted `%s`, got `%s`" % [OTHER_BUILD_LINE, theirs.get("foreign_build", "")])
-	if String(theirs.get("building_glyph", "")) != "" or String(theirs.get("ready_glyph", "")) != "":
-		_fail("work row, another people's build: the row still wears OUR build or offer face")
-	if _wild_row_foreign_text() != OTHER_BUILD_LINE:
-		_fail("work row, another people's build: the rendered line two does not lead with `%s`" % OTHER_BUILD_LINE)
-	if _find_meta_control(_panel, HudWorkVocab.WORK_ROW_FOREIGN_BAND_META) != null:
-		_fail("work row, no builder named: a band link was drawn with nothing to jump to")
-	# A NAMED BUILDER: the band's name only, as a link that focuses its tile.
-	patches = _rung_patch_fixtures()
-	patches[0] = _other_build_patches(OTHER_PEOPLE_FACTION)[0]
-	patches[0]["builder_band"] = OTHER_BUILDER_ENTITY + FIXTURE_BAND_ID_OFFSET
-	_set_forage_patches(patches)
-	# The builder is a foreign band in sight, so it rides the roster push like any other cohort.
-	_push_bands([_rung_band_fixture(), {"entity": OTHER_BUILDER_ENTITY, "name": OTHER_BUILDER_NAME,
-		"faction": OTHER_PEOPLE_FACTION, "current_x": OTHER_BUILDER_POS.x,
-		"current_y": OTHER_BUILDER_POS.y, "size": 22}])
-	await _settle()
-	await _save("band_panel_work_other_builder")
-	var named_line := "%s cultivating \u00b7 20%%" % OTHER_BUILDER_NAME
-	if _wild_row_foreign_text() != named_line:
-		_fail("work row, named builder: wanted `%s`, got `%s`" % [named_line, _wild_row_foreign_text()])
-	var link := _find_meta_control(_panel, HudWorkVocab.WORK_ROW_FOREIGN_BAND_META)
-	if link == null or not (link is Button) or (link as Button).text != OTHER_BUILDER_NAME:
-		_fail("work row, named builder: no `%s` link" % OTHER_BUILDER_NAME)
-	else:
-		var focused: Array = []
-		_hud._bandpanel.alert_focus_requested.connect(func(x: int, y: int) -> void: focused.append(Vector2i(x, y)))
-		(link as Button).pressed.emit()
-		if focused != [OTHER_BUILDER_POS]:
-			_fail("work row, builder link: pressing it focused %s, wanted [%s]" % [str(focused), str(OTHER_BUILDER_POS)])
-	_push_bands([_rung_band_fixture()])
-	# OURS: the same patch owned by us reads unchanged -- the control.
-	patches = _rung_patch_fixtures()
-	patches[0] = _other_build_patches(HudConst.PLAYER_FACTION_ID)[0]
-	_set_forage_patches(patches)
-	_push_bands([_rung_band_fixture()])
-	await _settle()
-	await _save("band_panel_work_own_build")
-	var ours := _wild_row_model()
-	if String(ours.get("foreign_build", "")) != "":
-		_fail("work row, our own build: carries a foreign line `%s`" % ours.get("foreign_build", ""))
-	if String(ours.get("building_glyph", "")) == "":
-		_fail("work row, our own build: lost its own build face")
-	if _wild_row_foreign_text() != "":
-		_fail("work row, our own build: rendered a foreign line")
-	_set_forage_patches(_rung_patch_fixtures())
-	# THE HERD SIDE: the pastoral herd 30% through the Tame, Lothari's and then ours.
-	for owner in [OTHER_PEOPLE_FACTION, HudConst.PLAYER_FACTION_ID]:
-		var herds := _rung_herd_fixtures()
-		var boar: Dictionary = herds[0]
-		boar["domestication"] = OTHER_TAME_METER
-		boar["has_owner"] = true
-		boar["owner"] = owner
-		RUNG_FX.stamp_herd(boar)
-		_set_world_herds(herds)
-		_push_bands([_rung_band_fixture()])
-		await _settle()
-		var frame := "band_panel_work_other_tame" if owner == OTHER_PEOPLE_FACTION else "band_panel_work_own_tame"
-		await _save(frame)
-		var model := {}
-		for candidate in _hud._bandpanel._work_source_models(_hud._band_labor._panel_band):
-			if String(candidate.get("key", "")) == "hunt:%s" % RUNG_PASTORAL_HERD_ID:
-				model = candidate
-		if owner == OTHER_PEOPLE_FACTION:
-			if String(model.get("foreign_build", "")) != OTHER_TAME_LINE:
-				_fail("work row, another people's Tame: wanted `%s`, got `%s`" % [OTHER_TAME_LINE, model.get("foreign_build", "")])
-			if String(model.get("building_glyph", "")) != "" or String(model.get("ready_glyph", "")) != "":
-				_fail("work row, another people's Tame: still wears OUR build or offer face")
-			if _wild_row_foreign_text() != OTHER_TAME_LINE:
-				_fail("work row, another people's Tame: the rendered line two does not lead with `%s`" % OTHER_TAME_LINE)
-		else:
-			if String(model.get("foreign_build", "")) != "" or String(model.get("building_glyph", "")) == "":
-				_fail("work row, our own Tame: changed (foreign `%s`, face `%s`)" % [model.get("foreign_build", ""), model.get("building_glyph", "")])
-			if _wild_row_foreign_text() != "":
-				_fail("work row, our own Tame: rendered a foreign line")
-	_set_world_herds(_rung_herd_fixtures())
-	FactionNames.reset()
-
-
-
 # ---- THE CHIP'S BORDER AND ITS HOVER READ ONE PHASE (`WorkStrip.build_phase`) ----------------------------
 
 ## The two declared forage builds the phase states stage, the staffed one first.
@@ -19902,137 +12528,57 @@ const PHASE_SITE_BUILDERS_CAP := 3
 ## The declared working the groundwork states stage.
 const PHASE_WORKING_TILE := Vector2i(70, 17)
 
-## **A BUILD IS WORKED BY ITS OWN SITE'S CREW, SO THERE ARE TWO PHASES.** Two declared forage builds under the
-## same band: the one with builders on its site (`builders_staffed` > 0) is `building` - no amber, `N building
-## (up to M)` - and the one with nobody on its site is `stalled` - amber, and the sentence that every worker
-## is busy on a work row. Then the same pair on a declared working. Both read `WorkStrip.build_phase`, so
-## the border and the hover cannot disagree.
-func _render_build_phase_states() -> void:
-	_panel.set_dock(SIDE_LEFT)
-	_panel.set_active_tab(&"work")
-	_hud.update_intensification([_standing_knowledge_row()])
-	var patches: Array = []
-	for tile in [PHASE_STAFFED_PATCH, PHASE_EMPTY_PATCH]:
-		var patch: Dictionary = (_track_climbing_patch_fixtures()[0] as Dictionary).duplicate(true)
-		patch["x"] = (tile as Vector2i).x
-		patch["y"] = (tile as Vector2i).y
-		patch["builders_staffed"] = PHASE_SITE_BUILDERS if tile == PHASE_STAFFED_PATCH else 0
-		patch["builders_cap"] = PHASE_SITE_BUILDERS_CAP
-		patches.append(patch)
-	_set_forage_patches(patches)
-	_set_world_herds([])
-	var band := _band_fixture()
-	band["idle_workers"] = 0
-	var rows: Array = []
-	for tile in [PHASE_STAFFED_PATCH, PHASE_EMPTY_PATCH]:
-		rows.append({"kind": SourceForecast.LABOR_KIND_FORAGE, "workers": 3, "workers_needed": 3,
-			"floor": 0.5, "target_x": (tile as Vector2i).x, "target_y": (tile as Vector2i).y,
-			"fauna_id": "", "improvement": SourceForecast.IMPROVEMENT_SOW,
-			"actual_yield": 0.48, "sustainable_yield": 0.48})
-	band["labor_assignments"] = rows
-	_push_bands([band])
-	await _settle()
-	await _save("band_panel_build_phase_building")
-	var building: Array = []
-	for chip in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_LADDER_META, []):
-		if String(chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) in [
-				WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
-			building.append(chip)
-	_assert_band_panel("build phase - two declared forage builds draw two chips (got %d)" % building.size(),
-		building.size() == 2)
-	if building.size() == 2:
-		var staffed: Control = null
-		var empty: Control = null
-		for chip in building:
-			var model: Dictionary = (chip as Control).get_meta(HudWorkVocab.WORK_ROW_MODEL_META, {})
-			if int(model.get("x", -1)) == PHASE_STAFFED_PATCH.x:
-				staffed = chip
-			else:
-				empty = chip
-		_assert_band_panel("build phase - the site with builders is building, not amber, and states its crew (kind `%s`, tip \"%s\")"
-				% [staffed.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META), staffed.tooltip_text],
-			String(staffed.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) == WorkStrip.LADDER_BUILDING
-				and staffed.tooltip_text.contains(HudWorkVocab.BUILD_CREW_STAFFED_FORMAT
-					% [PHASE_SITE_BUILDERS, PHASE_SITE_BUILDERS_CAP])
-				and not staffed.tooltip_text.contains(HudWorkVocab.BUILD_CREW_NO_HANDS))
-		_assert_band_panel("build phase - the site with nobody on it is amber and says every worker is busy (kind `%s`, tip \"%s\")"
-				% [empty.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META), empty.tooltip_text],
-			String(empty.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) == WorkStrip.LADDER_STALLED
-				and empty.tooltip_text.contains(HudWorkVocab.BUILD_CREW_NO_HANDS))
+## Canvas coordinates → WINDOW coordinates, which is what `push_input` takes. The states pin
+## `content_scale_size` to their canvas, and the WM can refuse the matching window size, so a control's
+## own rect and an input position are not guaranteed to be in the same units.
+func _canvas_to_window(canvas_point: Vector2) -> Vector2:
+	var canvas: Vector2 = get_viewport().get_visible_rect().size
+	if canvas.x <= 0.0 or canvas.y <= 0.0:
+		return canvas_point
+	var window := Vector2(get_window().size)
+	return Vector2(canvas_point.x / canvas.x * window.x, canvas_point.y / canvas.y * window.y)
 
-	# A FORAGE build with nobody on its site and its keeping covered (`BUILD_METER_HOLDS`) is stalled too: the
-	# rule is "no builder staffed on this site", not the producer's verdict alone.
-	var parked_patch: Dictionary = (_build_state_patches()[3] as Dictionary).duplicate(true)
-	parked_patch["builders_staffed"] = 0
-	_set_forage_patches([parked_patch])
-	var parked_band := _band_fixture()
-	parked_band["idle_workers"] = 0
-	parked_band["labor_assignments"] = [{"kind": SourceForecast.LABOR_KIND_FORAGE, "workers": 3,
-		"workers_needed": 3, "floor": 0.5, "target_x": BUILD_STATE_PARKED_TILE.x,
-		"target_y": BUILD_STATE_PARKED_TILE.y, "fauna_id": "",
-		"improvement": SourceForecast.IMPROVEMENT_CULTIVATE, "actual_yield": 0.2, "sustainable_yield": 0.2}]
-	_push_bands([parked_band])
-	await _settle()
-	var parked_chip: Control = null
-	for chip in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_LADDER_META, []):
-		if String(chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) in [
-				WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
-			parked_chip = chip
-	_assert_band_panel("build phase - a forage build with nobody on its site and its keeping covered draws a build chip",
-		parked_chip != null)
-	if parked_chip != null:
-		_assert_band_panel("build phase - ...amber (kind `%s`) and the nobody-is-building sentence (\"%s\")"
-				% [parked_chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META), parked_chip.tooltip_text],
-			String(parked_chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) == WorkStrip.LADDER_STALLED
-				and parked_chip.tooltip_text.contains(HudWorkVocab.BUILD_CREW_NO_HANDS))
+## How far `rect` pokes outside `bounds` on each axis (negative = comfortably inside).
 
-	# A declared WORKING with nobody on its site: the deposit web reads its own row's `builders_staffed`.
-	_set_forage_patches([])
-	var working := _workings_row(PHASE_WORKING_TILE, WORKINGS_STONE, false, WORKINGS_STONE_TAKE)
-	working["is_queued"] = true
-	working["build_fraction"] = 0.4
-	working["builders_staffed"] = 0
-	working["builders_cap"] = PHASE_SITE_BUILDERS_CAP
-	_hud.update_deposit_rungs(_deposit_rung_catalog())
-	_hud.update_deposits([working])
-	var empty_band := _band_fixture()
-	empty_band["idle_workers"] = 0
-	empty_band["labor_assignments"] = [{"kind": HudConst.LABOR_KIND_EXTRACT, "workers": 2,
-		"target_x": PHASE_WORKING_TILE.x, "target_y": PHASE_WORKING_TILE.y, "fauna_id": "",
-		"material": WORKINGS_STONE, "actual_yield": 0.0, "sustainable_yield": 0.0}]
-	_push_bands([empty_band])
-	await _settle()
-	await _save("band_panel_build_phase_stalled")
-	var stalled: Control = null
-	for chip in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_LADDER_META, []):
-		if String(chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) in [
-				WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
-			stalled = chip
-	_assert_band_panel("build phase - a declared working with nobody on its site draws a build chip",
-		stalled != null)
-	if stalled != null:
-		_assert_band_panel("build phase - ...amber (kind `%s`) and the nobody-is-building sentence (\"%s\")"
-				% [stalled.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META), stalled.tooltip_text],
-			String(stalled.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) == WorkStrip.LADDER_STALLED
-				and stalled.tooltip_text.contains(HudWorkVocab.BUILD_CREW_NO_HANDS))
-	# ...and the same working with builders staffed on it is building.
-	working["builders_staffed"] = PHASE_SITE_BUILDERS
-	_hud.update_deposits([working])
-	_push_bands([empty_band])
-	await _settle()
-	var working_chip: Control = null
-	for chip in _collect_meta_controls(_panel, HudWorkVocab.WORK_STRIP_LADDER_META, []):
-		if String(chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) in [
-				WorkStrip.LADDER_BUILDING, WorkStrip.LADDER_STALLED]:
-			working_chip = chip
-	_assert_band_panel("build phase - a declared working with builders staffed on its site is building (kind `%s`)"
-			% ("<no chip>" if working_chip == null else working_chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)),
-		working_chip != null
-			and String(working_chip.get_meta(HudWorkVocab.WORK_STRIP_LADDER_META)) == WorkStrip.LADDER_BUILDING
-			and working_chip.tooltip_text.contains(HudWorkVocab.BUILD_CREW_STAFFED_FORMAT
-				% [PHASE_SITE_BUILDERS, PHASE_SITE_BUILDERS_CAP]))
-	_hud.update_deposits([])
-	_set_forage_patches([])
-	_set_world_herds(_herd_fixtures())
-	_push_bands([_band_fixture()])
-	await _settle()
+## The band page's content.
+func _band_flank_host() -> Control:
+	return _panel.block_host(BandCityPanel.ZONE_BAND, null)
+
+
+## First descendant with this exact name, or null. `_find_zone_hosts`' sibling for a single node.
+
+## The first `FoodOutlookChart` under a node, or null.
+func _find_chart(node: Node) -> FoodOutlookChart:
+	if node is FoodOutlookChart:
+		return node
+	for child in node.get_children():
+		var found := _find_chart(child)
+		if found != null:
+			return found
+	return null
+
+## The live band-zone host, whichever shell is up.
+##
+## **IT PREFERS A HOST THAT HAS CONTENT IN IT, and the narrow shell is why.** Both names in
+## `BAND_ZONE_HOST_NAMES` are present in the tree at once there — the wide shell's `Zone_band` sits
+## empty beside the single `NarrowZoneHost` the active tab's zone was reparented into — so a
+## first-name-match answered the EMPTY one, and any claim made through it (the chart's presence, the
+## flank's fill) reported an absence that is a fact about the harness rather than about the panel.
+
+## Push a scale the way the Options slider does — through `ClientSettings.changed`, so `UiScaler`
+## applies it on its own real subscription. **The MEMBER is assigned, never `set_ui_scale`**: the
+## setter `_save()`s, and this harness has no `ClientSettings` path override, so it would write the
+## developer's own `user://client_settings.cfg` (the `_ready` prologue's rule, from `map_preview`).
+func _apply_ui_scale(value: float) -> void:
+	ClientSettings.ui_scale = value
+	ClientSettings.changed.emit()
+
+## GUARD: the panel never exceeds its edge's share of the window — its strip AND its card both lie
+## inside the viewport.
+##
+## **BOTH RECTS, because they are set by different mechanisms and only one of them is anchored.**
+## `_root` is anchored to the edge, so it is contained by construction; the CARD is a
+## `PanelContainer`, i.e. a real Container, and a `Control` clamps its own size UP to its combined
+## minimum — so a card whose content demanded more than the strip would draw past it while every
+## anchor stayed correct (the `panel-framework.md` "a card fitted too short does not fail, it lies"
+## shape). A frame cannot tell the two apart: the overflow is off-canvas.

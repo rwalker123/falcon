@@ -9,6 +9,21 @@ paths:
 
 # Interface scale — the UI scales, the map is held still
 
+## The size rule
+
+`UiScaler.factor_for(window, base, ui_scale)` is the one source of `content_scale_factor`.
+`stretch = min(window / base)` is what the engine already applies; below 1 the factor cancels it, so a
+window from 1280x800 up to the base draws the layout at full size. A smaller window shrinks from
+1280x800, a bigger screen scales up, the slider multiplies, and the logical canvas never falls under
+1280x720. It is recomputed on the window's `size_changed` and on every settings change, and
+`factor_changed` says when it moved.
+
+**The fit applies only when booted as the game** (the window floor's test), so the harnesses keep the
+plain `ui_scale` factor and their frames keep their size; `UiScaler.fit_in_harness` opts one in.
+
+**`MapView` undoes the factor, not `ui_scale`** (`UiScaler.factor_of`), so hexes keep their physical
+size. A `SubViewport` standing in for a window says its factor with `FACTOR_META`.
+
 The Options pane's **Interface scale** slider makes the whole HUD bigger or smaller without
 touching the map. Four scripts share the flow — the preference store, the menu row that writes it,
 the autoload that applies it to the window, and the map that undoes it for itself — and the last of
@@ -21,7 +36,7 @@ implementation deleted.
 | Script | Its part in the scale flow |
 |--------|----------------------------|
 | `ClientSettings.gd` | Holds `ui_scale` (default `1.0`, clamped to [0.75, 1.50], `[ui]` section of `user://client_settings.cfg`). Its own section, not `[map]` — it is not a map setting |
-| `ui_scaler.gd` (`UiScaler` autoload) | The **only** writer of `Window.content_scale_factor`. Applies once on `_ready` and on every `ClientSettings.changed`. Also sets the window's `min_size` (`MIN_WINDOW_SIZE`, 1280x720 in screen points) — see "The window has a floor" |
+| `ui_scaler.gd` (`UiScaler` autoload) | The **only** writer of `Window.content_scale_factor`, computed by the size rule above. Applies on `_ready`, on `ClientSettings.changed` and on the window's `size_changed`. Also sets the window's `min_size` (`MIN_WINDOW_SIZE`, 1280x720 in screen points) — see "The window has a floor" |
 | `ui/MenuShell.gd` | The Options pane's "Interface scale" row — the first row in the pane, since it governs the legibility of every row under it. Writes `ClientSettings` **and stops**. Its arrival is why `_make_speed_slider_row` takes a `step` parameter: the builder is the pane's general slider row now, and a type-size increment is not a speed granularity. **The row reads in PERCENT** (`75%` … `150%`), not the speed rows' `%.2f×` — a UI scale is a percentage everywhere else a user has met one. That is a per-row `format_readout` `Callable`, carried on the slider's meta beside the label, because the "Restore defaults" path reads the label back off meta rather than through the builder: a formatter passed only to the builder renders `135%` on drag and `1.00×` after a reset |
 | `MapView.gd` | Counter-scales **itself** so the map is immune, and owns `screen_size_local()` — the one expression that converts the screen into map-local units |
 | `CachedMapRenderer.gd` | Sizes the cache SubViewport from `map_view.screen_size_local()`, never from the raw viewport rect |
@@ -73,8 +88,8 @@ control, and an interface setting that silently also zooms the map is precisely 
 zoom". **Interface scale returning without the counter-scale would re-create that bug under a new
 label.**
 
-So `MapView` sets its own `scale` to `Vector2.ONE / ClientSettings.ui_scale`. It subscribes to
-`ClientSettings.changed` directly; **`UiScaler` has no handle to `MapView` and must not grow one**,
+So `MapView` sets its own `scale` to `Vector2.ONE / factor`. It subscribes to
+`ClientSettings.changed` and `UiScaler.factor_changed`; **`UiScaler` has no handle to `MapView` and must not grow one**,
 the same boundary the fog row keeps (see `fog-of-war.md`). `MIN_UI_SCALE` guards the reciprocal
 against a hand-edited config file only — the slider and `ClientSettings` both clamp far above it —
 and refuses rather than dividing by ~0.

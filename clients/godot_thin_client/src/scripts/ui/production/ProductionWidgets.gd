@@ -404,17 +404,12 @@ static func glyph_button(glyph: String, tooltip: String, on_press: Callable) -> 
 		button.pressed.connect(on_press)
 	return button
 
-## **A COUNT'S `−` OR `+`**: moves `value` by one in `direction` (-1 or 1), by `COUNT_STEP_SHIFT` when the click holds
-## Shift, never under `least`, and hands the new count to `on_count`. Every count in Production steps through here. Shift
-## is read off the click's own event, which the button sees before it reports the press.
-static func count_button(glyph: String, tooltip: String, value: int, direction: int, least: int, on_count: Callable) -> Button:
-	var click := {"step": 1}
-	var button := glyph_button(glyph, tooltip, func() -> void:
-		on_count.call(maxi(value + direction * int(click["step"]), least)))
-	button.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton:
-			click["step"] = HudProductionVocab.COUNT_STEP_SHIFT if (event as InputEventMouseButton).shift_pressed else 1)
-	return button
+## **A COUNT'S `−` AND `+`**: every count in Production steps through here. `on_count` is given the new count, never
+## under `least`; the presses, Shift and the hold are `StepControl`'s. `key` names what is counted.
+static func bind_count(minus: Button, plus: Button, key: String, count: int, least: int, shows: Label,
+		format: Callable, on_count: Callable) -> void:
+	StepControl.bind(minus, plus, {"key": key, "value": count, "least": least, "shows": shows, "format": format,
+		"stepped": func(amount: float) -> void: on_count.call(maxi(count + int(amount), least))})
 
 ## **THE AUTO SWITCH** — a pill (track plus knob) with its caption beside it. A press asks for the OPPOSITE
 ## state; nothing is drawn optimistically, the recapture re-renders.

@@ -548,7 +548,7 @@ frame**, and only then reads the height. The second wait is the whole point:
   out at**. Measured against a stale narrow width they approach one word per line, which is a card
   hundreds of pixels taller than its content with all of it as slack in the scroll region.
 
-**`ComposeSheet.refit` shipped exactly this bug and was fixed exactly this way**
+**A compose card shipped exactly this bug and was fixed exactly this way**
 (`harness-ui-preview.md` → "a latent fit race was fixed", where it cost one frame 19px). It is
 repeated here rather than shared because the two cards have different chrome and different collapsed
 states.
@@ -758,7 +758,7 @@ While a band's window is open, `attention_rows()` follows that band's `opening_l
 sleds`, the short items unioned across the band's short rows.
 
 - **Short is the row's `kit_toe`**, via `KitRoster.row_toe_is_short` and
-  `HudWorkVocab.toe_short_item_names` — the work board's `Short of …` note, reused whole. Never
+  `HudWorkVocab.toe_short_item_names` — the work rows' `Short of …` note, reused whole. Never
   `kit_workers_holding < workers`: over-crewed rows are not short by design. Outfit orders mint kits
   immediately and the server recaptures after every command, so the toe already reflects the latest
   loadout on turn one; there is no `turn == 1` test.

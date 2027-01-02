@@ -1,6 +1,6 @@
 ---
 paths:
-  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,HexRegionBorder,AnnotationRenderer,WorkBar,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
+  - "clients/godot_thin_client/src/scripts/ui/{BandOverlayRenderer,HexRegionBorder,AnnotationRenderer,WorkTrailsLayer,WorkOverlayModel,WorkTradeModel}.gd"
   - "clients/godot_thin_client/src/scripts/ui/overlay/**"
 ---
 
@@ -20,28 +20,30 @@ Raster overlays streamed from `core_sim`:
 | `culture` | Violet | Divergence magnitude |
 | `military` | Green | Readiness scalar |
 | `terrain_tags` | Blended | Per-tag colors averaged |
-| `pasture` | Straw→grass ramp, **+ two off-ramp barren tones** | The GRAZE layer's per-tile **capacity** (`TileState.grazeCapacity`) |
+| `pasture` | Five steps, **+ two off-step barren tones** | The GRAZE layer's per-tile **capacity** (`TileState.grazeCapacity`) |
 | `sacred_ground` | No tint at 0, then a faint→strong `HudStyle.BELIEF` violet wash | **NOT a wire raster** — client-derived from the per-tile sim-published `belief_weight` (`MapView.tile_belief_weight`), `MapView._build_sacred_ground_channel` |
-| `forage` | Wheat→green ramp, **+ one off-ramp barren tone** | The FORAGE (human food) layer's per-tile **capacity** (`TileState.forageCapacity`) |
+| `forage` | Five steps, **+ one off-step barren tone** | The FORAGE (human food) layer's per-tile **capacity** (`TileState.forageCapacity`) |
 | `hunt_danger` | Danger orange (generic lerp) | **NOT a wire raster** — projected client-side, `attack × ferocity` per herd (see below) |
 | `threat` | Threat red (generic lerp) | **NOT a wire raster** — projected client-side, `attack × aggression` per herd (see below) |
-| `elevation` | Elevation ramp | `MapSection.elevationOverlay` — **and the DEFAULT channel** (below) |
+| `elevation` | Five steps over land | `MapSection.elevationOverlay` |
 | `ready_for_improvement` | `HudStyle.HEALTHY`, a DIM wash of the good-news green (generic lerp) | **NOT a wire raster** — the aggregate `⌃`, synthesized client-side from the patches, the herds and the faction's knowledge row (see below) |
 
-Legend rendering: min/avg/max values + channel description.
+A measured channel is painted in five steps (below).
 
-## The picker is three modules on the MINIMAP's border, and a channel is one registry row
+## The map view picks the overlay, and a channel is one registry row
 
-`docs/plan_knowledge_screen.md` §6. `ui/overlay/` holds the whole of the player-facing channel
-picker, split by KIND so that adding a channel is a data edit and never a code one:
+`ui/overlay/` splits the overlays by kind, so that adding a channel is a data edit (the map view itself is
+`map-renderers.md`):
 
-| Module | Kind | Holds |
-|---|---|---|
-| `ui/overlay/OverlayChannels.gd` | all-`const` + `static`, **a registry** | The CLIENT-side channel descriptors, and the merge that folds them into the wire's `overlays.channels` roster. Three rows today: the empty key (`PLACEMENT_FIRST`), `terrain_tags` (`PLACEMENT_LAST`, gated on `MapView.has_terrain_tag_data`) and `ready_for_improvement` (`PLACEMENT_LAST`, gated on `MapView.has_ready_for_improvement_data`) — **and that placement is load-bearing precisely because the channel is built LAZILY**: the key is absent from `overlay_channel_order` for most of a frame's life, so the wire pass cannot place it and this row is what puts it in the list at all |
-| `ui/overlay/OverlayLegend.gd` | all-`static`, stateless | Renders one channel's title / description / readout into a container. Two `legend_kind`s — `KIND_RAMP` (the channel's own legend rows) and `KIND_FACTS` (the lines a descriptor's provider answers) — and **no channel is named in the file** |
-| `ui/overlay/OverlayPicker.gd` | the widget | The THREE buttons docked on `MinimapPanel`'s top border (`◐` channel menu, legend, `☰` map layers) and the popover each opens; pushes the selection through `MapView.set_overlay_channel` and the layer switches through `ClientSettings.set_map_toggle`, and knows no channel or toggle by name |
-| `ui/overlay/MapToggles.gd` | all-`const` + `static`, **a registry** | The MAP-LAYER TOGGLES — one row `{key, label, tooltip, default}` per independently switchable layer drawn over the map. Rows today: `trade_network` (`ExchangeNetworkRenderer`, default on), and `living_land` / `living_motion` / `living_counts` (default on) and `living_names` (default off), all four the living land's; **N** steps the last two (`next_labels`) (`living-land.md`) |
-| `ui/overlay/ReadyForImprovement.gd` | all-`static`, stateless | ONE channel's DERIVATION — the `ready_for_improvement` raster, its per-web counts and the tiles it lit (`MODEL_READY`), asked of `RungGates` (below). The registry names it; nothing else does |
+| Module | Holds |
+|---|---|
+| `OverlayChannels.gd` | **The registry**: the client-side descriptors merged with the wire's `overlays.channels`. `map_rows()` is what the map view lists (`MAP_ORDER`, `SHORT_NAMES`; anything else the world carries follows); `developer_rows()` (`DEVELOPER_KEYS`) is picked in the Inspector |
+| `OverlayChoice.gd` | Which overlay the player holds (below) |
+| `OverlaySteps.gd` | The five steps of each measured channel |
+| `OverlayKey.gd` | Draws a legend: the ramp with its figures, the keys off it, paged |
+| `OverlayLegend.gd` | Constants only: the legend and swatch kinds |
+| `MapToggles.gd` | **The map-layer toggle registry** |
+| `ReadyForImprovement.gd` | One channel's derivation (below) |
 
 **A WIRE CHANNEL NEEDS NO REGISTRY ROW.** The sim publishes a label, a description and a
 `placeholder` flag per channel and `MapView._ingest_overlay_channels` holds them, so `roster()`
@@ -50,198 +52,45 @@ give a wire channel a legend kind other than the ramp. **`available` and `facts`
 `MapView`, not `Callable`s** — a `Callable` is not a constant expression, so a registry holding one
 could not be `const`.
 
-**THE RAMP LEGEND IS `MapView`'s OWN, pulled through `current_overlay_legend()` / pushed by
-`overlay_legend_changed`** — the dict the retired right-dock legend card used to render. Re-deriving min/avg/max
-from `overlay_stats_for_key` would report the map-wide minimum for every channel, which for `pasture`
-and `forage` is the sea: exactly the reading those two channels' own legend builders exist to avoid
-(below, "Zero pasture is NOT low pasture"). One producer, two surfaces, no way to disagree.
+**THE LEGEND IS `MapView`'s OWN** (`current_overlay_legend()` / `overlay_legend_changed`). The chosen row's
+key stands under it in the map view; on the small map the ramp takes `Map`'s place.
 
-### TWO BUTTONS, and the `L` legend card is retired
+## Five steps, not a gradient
 
-**One rule for the whole cluster: a button opens its own popover, attached to itself.** `◐` opens the
-channel MENU; the button beside it opens the LEGEND for whatever channel is painted.
+`OverlaySteps.DEFINITIONS` covers pasture, forage, temperature, moisture and elevation, and **the paint and
+the key read that one table**. Breaks are even shares of the known land above zero, rounded to readable
+numbers, and hold while the overlay stays on; steps cut from fewer than five different readings are cut again
+on the next snapshot and give one colour a reading, so the key never shows a colour the map lacks. Unexplored
+hexes are never painted or counted. Ground with no pasture or forage has its own keys off the steps; elevation
+leaves sea hexes out and paints them the water colour, with a `Water` key. Moisture and elevation keys carry
+three figures, and every step says its range on hover.
 
-The first cut had one button with the legend inside its menu, then tried making that legend a standing
-panel above the minimap — which pushed the menu away from the button that opened it by however tall
-the legend happened to be. **A menu that does not touch its own button is the tell.** Splitting them
-also makes the menu a FIXED height: the roster changes only when the world does, while a legend is
-three rows for a scalar ramp and twenty for the biome key. `map_preview` asserts the attachment as a
-measured GAP on both popovers, a picture being unable to separate *attached* from *close*.
+## Map layers — a toggle is a registry row (issue #624)
 
-**THE LEGEND BUTTON'S FACE IS THE AMBIENT READOUT** — which channel is painted, without costing a
-panel. Three faces, in order: the descriptor's `icon` if it names one; else a **TINTED `■`** in that
-channel's own map colour; else a **NEUTRAL `□`** in `INK_DIM`. `icon` is a registry field with a LIVE
-fallback (the `FaunaSprites` / `WonderSprites` shape) and every row is iconless today, so the colour
-path is the exercised one rather than a guard. A glyph rather than a `ColorRect` child, which makes
-the two buttons the same width by construction (both are one-glyph text buttons under one stylebox
-padding, which an empty button is not) and makes the eventual icon a straight swap of the same
-property.
+A channel replaces the tile fill, one at a time; a toggle is an independent layer of marks over it. The map
+view lists one switch (a word with a dot) per `MapToggles.ROWS` row, `Work` among them, and names none; the
+renderer asks `ClientSettings.is_map_toggle_on(key)` at draw time. State persists in `ClientSettings`
+`[map_toggles]`, falling back to the row's `default`. **N** steps the living land's counts and names
+(`living-land.md`). **Worker counts and source badges are not drawn while an overlay paints the map**
+(`terrain_art_showing()`).
 
-**THE NEUTRAL FACE EXISTS BECAUSE NOT EVERY CHANNEL HAS A COLOUR, and the first cut claimed one
-anyway.** `MapView.overlay_color_for` is `OVERLAY_COLORS.get(key, OVERLAY_FALLBACK_COLOR)`, and FOUR
-keys paint through special paths rather than the generic `GRID_COLOR.lerp(overlay_color, value)` —
-`""` (terrain art), `terrain_tags` (a per-tag blend), `pasture` and `forage`. Only pasture had a row,
-so **`forage` stated blue while the map painted a wheat→green ramp**, and `""` / `terrain_tags` stated
-that same blue meaning nothing at all — under a docstring promising the button "can never disagree
-with the map". `forage` has its own row now (`FORAGE_RICH_COLOR`, pasture's twin); `""` and
-`terrain_tags` take the neutral face, because neither has a single hue and any row invented for them
-would be a lie. **A channel with no row that paints GENERICALLY is fine and keeps the colour** —
-`visibility` is painted with the fallback too, so its face agrees; `paints_with_overlay_color` is what
-tells the two cases apart.
+### The choice survives a snapshot — two signals, two rules
 
-**THE GUARD WAS THE ACTUAL DEFECT.** The face assertion read
-`legend_face_color() == overlay_color_for(key)` — true by construction for any key, and only ever
-asked of `sentiment`, which had a row. It could not see this and never would have. It is now a claim
-over the WHOLE roster with **the painted map as its oracle**: every channel either wears the neutral
-face or wears a colour `_tile_color` actually paints that channel with. Sabotage-verified both ways —
-removing the `forage` row fails it naming forage, and forcing the tinted swatch everywhere fails it
-naming `""` and `terrain_tags` wearing the meaningless fallback.
+`OverlayChoice` is the one holder; every surface that picks writes there.
 
-**THE RIGHT DOCK'S `L` TERRAIN TYPES CARD IS GONE** — `LegendController`, `TerrainLegendPanel`,
-`Hud.update_overlay_legend` / `toggle_legend` / `_on_legend_sort_pressed` with its Name/Count sort
-header, the `legend_suppressed` preference and the `L` binding. It was early scaffolding showing this
-same dict in a place a player had to know a hotkey to reach.
+- **RE-ASSERT on `overlay_channels_ingested`**: the ingest clears `active_overlay_key`, so without a
+  re-apply a chosen channel lasts one turn. A channel the world no longer offers falls to none.
+- **ADOPT on `overlay_legend_changed`**: outside an ingest `MapView` is the authority for what is painted, so
+  other callers of `set_overlay_channel` are not overwritten. `_syncing` keeps the choice off its own echo,
+  and it reads the key back because `set_overlay_channel` silently refuses a key it holds no raster for.
 
-**What it carried that nothing else did is the BIOME KEY** — `MapView._build_terrain_legend`, the
-per-biome tile counts for the bare map. That is **not** the same table as `terrain_tags` (biomes, not
-environmental tags), so the empty key's registry row is `KIND_RAMP` precisely to give it a home: the
-legend button is never in a dead state, and `L`'s one irreplaceable job moved onto it. The biome names
-remain reachable from the Inspector's Terrain tab and from any hex's tile card, which is why this is a
-relocation rather than a loss.
-
-### THE CATCHER MUST NOT EAT A PRESS AIMED AT THE PICKER'S OWN BUTTONS
-
-The full-screen dismiss catcher sits on a layer ABOVE the bar, so with either popover open the OTHER
-button never receives its click: pressing it read as *dismiss* rather than *switch*, and the player
-had to click twice to reach the other card. `_on_catcher_input` resolves the picker's buttons itself now,
-in the same terms their own `pressed` handlers use — the open one's button toggles it shut, the
-other's swaps to it, everything else dismisses.
-
-**No frame can carry that**: the failing state renders as a map with nothing open, which is an
-ordinary map. `map_preview`'s `_assert_picker_buttons_swap` drives every leg as a REAL press through
-`Viewport.push_input`, because driving a button's own `pressed` signal routes around the very thing
-under test. It shares `ui_preview`'s `InputProbe` for the canvas→window conversion — an unconverted
-press misses the bar entirely, which is what it did on the first attempt.
-
-### The third button: MAP LAYERS — a toggle is a registry row (issue #624)
-
-`☰` opens its own popover, attached to itself, titled `MAP LAYERS`: one checkbox per
-`MapToggles.ROWS` row, under the same one-rule-for-the-cluster, one-popover-at-a-time and catcher
-swap/close behaviour as the other two. **A toggle is not a channel.** A channel is a raster that
-replaces the tile fill, exactly one at a time; a toggle is an independent layer of marks drawn over
-whichever channel is painted, and any number can be on at once.
-
-**Adding a toggle is a data edit plus the owning renderer's check.** The popover lists the registry
-and names no row; the renderer asks `ClientSettings.is_map_toggle_on(key)` at draw time.
-
-**Persisted in `ClientSettings`**, section `[map_toggles]`, one bool per key the player has SET.
-`is_map_toggle_on` falls back to the row's `default`, so a new row needs no migration;
-`set_map_toggle` saves and emits `changed`; `restore_defaults` empties the section. `MapView`
-connects `changed` to `queue_redraw` — a toggle is read live, so a flip costs a frame, never a map
-cache invalidation.
-
-**`BAR_WIDTH` is `BUTTON_COUNT × BUTTON_SIZE` plus the gaps, and it is the NOMINAL reservation.** A
-button's stylebox padding makes it wider than `BUTTON_SIZE`, so `MinimapPanel` sets the bar to
-`GROW_DIRECTION_BEGIN`: it grows leftward from the right anchor. It grew rightward before, spilling
-past its anchor toward the panel edge — and with a third button, off the viewport in the floating
-mount.
-
-`map_preview`'s `_exchange_network_states` asserts the glyph, the three-button layout, the popover's
-attachment gap, a checkbox per row stating its setting, the uncheck driven through the box (into a
-scratch prefs file) turning the layer off, and the swap/close leg as real presses.
-
-### THE BIOME KEY WEARS THE TERRAIN ART, NOT THE PALETTE
-
-With terrain textures on, a flat colour swatch names a biome the player cannot match to anything on
-screen — the hexes are painted art, not the palette entry. `_build_terrain_legend` therefore hands
-each row `TerrainRenderer.hex_texture_for(id)`, the very texture the blend-OFF renderer stamps on a
-hex, and `OverlayLegend._swatch` renders a `TextureRect` where a row carries one.
-
-**Gated on the `T` toggle, and the claim is a PAIR.** With textures OFF the map really is flat
-`_tile_color` fills and the palette swatch is the honest answer. A swatch is a small square either way
-at a glance, so a frame cannot separate the two and a one-sided claim passes on a key that hands out
-art whether the map is textured or not; `map_preview` asserts both directions over EVERY row.
-
-Two mechanical traps, both of which shipped once: a `TextureRect` reports its TEXTURE's size as its
-own minimum and `custom_minimum_size` is a FLOOR rather than a cap, so without `EXPAND_IGNORE_SIZE`
-one biome filled the whole card; and a texture swatch needs its own larger box (`TEXTURE_SWATCH_SIZE`),
-a hex-masked tile being mostly transparent and unreadable at the colour swatch's size.
-
-**A `ScrollContainer`'s vertical bar is drawn OVER its content, not beside it**, so the legend
-reserves a gutter for it (`LEGEND_SCROLL_GAP` plus the bar's own measured minimum) — without which the
-value column ran under the bar. It is reserved whether or not the bar is shown, which also stops the
-popover changing width per channel. `map_preview`'s biome fixture carries enough biomes to SCROLL,
-deliberately: a short key renders the same either way, which is how this shipped.
-
-### The picker owns the channel ACROSS A SNAPSHOT and nowhere else — two signals, two rules
-
-**RE-ASSERT on `overlay_channels_ingested`.** `_ingest_overlay_channels` clears `active_overlay_key`
-on every frame it ingests, so without a re-apply a chosen channel is painted for exactly one turn and
-then reverts to bare terrain — which reads as a click that did nothing. The Inspector panel did this
-from its own ingest; nothing else will now. The signal is emitted at the END of `display_snapshot`,
-before `_emit_overlay_legend`, so a listener asking `has_terrain_tag_data()` sees THIS frame's tags
-and the legend that follows describes the channel just re-asserted.
-
-**ADOPT on `overlay_legend_changed`.** That signal also fires on every ordinary channel change, and
-**a picker that re-asserted on it overwrites every other caller of `set_overlay_channel`** —
-`MapView.set_terrain_mode` / `toggle_terrain_mode`, `set_fow_enabled`'s deliberate clear, and every
-offline harness that drives a channel with no picker in the loop. That is not hypothetical: the first
-cut did exactly this, and **seven `map_preview` overlay states rendered as bare terrain** —
-`map_pasture`, `map_forage`, `map_hunt_danger`, `map_threat`, `map_crisis_annotations` and the two
-pasture-selection frames — each a perfectly plausible picture of a map with no overlay on it, which is
-why only a pixel diff against a pre-change render found it. Outside an ingest, `MapView` is the
-authority for what is painted and the picker follows it.
-
-`OverlayPicker._syncing` is what keeps the ADOPT branch off the picker's own echo. `_apply_to_map`
-then reads the key back anyway, because **`set_overlay_channel` silently REFUSES a key it holds no
-raster for** — an unread push would leave the lit row claiming a channel the map is not painting, and
-re-assert the same rejected key on every later frame. `map_preview`'s `map_overlay_picker` asserts
-both rules, the survival and the stand-down, in one place.
-
-**THE POPOVER IS A `Control`, NOT A `PopupPanel`** — `TurnOrb`'s catcher shape. Every other popover
-in this HUD is a `PopupPanel` because a Window cannot change a docked zone's height, a problem a
-widget floating over the map does not have; what a Window WOULD cost here is the frame — it renders to
-its own surface, so an opened popover would be absent from `map_preview`'s capture and the state
-could not be judged at all.
-
-**AND IT GETS ITS OWN `CanvasLayer` (105), ABOVE EVERY DOCKED SURFACE.** The picker rides the
-minimap, which in the shipped client is EMBEDDED in the HUD's bottom bar — so the popover inherited
-`Main.HUD_LAYER` (101) and the Band/City dock (`BandCityPanel.LAYER_INDEX` 103), the Workbench
-(`Main.WORKBENCH_LAYER` 103) and the event dock (`EventDockPanel.LAYER_INDEX` 104) all drew straight
-over it. Reported from play as *"the menu shows up under the band panel"*. It stays below
-`Main.LOADING_OVERLAY_LAYER` (150), a world being built having to cover everything. `Main`'s HUD and
-Inspector layers are NAMED constants now precisely because four surfaces are placed relative to them
-and were all reasoning about bare literals to do it.
-
-**Clearing the dock's LAYER is only half of it: the popover also has to open into the PLAY AREA.**
-Right-aligning a ~290px popover to a button in the nav cluster puts its far edge inside a ~495px
-docked panel, and drawing it *above* the panel instead of under it would merely trade an unreadable
-popover for one covering what the player is reading. `MapView.unreserved_screen_rect()` is the bound —
-the viewport less every edge a docked panel has reserved, in CANVAS units, which is the space the
-reservations arrive in and the space a HUD `Control` positions in. It is deliberately not
-`_reserved_inset_span_local()`, which converts the same numbers into the map's counter-scaled units
-for the cover-fit maths (`interface-scale.md`).
-
-**IT LEFT THE INSPECTOR ENTIRELY.** `ui/inspector/OverlayPanel.gd` was 308 lines doing four jobs, two
-of which grew a branch per channel — an inline `terrain_tags` label/description/availability block in
-its ingest, and hand-written `Culture` and `Military` placeholder tabs in its refresh, whose content
-was exactly what the generic legend produces. Both are deleted along with the script, the
-`OverlaySection`/`OverlayTabs` subtree in `InspectorLayer.tscn`, and `Inspector.gd`'s member and four
-forwards. `Inspector._ingest_overlays` survives as a junction for the `terrain_palette` /
-`terrain_tag_labels` / `crisis_annotations` side-routes, which are Terrain's and Crisis's; the
-channels on that same key are read straight off `MapView`, which ingests the identical payload. The
-Inspector is a modding tool that ships hidden behind `I`, so the map's own channel picker was
-somewhere a player would never look — that, not the file's size, is why it moved.
-
-**`MapView.set_overlay_channel` still special-cases `terrain_tags`, and that is the render path, not
-the picker's.** Leave it alone; a new channel is a registry row plus whatever raster or derivation it
+**`MapView.set_overlay_channel` still special-cases `terrain_tags`, and that is the render path.** Leave it alone; a new channel is a registry row plus whatever raster or derivation it
 needs, **never a second `if key ==` there**.
 
 **`overlays.default_channel` HAS NO READER, AND HAS NOT HAD ONE FOR LONGER THAN IT LOOKS.** The
 native decoder publishes it (`DEFAULT_OVERLAY_CHANNEL`, `native/src/snapshot/mod.rs`) and nothing
 consumes it: `OverlayChannels.roster()` / `descriptor_for()` read only `channel_order` / `labels` /
-`descriptions` / `placeholder_flags`, and the picker's fallback is `_roster[0]`, which is always the
-empty key (`PLACEMENT_FIRST`). **The Inspector panel did not honour it either** — its one use sat
+`descriptions` / `placeholder_flags`, and `OverlayChoice` starts on the empty key (`PLACEMENT_FIRST`). **The Inspector panel did not honour it either** — its one use sat
 behind `if not _overlay_channel_labels.has(_selected_overlay_key)`, and it added the empty key to
 that table unconditionally with `""` as the initial selection, so the branch never fired. The client
 has opened on NO OVERLAY for as long as both halves have looked like this; the paragraph that used to
@@ -310,7 +159,7 @@ is correct. Neither is a two-tone ramp: MapView's `_color_for_tile` rides the ge
 `GRID_COLOR.lerp(overlay_color, value)` path off `OVERLAY_COLORS` (`HUNT_DANGER_OVERLAY_COLOR` orange /
 `THREAT_OVERLAY_COLOR` red, so the two read apart) — empty ground stays grid-colored — and the generic
 scalar legend handles both. The overlay selector + legend are data-driven off `channel_order`, so the
-channels appear with no picker edit. **The herd drawer shows the four RAW components, NOT a verdict
+channels appear with no picker edit. **A herd's rows show the four RAW components, NOT a verdict
 word** (`Hud._herd_summary_lines` → `_append_danger_component_lines`, after Ecology, on EVERY herd): a
 word can't survive the roster (a mammoth and later mech-infantry can't both be "Deadly"), so each is a
 relative bar + raw value, Elevation-style — **Attack** / **Defense** bar against the max across
@@ -359,25 +208,15 @@ this channel are load-bearing:
 - **It paints CAPACITY, not fill.** "How good a pasture is this ground?" is the question the layer
   exists to answer (is prairie really pasture; is forest really poor?) and it is a property of the
   biome. The *fill* (`biomass / capacity` — "how eaten-down is it?") is a different question: it rides
-  the legend as a map-wide standing-stock %, and per-tile on the tile card. It earns its own ramp only
+  the legend as a map-wide standing-stock %, and per-tile on the land's rows. It earns its own channel only
   once herds actually eat graze (Phase 2b).
-- **Zero pasture is NOT low pasture, and the ramp must never say it is.** A desert at 8/8 (full, but
-  marginal) and a glacier that carries no pasture at all are completely different facts — and a naive
-  `biomass/capacity` ratio renders BOTH as 100%. So capacity 0 leaves the ramp entirely:
-  `MapView._pasture_color` paints **water** (Water terrain tag — server truth, not the render-side
-  `blend_class`) a drowned slate and **dead land** a bare rock-violet, while any positive capacity
-  starts at `PASTURE_POOR_COLOR` straw. The normalization is against the map's **richest** pasture, not
-  min-max (min-max would rebase the ramp onto the worst *land* value and make a marginal desert read
-  like a dead glacier).
-- **Its legend is its own** (`_build_pasture_legend`, not `_build_scalar_overlay_legend`): the generic
-  builder reports min/avg/max over EVERY tile, and here the map-wide min is 0 (the sea), which would
-  report the world's poorest pasture as "0". Rows: Poorest / Average / Richest **over the tiles that
-  actually carry pasture**, then `Barren ground` + `Water` counts. Keep row labels short — the legend
-  panel clips.
+- **Zero pasture is NOT low pasture.** A desert at 8/8 (full, but marginal) and a glacier that carries no
+  pasture at all are different facts, and a `biomass/capacity` ratio renders BOTH as 100%. So capacity 0 leaves
+  the steps: **water** (Water terrain tag, server truth) and **dead land** paint their own tones, keyed `Water`
+  and `Barren`. The average and standing stock ride the key's hover.
 
 Verify with `map_preview` state **"pasture"** (`map_pasture.png` — an earthlike-shaped map; it also
-draws the legend in the minimap picker's own popover as `map_pasture_legend`, the frame that used to
-be a printed dict here and a hand-transcribed fixture in `ui_preview`) and `ui_preview`
+draws its key as `map_pasture_legend`) and `ui_preview`
 `tile_pasture_stressed` / `tile_pasture_none` (+ `food_tile`, which carries both stocks). **The live
 earthlike map generates zero forest** (the biome palette thins `MixedWoodland`/`BorealTaiga` out
 entirely — tracked in `core_sim/CLAUDE.md`), so the forest-is-poor-pasture inversion the two-stock
@@ -394,20 +233,12 @@ way as pasture — assembled in the native decoder (`OverlaySlices.forage_capaci
 cached client-side in `MapView.tile_forage` (from `tile_to_dict`'s `forage_capacity`, only tiles > 0)
 for the legend's Poorest/Average/Richest figures. **THE ONE THING THAT DIFFERS FROM PASTURE:** "no
 forage" and "no pasture" mean **opposite** things, and the render must not lie about it —
-- **Water is NOT uniformly barren.** ContinentalShelf (130) / CoralShelf (180) / InlandSea (110) carry
-  real fishing potential and sit **ON the ramp**, so coastal shelves **glow** on the forage map where
-  they are dead water on the pasture map — the signature divergence of the two food webs. Only
-  genuinely-zero biomes (DeepOcean, Glacier, lava, salt flat) leave the ramp.
-- **There is NO "land but no site" middle category and NO Water off-row.** `MapView._forage_color` is a
-  straight twin of `_pasture_color` minus the water/dead split: `normalized > 0` → the wheat→green ramp
-  (`FORAGE_POOR_COLOR`→`FORAGE_RICH_COLOR`, a distinct green from pasture's so the two layers read
-  apart); `normalized <= 0` → the single `FORAGE_BARREN_COLOR` slate. (A dark forage tile can be
-  perfectly good FARMLAND — the barren fill is only the genuinely-zero biomes.)
-- **Its legend is its own** (`_build_forage_legend`): Poorest/Average/Richest over the tiles that carry
-  forage, then **one** honest `No forage` barren row (no Water row — shelves are on the ramp). The
-  description carries a **`Gathering sites: N tiles`** sub-count (from `MapView.food_sites`, the tiles
-  you can actually forage today — a subset of the potential), so the ramp reads as POTENTIAL without
-  calling the rest of the land dead.
+- **Water is NOT uniformly barren.** ContinentalShelf (130) / CoralShelf (180) / InlandSea (110) carry real
+  fishing potential and take a step, so coastal shelves glow on the forage map where they are dead water on the
+  pasture map. Only genuinely-zero biomes (DeepOcean, Glacier, lava, salt flat) paint `FORAGE_BARREN_COLOR`,
+  keyed `Barren`. There is no Water key and no "land but no site" category.
+- The key's hover carries the average and the **gathering sites** count (the hexes that can be foraged today, a
+  subset of the potential).
 
 Verify with `map_preview` state **"forage"** (`map_forage.png`, same earthlike fixture as `map_pasture`
 so the two compare tile-for-tile — forest/river valleys read RICH on forage where prairie/steppe reads
@@ -536,7 +367,7 @@ never about the raster, which for most of a frame's life does not exist (below).
 > TILES and genuinely cheap). `DEFERRED_OVERLAY_BUILDERS` is a `{key: builder method}` table and
 > `set_overlay_channel`'s FIRST line realizes whatever that table names — which is not the second
 > `if key ==` §6b forbids, because it names no channel and a second expensive channel is one row.
-> **The per-turn refresh then falls out of a seam that already existed**: the picker re-asserts the
+> **The per-turn refresh then falls out of a seam that already existed**: `OverlayChoice` re-asserts the
 > painted channel on every `overlay_channels_ingested`, so the channel the player is HOLDING is
 > rebuilt once per turn and every other one costs nothing at all.
 >
@@ -587,7 +418,7 @@ map draws.
 
 **THE HERD WEB HAS NO OWNER ON THE WIRE, so condition 2 is a PATCH-ONLY test.** `HerdTelemetryState`
 carries no owning faction at all — the pre-existing gap `RungGates.hunt_gates`' own docstring records
-— so a herd another faction has tamed reads as ours here, exactly as on the compose sheet, and
+— so a herd another faction has tamed reads as ours here, exactly as on the job, and
 condition 1 is the whole faction test on that web. Nothing in the channel invents an ownership signal
 from `domestication` or a nearby band: closing the gap means putting an owner on the herd row and
 reading it in the shared gate, for all four surfaces at once.
@@ -603,23 +434,6 @@ argument. It is still DERIVED rather than authored, and for the reason that surv
 hand-picked value would agree with the palette in one theme and fight it in three. Amber would be
 wrong twice: it is the trouble channel here, and teaching a player to read good news in it is how a
 warning stops being read.
-
-> **THE ROSTER-WIDE FACE GUARD DOES NOT COVER THIS ROW, and it cannot — measured by sabotage.** That
-> guard (above, "THE GUARD WAS THE ACTUAL DEFECT") asks whether a face states a colour the map really
-> paints. This channel rides the GENERIC `GRID_COLOR.lerp(OVERLAY_COLORS.get(key, FALLBACK), value)`
-> path, so with its row DELETED the map paints the fallback blue and the button states that same blue
-> — honestly — and the guard passes, exactly as it does for `visibility`. It catches a channel with a
-> paint path of its OWN; that is how it caught `forage`. What a dropped row costs a GENERIC channel is
-> not a lie but the HEALTHY GREEN, so `map_preview` asserts that instead and by name — and as FOUR
-> terms, because the declared hue, the hue the legend button states and the tint a lit hex wears are
-> three different values: the channel declares `HudStyle.HEALTHY`, the button states it UNDIMMED, the
-> map paints `GRID_COLOR.lerp(HEALTHY, TILE_READY)` on some tile, and the map paints the undimmed hue
-> on NONE. That last term is what pins the dimness — the expected wash is composed from `TILE_READY`,
-> so it moves with the constant and the third term alone passes at a full fill (sabotage-verified).
->
-> The guard is also out of reach here for a second reason worth knowing before writing one like it:
-> `_overlay_picker_state`'s fixture publishes no patches and no herds, so `has_ready_for_improvement_data`
-> is false in that world and this channel is not in that roster at all.
 
 The raster is BINARY — a hex with an offer wears a DIM WASH of the channel colour
 (`ReadyForImprovement.TILE_READY`), every other stays grid-coloured — because "there is an opportunity
@@ -642,11 +456,11 @@ picture cannot separate, and the nearest answer moving with the selection off th
 
 ## The Production channel brings panels — and is the one switch for them
 
-`OverlayChannels.PRODUCTION_KEY` is a registry row whose `brings_panels` is true. The Production overlay's three
-panels (top strip, goods rail, detail panel) are on exactly while the active channel brings panels:
-`Hud.note_overlay_channel` → `ProductionController.note_channel`. Closing and opening are requests the HUD
-relays to `Main` (`production_close_requested`, `production_open_requested`), which sets the channel; no
-surface turns the panels on by any other path. The panels' own rationale is `production-overlay.md`.
+`OverlayChannels.PRODUCTION_KEY` is a registry row whose `brings_panels` is true. It is not a row of the map
+view: the list foot's `Production` link turns it on, and pressing it again brings its tab forward or, on the
+scope already in view, turns it off (`ProductionController.launch`). The panels are on exactly while the active
+channel brings panels (`Hud.note_overlay_channel` → `ProductionController.note_channel`), and the small map
+shows `Production` with ✕. The panels' own rationale is `production-overlay.md`.
 
 ## The TEMPERATURE channel — colour carries degrees, the LETHAL band does not (issue #614)
 
@@ -663,7 +477,7 @@ for a raster could only offer the row after something had already built the thin
 let the player ask for.
 
 The registry owns the channel's three player-facing strings (`OverlayChannels.TEMPERATURE_KEY` /
-`_LABEL` / `_DESCRIPTION`) and `MapView` reads them back, so the picker's list and the channel the
+`_LABEL` / `_DESCRIPTION`) and `MapView` reads them back, so the view's list and the channel the
 renderer stamps into its own table cannot become two names for one thing.
 
 ### The sacred site channel (#703)
@@ -674,90 +488,34 @@ Client-derived exactly like temperature: one `OverlayChannels.CHANNELS` row (`SA
 (already [0,1), 0 below the sim's adoption line), so the client restates no formula or line. A tile at 0
 paints `GRID_COLOR`; above it `_sacred_ground_color` washes `HudStyle.BELIEF` over it from
 `SACRED_GROUND_FAINT_BLEND` to `SACRED_GROUND_STRONG_BLEND`, shared by the paint and the legend swatches.
-No `OVERLAY_COLORS` row, so the legend button wears the neutral face; the urn marks and reach outline
+The urn marks and reach outline
 still draw on top.
 
-### The treatment: an honest gradient, with lethality on a SECOND channel
+### The treatment: five steps, with lethality on a SECOND channel
 
-**The default scalar path is exactly what must not happen here.** `GRID_COLOR.lerp(overlay_color,
-value)` with Low/Average/High rows would make the player interpolate a smooth gradient to find where
-the deadly line falls — and they would find it in the wrong place, because there is nothing in a
-gradient to find. So the two readings are carried by different things and never compete:
+- **Colour carries the temperature**, in `OverlaySteps`' five steps.
+- **Lethality is drawn, not tinted** — `MapView._draw_temperature_lethality`, a hatch on every killing hex
+  and a contour where killing ground meets living ground (`map-renderers.md`).
 
-- **Colour carries the temperature.** A five-stop ramp, cold → warm
-  (`MapView._temperature_ramp_color`), NORMALIZED MIN-MAX across the map rather than against the max
-  the way pasture and forage are. Their zero is a categorical fact — "this ground carries no pasture"
-  — so a max-relative scale reads correctly there; temperature has no such zero, and min-max is what
-  makes THIS map's actual range legible. The RAW °C array rides alongside so the legend prints real
-  degrees rather than a fraction.
-- **Lethality is drawn, not tinted** — `MapView._draw_temperature_lethality`, a hatch on every
-  killing hex and a heavy contour along every edge where killing ground meets living ground. Its
-  placement and its zoom gate are `map-renderers.md`'s, the pass living in `MapView`.
+Lethality is `TileSurvivability.is_lethal`, the SAME authority the bottom panel's lethal climate reads
+(`band-readouts.md`), never a threshold re-derived here. The pass is silent until the sim has published its
+model.
 
-Lethality is `TileSurvivability.is_lethal` — the SAME authority the tile card's `⚠ Lethal cold` chip
-reads (`band-readouts.md`), never a threshold re-derived here, so the map and the card cannot
-disagree. The pass is silent until the sim has published its model, exactly as the chip is.
+### The Deadly key is hatched, because the map's mark is
 
-### The legend is its own, and its Lethal row is the SIM's range
-
-`_build_temperature_legend`, not `_build_scalar_overlay_legend` — the pasture/forage precedent, and it
-qualifies for a sharper reason than they do: Low/Average/High of a normalized fraction would name
-neither a degree nor, far worse, the THRESHOLD. The rows are the map's real **Coldest / Average /
-Warmest** in °C, plus a **Lethal** row whose value text is read off `TileSurvivability`
-(`outside 0.0 – 40.0 °C` at the shipped tuning — the two tails' ONSETS, an interval rather than a
-spread around an ambient) and is absent entirely until the model is published.
-A legend that transcribed those degrees would be a second opinion able to drift from the map it is
-describing; `map_preview` asks the question by RETUNING the model and re-reading the row.
-
-Swatches come from the same `_temperature_ramp_color` the map paints through — the
-`_pasture_ramp_color` rule, because a swatch is a claim about the map — and the harness asserts it by
-comparing each swatch against what `_tile_color` hands back for that extreme's own tile.
-
-### ⛔ THE LETHAL SWATCH IS HATCHED, BECAUSE THE MAP'S MARK IS
-
-It shipped as a **solid crimson block** on the reasoning that a legend swatch is a flat `Color` and
-the channel description could carry the shape. On screen that reads as *this ground is painted solid
-red* — a fill the map paints nowhere. Individually defensible, misleading in composite: the same
-defect class as a `Temperate` chip on ground that kills, inside the fix for it.
-
-`OverlayLegend` grew a row-declared **swatch KIND** for it (`SWATCH_KIND_SOLID` / `SWATCH_KIND_HATCHED`),
-which is how that file is extended — **no channel is named there, and none may be**, exactly as
-`legend_kind` names none. `SWATCH_KIND_SOLID` is the default, so every row written before it exists
-keeps its flat colour untouched, and a TEXTURE row still wins over both (a textured biome row has no
-business also being hatched). The harness asserts the default did not leak, on this legend and on a
-channel that predates the kind.
-
-**The hatch has ONE definition.** The row carries `hatch_color` / `hatch_direction` / `edge_color`,
-handed over by `_build_temperature_legend` from `MapView.TEMPERATURE_HATCH_COLOR`,
-`TEMPERATURE_HATCH_DIRECTION` and `TEMPERATURE_CONTOUR_COLOR` — the very constants
-`_draw_lethal_hatch` and `_draw_lethal_contour` draw with, never transcriptions. That is the
-`_pasture_ramp_color` rule applied to a drawn mark instead of a ramp, and `map_preview` asserts the
-identity rather than trusting it: a transcribed copy renders identically today and drifts the first
-time either side is retuned. `OverlayLegend` owns only the swatch's OWN geometry (line spacing,
-weights, `clip_contents` to trim the lines to the box at any angle) — a hex at play zoom is several
-times that box, so the map's spacing would put one line in it.
-
-**The swatch is `HATCHED_SWATCH_SIZE` (20 px), not `SWATCH_SIZE` (11) — measured, not assumed.**
-Rendered at both: at 11 px the 2 px edge takes 4 px of the box and the 1.5 px lines land in ~7 px of
-interior as a dither/checkerboard that reads *dirtier* than the solid it replaced. At 20 px they
-resolve as unmistakably diagonal with the contour legible around them. It carries the EDGE as well as
-the hatch, so the swatch names both marks the map makes. The cost is a slightly ragged swatch column
-where this row sits beside flat ones; an illegible swatch is the worse readout. This is the
-`OverlayChannels` "render it before trusting it" rule paying out a second time.
-
-**The picker gives this channel the NEUTRAL glyph, correctly.** It is in
-`MapView.SPECIAL_PAINT_OVERLAY_KEYS` (it paints through a ramp of its own) and has no
-`OVERLAY_COLORS` row, having no single hue — so `_selection_has_map_color` answers false and the
-legend button wears `◐` rather than a swatch that could only name one stop of five.
+The key row is `Deadly`, with its range read off `TileSurvivability` (absent until the model is published),
+and its swatch is `SWATCH_KIND_HATCHED`: a solid red block would claim a fill the map paints nowhere. The row
+carries the map pass's own `hatch_color` / `hatch_direction` / `edge_color`, never transcriptions, so the
+hatch has one definition. `OverlayKey.Swatch` owns only the swatch's geometry, and no channel is named there.
 
 ## A worked source's RATE carries ONE component (issues #337 / #449 / #527 / #650)
 
-> #### ⛔ THE RATE IS NOT ON THE MAP'S MARKERS — IT IS THE WORK BAR'S CHIP AND THE DOTS ON A TRAIL
+> #### ⛔ THE RATE IS NOT ON THE MAP'S MARKERS — IT IS THE BAND PANEL'S GROUP AND THE DOTS ON A TRAIL
 >
 > Selecting a band puts ~20 floating elements over four hexes. A rate pill is ~90px wide, two markers in
 > one hex's edge slots sit ~55px apart, and a hex holds three slots — **a rate cannot live above its own
 > marker at those numbers**, and a collision pass over the pills was tried and removed. The selected
-> band's rates are the work bar's chips (`WorkBar`, one per kind of work) and the goods travelling on the
+> band's rates are the hover of the band panel's groups (`BandGroupsModel`, one per kind of work) and the goods travelling on the
 > trails (`WorkTrailsLayer`); see "THE SELECTED BAND'S WORK OVERLAY" below. `_queue_yield_label` /
 > `_draw_yield_label` / `_deferred_yield_labels` and the plate's const family are deleted;
 > `flush_yield_labels` keeps its name (MapView reaches it by name) and draws the badge batch and the
@@ -875,17 +633,14 @@ not part of that set and still draws.
   build's dots run outward from camp. Dots fade over `END_FADE_SPAN` at each end. Account colours are
   `HudStyle.WORK_*` tokens, looked up by material id with `WORK_MATERIAL_FALLBACK`; nothing branches on
   which material a good is.
-- **Highlight state lives on `MapView`.** `work_highlight_kind()` is the hovered chip's kind, else the
+- **Highlight state lives on `MapView`.** `work_highlight_kind()` is the kind of the group pointed at or focused, else the
   pinned one; `_kind_alpha` / `WorkTrailsLayer._tile_alpha` drop every other kind to `WORK_DIM_ALPHA`.
-  `work_overlay_hidden` (the eye held) skips the outline, ring, trails, dots and marks. Hover, pin
-  and hidden state belong to the selected band: any change of `selected_unit_id` (another band, or
-  none) clears all three and the bar's pin (`_clear_work_overlay_choice`).
-- **The bar.** `WorkBar` is a `Control` on its own `CanvasLayer` (`LAYER_INDEX` 100: above the map's
-  `Node2D` at 0, below every docked HUD surface, 101 … 105), placed by arithmetic off
-  `MapView.unreserved_screen_rect()` in `place()`, raised `BOTTOM_CLEARANCE` off the bottom edge so it
-  clears the build stamp. Width is `width_for(chips)`, so it grows with the number of kinds and never with
-  the number of sites. It derives nothing; chip hover / click / the eye are signals `MapView` handles.
-  **The food chip is the larder's NET after eating**: when the band holds a `provisions` store row,
+  `work_overlay_hidden` (a getter: the `Work` switch off, or the map view open) skips the outline, ring,
+  trails, dots and marks. Hover and pin belong to the selected band: any change of `selected_unit_id`
+  clears them (`_clear_work_overlay_choice`).
+- **The figures stand in the band's bottom panel** (`BandGroupsModel` off `WorkOverlayModel.build_kinds`, sent by
+  `MapView.work_groups_changed`), one group per kind and never per site. The groups derive nothing.
+  **The food group's rate is the larder's NET after eating**: when the band holds a `provisions` store row,
   `WorkOverlayModel._kind` shows that row's `net` (`−0.72 food`, `KIND_RATE_WARN` -> `HudStyle.WARN`
   when negative) so it agrees with the Stores trend arrow, and the tooltip reads
   `Brings in <net + use> food a turn · eats <use>` before any by-product rate. A band with no store
@@ -915,7 +670,7 @@ rows a player would act on lead the order. The rank also picks the attention mar
 | 4 | `ATTENTION_BUILD_STALLED` | `SourceForecast.build_is_stalled`, off the badge entry | the BUILD cell's own sentinel face |
 | 3 | `ATTENTION_OVER_CUT` | the sim's `overdraws` verdict | the RATE cell's `⚠` and WARN ink |
 | 2 | `ATTENTION_UNDER_KEPT` | `DetailFormat.rung_is_at_risk` on a food source, `HudDepositVocab.is_at_risk` on a working | `⚠ slipping` / `⚠ drifting` / `⚠ going back` |
-| 1 | `ATTENTION_OVERSTAFFED` | `SourceForecast.crew_is_wasted` against the row's `+` ceiling — `worked_row_ceiling` on a food row (forage `workers_needed`, hunt `hunt_useful_workers`), `published_useful_cutters` on a working; the work board's own predicate (`labor-ui.md`) | `⚠ overstaffed` |
+| 1 | `ATTENTION_OVERSTAFFED` | `SourceForecast.crew_is_wasted` against the row's `+` ceiling — `worked_row_ceiling` on a food row (forage `workers_needed`, hunt `hunt_useful_workers`), `published_useful_cutters` on a working; the rows' own predicate (`labor-ui.md`) | `⚠ overstaffed` |
 | 0 | `ATTENTION_NONE` | — | — |
 
 **THE WASTE RANKS UNDER THE THREE LOSSES, and the three above it moved up one to make room.** A crew
@@ -925,7 +680,7 @@ spending on and not finishing. A player reading top-down meets what they are los
 are merely not gaining. `map_preview` asserts the resulting SEQUENCE (over-cut above overstaffed above
 the first calm row), not the flag, because the order is the feature.
 
-⛔ **AND THE CLAUSE IS UNGATED HERE, unlike on the work board.** `BandPanelController` suppresses it
+⛔ **AND THE CLAUSE IS UNGATED HERE, unlike on a row.** `BandPanelController` suppresses it
 wherever the wire's `workers_needed` answers, because that row's FACE already states the same
 condition in figures and two spellings on one row is the defect. A row states no such
 note — the rate cell is a rate — so the clause is this surface's ONLY voice for the condition, and
@@ -940,13 +695,13 @@ one-line ROSTER cell, and a list row's own ladder is what ranks them here.
 
 **THE PREVIOUS NOTE HERE SAID NOT TO INVENT AN IDLE-CREW CLASS, AND IT IS STILL TRUE OF WHAT IT MEANT.**
 A working with NO crew never appears in this list as an idle-crew row — a row has `workers > 0`
-or hands walking home from it (below) — and `idle_workers` remains a BAND-level turn-orb row. `ATTENTION_OVERSTAFFED` is the opposite reading: a
+or hands walking home from it (below) — and `idle_workers` remains a BAND-level need. `ATTENTION_OVERSTAFFED` is the opposite reading: a
 crew that IS here and is too big for the ground, which every web can answer per source. The design's
 idle-crew class had no shipped predicate; this one does.
 
 **A CREW-0 SOURCE WITH HANDS WALKING HOME KEEPS ITS ROW.** `compute_source_rows` admits an entry
 with `workers > 0` OR `HudWorkVocab.row_homeward_workers(entry) > 0`, and stamps
-`homeward_text` (`HudWorkVocab.row_homeward_line`, the work board row's own sentence). It drew no
+`homeward_text` (`HudWorkVocab.row_homeward_line`, a worked row's own sentence). It drew no
 marker, so it reads `⚒0` and carries the walker line (`homeward_text`) in the model. The trail runs from its
 hex centre.
 
@@ -978,7 +733,7 @@ lifecycle `_source_rows` already has: this frame's answers, readable after this 
 above states a rate the take produced; this is the one place the label speaks for a take that produced
 none, and a bare `+0.00` is a claim about FOOD — false on a working, which pays a material and no
 food. `_yield_label_rate_text` takes a `zero_account` and the call sites resolve it once per row off
-**`SourceForecast.row_zero_account`**, the SHARED seam the tile card's deposit rows and the work row's
+**`SourceForecast.row_zero_account`**, the SHARED seam the land's deposit rows and the row's
 second line are held to, so a working reads `+0.00 wood` and no surface can print a food figure on a
 source with no food account. A row answering `YIELD_ACCOUNT_NONE` states **no rate at all** —
 the row's rate cell is left EMPTY, which is that seam's own caller contract rather
@@ -997,7 +752,7 @@ the same "no realized fallback" reasoning.
 `YIELD_LABEL_COMPONENT_MIN` is the map twin of `SourceForecast.FOOD_FLOW_MIN` and is the test that
 decides between the two SCALARS, applied to both so neither can show at a magnitude the other would
 be hidden at; the material arm is gated instead by `SourceForecast.signed_material_components`
-answering `""`, which is the HUD's own display floor and the same gate the work board's rate column
+answering `""`, which is the HUD's own display floor and the same gate a row's rate
 tests. Frame: `map_preview` `map_band_work` (the hay Field's label beside the deer's `+0.20`), with
 `_assert_yield_label_component` driving the fall-through directly; the general
 render-only-when-non-zero rule lives in `labor-ui.md`.
@@ -1005,8 +760,8 @@ render-only-when-non-zero rule lives in `labor-ui.md`.
 ### The floor MARK is resolved ONCE and appended verbatim
 
 The label's trailing glyph is the assignment's floor ZONE mark — `_entry_floor_glyph(entry)` =
-`FoodIcons.for_floor_zone(SourceForecast.floor_zone(entry.floor))`, the same mark the work board's
-mark column and the floor picker wear. **On a WORKING it is `HudDepositVocab.floor_mark` instead, and
+`FoodIcons.for_floor_zone(SourceForecast.floor_zone(entry.floor))`, the same mark a row and the
+floor picker wear. **On a WORKING it is `HudDepositVocab.floor_mark` instead, and
 a finite one wears none** — see below. It reaches the row as `floor_glyph`, a **resolved glyph**,
 appended verbatim after the rate, and every hop spends it as-is.
 
@@ -1029,15 +784,15 @@ mark through **`HudDepositVocab.floor_mark(deposit, floor)`**, this arc's one fo
 reaches through `_working_row(tile, material)`, the `(tile, material)` join it already made to refuse
 a phantom marker. A renewing wood is unchanged and reads the zone it is set to.
 
-**AND THE FLOOR IT WOULD HAVE BEEN MARKING IS ONE NOBODY CHOSE.** The compose sheet offers the dial
+**AND THE FLOOR IT WOULD HAVE BEEN MARKING IS ONE NOBODY CHOSE.** The job offers the dial
 only where the ground grows back, so a finite working's row carries `DEFAULT_HARVEST_FLOOR` — 0.5,
 which is exactly the value that classifies as the peak. The mark was drawn at its most confident on
 the one working that has no floor at all. **The silence is the established answer**, not a new one:
 What a finite working's warning IS remains the
-RUNWAY, which the tile card and the roster state and a hex-sized pill has never had room for.
+RUNWAY, which the job and the roster state and a hex-sized pill has never had room for.
 
-**The same fork reaches the drawer's standing summary** (`DrawerComposeController._standing_summary_model`
-takes the `deposits` row on its `extract` calls), so the Stone row's hover on the tile card and the working's
+**The same fork reaches the job's standing summary** (`JobReads.standing_summary_model`
+takes the `deposits` row on its `extract` calls), so the Stone row's hover on the land's rows and the working's
 row in the row model cannot answer differently about one working. An `extract` row arriving without a row answers the finite
 reading, which is the safe way round: the failure being forbidden is a quarry claiming `♻`.
 
@@ -1119,7 +874,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   marker and the two must read apart.
 - **The badge** (`_queue_source_badge` / `_draw_source_badge`): ONE plate per source under its marker,
   carrying `⚒N` crew — **`BADGE_CREW_GLYPH` reads `HudSelectionVocab.SOURCE_CREW_MARK`, one spelling
-  for one idea** (issue #650), since the tile card's deposit rows wear the same mark and a hex whose
+  for one idea** (issue #650), since the land's deposit rows wear the same mark and a hex whose
   badge said `⚒4` beside a card row silent about a crew was half of what Ray reported — and, when the source can climb, a `⌃` chevron + the verb glyph. One plate rather
   than two because three sources × two elements is six things in forty pixels. **Below the icon,
   never upper-right** — `HERD_DISTRESS_BADGE_OFFSET_FACTOR` owns that corner, and a herd can be both
@@ -1146,7 +901,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
   `map_worked_unstaffed`, an A/B on ONE band with only the source's `builders_staffed` moving.
 - **THE RUNG IT REPORTS IS THE LEG IN FLIGHT, NOT THE ENTRY'S DESTINATION** (§2.8). A `sow` ordered
   on untended ground is one declared build and two legs, so the declared rung's own meter reads 0% for
-  as long as the crew is clearing — the plate sat at `▦0%` beside a tile card reading 18%.
+  as long as the crew is clearing — the plate sat at `▦0%` beside a land row reading 18%.
   `RungGates.leg_in_progress` re-points `rung_in_progress`'s answer at the first published leg still
   owing work, and this renderer takes it for the same reason it takes `build_is_stalled`: the plate
   and the WORK board are held to ONE verdict, so a leg-aware board beside a destination-bound badge
@@ -1166,7 +921,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
 - **A WORKED WORKING WEARS EVERY PART A HUNTED HERD WEARS** (issue #650) — the ring, the tile
   outline and the band link, through the SAME routines, differing only in the colour
   the ring already states. **The RATE is not among them and has not been since the same issue** — it
-  is the work bar's chip and the dots on a trail; see the boxed note at the head of
+  is the band panel's group and the dots on a trail; see the boxed note at the head of
   "A worked source's RATE carries ONE component" above. The wood and stone workings are a THIRD kind of worked source and they
   arrive at this pass differently from the two food webs, in ways worth keeping straight:
   - **The set is resolved in a pass of its own, `compute_worked_workings`, which `MapView._draw` runs
@@ -1199,7 +954,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
     `rung_in_progress` / `next_rung_ready` answer for the FOOD webs and return nothing for an
     `extract` kind, and a working's ladder is declared from the Work board, so the plate states the
     crew (`⚒N`) and stops. It is the same plate a worked patch or a hunted herd wears, which is what
-    makes the map mark and the tile card's trailing worker figure count one number.
+    makes the map mark and the land row's worker figure count one number.
   - **It is the map-side twin of `SubjectDrawerController._cutters_on_working`, and it is local on
     purpose.** That helper sums the same `(tile, material)` crew across every player band but reaches
     it through `HudBandLaborState`; a renderer must not depend on the HUD's band-labor model (the
@@ -1268,7 +1023,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
 and every band's `labor_assignments`; the only thing missing was faction knowledge, so
 `Hud.faction_knowledge_changed` → `Main` → `MapView.set_faction_knowledge` pushes the raw
 `{track: progress}` row and the renderer asks `RungGates` itself. Pushing the row rather than a
-digested mark model keeps ONE derivation for the map, the work board and the compose sheet.
+digested mark model keeps ONE derivation for the map, the list and the job.
 `faction_knowledge` is cleared in `reset_world_state` — pushed in from another surface, keyed by
 tracks a new world reuses (`.claude/rules/core_sim/world-handoff.md`).
 
@@ -1282,8 +1037,8 @@ picture with each hex probed for its own web's mark colour and for the absence o
 ## The worked-source badge's `⚒N` is the whole site crew
 
 The badge entry's `crew` is `HudWorkVocab.site_crew(hands, builders)` (`builders` = the source's
-`builders_staffed`), and the row model reads that entry's `crew`, so the hex, the bar, the Work row
-and the tile card print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
+`builders_staffed`), and the row model reads that entry's `crew`, so the hex, the bar, the row
+and the bottom panel print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
 
 ## The held-step mark on a worked marker (issue #175)
 

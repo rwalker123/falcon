@@ -24,8 +24,7 @@ static func picker(need: Dictionary, band: Dictionary, book: ProductionBook, kit
 	var question := ProductionWidgets.label(HudCraftingVocab.KIT_PICKER_HEADING_FORMAT % ProductionKits.kit_name(need, kit_id),
 		HudCraftingVocab.PICKER_HEADING_FONT_SIZE, HudStyle.INK)
 	head.add_child(question)
-	var minus := ProductionWidgets.count_button(HudCraftingVocab.KIT_PICKER_COUNT_DECREMENT, HudProductionVocab.COUNT_SHIFT_HINT,
-		kits, -1, HudCraftingVocab.KIT_COUNT_MIN, callbacks["count"])
+	var minus := ProductionWidgets.glyph_button(HudCraftingVocab.KIT_PICKER_COUNT_DECREMENT, "", Callable())
 	minus.disabled = kits <= HudCraftingVocab.KIT_COUNT_MIN
 	minus.set_meta(HudCraftingVocab.KIT_PICKER_MINUS_META, kit_id)
 	head.add_child(minus)
@@ -34,10 +33,11 @@ static func picker(need: Dictionary, band: Dictionary, book: ProductionBook, kit
 	face.custom_minimum_size = Vector2(HudCraftingVocab.ORDER_COUNT_WIDTH, 0.0)
 	face.set_meta(HudCraftingVocab.KIT_PICKER_FACE_META, kits)
 	head.add_child(face)
-	var plus := ProductionWidgets.count_button(HudCraftingVocab.KIT_PICKER_COUNT_INCREMENT, HudProductionVocab.COUNT_SHIFT_HINT,
-		kits, 1, HudCraftingVocab.KIT_COUNT_MIN, callbacks["count"])
+	var plus := ProductionWidgets.glyph_button(HudCraftingVocab.KIT_PICKER_COUNT_INCREMENT, "", Callable())
 	plus.set_meta(HudCraftingVocab.KIT_PICKER_PLUS_META, kit_id)
 	head.add_child(plus)
+	ProductionWidgets.bind_count(minus, plus, "prodkit:%s" % kit_id, kits, HudCraftingVocab.KIT_COUNT_MIN, face,
+		func(shown: float) -> String: return str(int(shown)), callbacks["count"])
 	column.add_child(head)
 
 	# One box per item: its art, what the band has and how many this order makes, over the recipes it could use.

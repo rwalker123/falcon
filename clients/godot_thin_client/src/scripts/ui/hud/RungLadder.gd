@@ -85,6 +85,9 @@ const ROW_SELECTABLE_KEY := "selectable"
 ## rather than widening a card the other two branches share.
 const ROW_FACE_KEY := "face"
 const ROW_TOOLTIP_KEY := "tooltip"
+## A route rung's price, whatever the face says, and a refused one's short refusal.
+const ROW_PRICE_KEY := "price"
+const ROW_GATE_KEY := "gate"
 const ROW_NAME_WIDTH_KEY := "name_width"
 
 ## **THE TWO PRICE-ASIDE KEYS, BESIDE `ROW_REASONS_KEY` AND DELIBERATELY NOT INSIDE IT.** That array
@@ -109,6 +112,10 @@ const ROW_PROGRESS_KEY := "progress"
 ## A LOCKED row's blocker — the craft's name, or the refusal's own short clause — as its `🔒` states
 ## it.
 const ROW_BLOCKER_KEY := "blocker"
+## The lock as a whole sentence, for the place beside a shut button.
+const ROW_WHY_KEY := "why"
+## The ground or the animal will never take this rung: nothing the player does opens it.
+const ROW_NEVER_KEY := "never"
 
 ## One aside's two fields. `warn` picks the ink at render (`build_aside`), so the producer decides
 ## severity and the renderer never sniffs the text for it.
@@ -127,14 +134,12 @@ const WORK_UNKNOWN := -1.0
 const CROP_COMPOSITION_KEY := "composition"
 const CROP_COMMITTED_SPECIES_KEY := "committed_species"
 
-## The row keys `crop_choices` publishes and `build_crop_step` renders, `track`'s own convention.
+## The row keys `crop_choices` publishes, `track`'s own convention.
 const CROP_SPECIES_KEY := "species"
 const CROP_LABEL_KEY := "label"
 ## The plant's crop ROLE; the row's label keeps the role's glyph as its lead and the button swaps it
 ## for the role's art (`Button.icon`) at render time.
 const CROP_ROLE_KEY := "role"
-## The `icon_max_width` of a crop row's role art, tracking the row's font.
-const CROP_ROW_ICON_PX := HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE
 ## What this crop would COST and what it would PAY, as one aside beneath the row. It was
 ## `CROP_PAYOFF_KEY` while a crop row carried payoffs alone; a key named for the payoffs while
 ## holding a price is how a reader comes to believe the work figure is one.
@@ -377,7 +382,6 @@ static func route_track(road: Dictionary, ladder: Array[Dictionary], knowledge: 
             ROW_RUNG_KEY: rung_key,
             ROW_IMPROVEMENT_KEY: verb,
             ROW_NAME_KEY: HudRouteVocab.catalog_display_name(entry),
-            ROW_NAME_WIDTH_KEY: HudRouteVocab.ROAD_LADDER_NAME_WIDTH,
             ROW_WORK_KEY: WORK_UNKNOWN,
             ROW_TURNS_KEY: SourceForecast.BUILD_TURNS_NO_ESTIMATE,
             ROW_REASONS_KEY: [] as Array[String],
@@ -434,6 +438,7 @@ static func route_track(road: Dictionary, ladder: Array[Dictionary], knowledge: 
         #
         row[ROW_WORK_KEY] = HudRouteVocab.catalog_work_cost(entry)
         var price := HudRouteVocab.road_ladder_price_face(entry)
+        row[ROW_PRICE_KEY] = price
         var figure := price
         if is_building:
             figure = HudRouteVocab.ROAD_LADDER_METER_FORMAT % HudRouteVocab.road_percent_of(
@@ -474,8 +479,9 @@ static func route_track(road: Dictionary, ladder: Array[Dictionary], knowledge: 
         # ⛔ **ONE REFUSAL ON THE ROW AND ALL OF THEM IN THE HOVER**, and never the word `locked`
         # beside a reason that already is the state.
         row[ROW_STATE_KEY] = STATE_LOCKED
-        _lock_row(row, _record_lock(RungGates.route_row_refusal_record(refusals),
-            String(row[ROW_NAME_KEY])),
+        var refusal := RungGates.route_row_refusal_record(refusals)
+        row[ROW_GATE_KEY] = String(refusal.get(HudRouteVocab.GATE_SHORT_KEY, ""))
+        _lock_row(row, _record_lock(refusal, String(row[ROW_NAME_KEY])),
             "" if HudRouteVocab.catalog_upkeep(entry) >= SourceForecast.UPKEEP_WORK_MIN else figure)
         # **A REFUSED RUNG STATES ITS PILE TOO** — `track()`'s own rule one branch over: a rung the
         # ladder refuses today is still a rung the player is planning toward, and a price hidden
@@ -739,28 +745,6 @@ static func ring_row(source: Dictionary, prefix: String, band: Dictionary) -> Di
         ROW_HOLD_ASIDES_KEY: _hold_price_asides(source, prefix, verb),
     }
 
-## …and the ring card as CONTROLS — a title, one priced button, and the same asides in the same order
-## the track puts them in. Deliberately NOT `build_track`: that walks a branch and states a position,
-## and this states neither.
-static func build_ring_card(row: Dictionary, on_declare: Callable) -> VBoxContainer:
-    var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", HudWorkVocab.RUNG_TRACK_ROW_SEPARATION)
-    column.custom_minimum_size = Vector2(HudWorkVocab.RUNG_TRACK_WIDTH, 0.0)
-    var title := Label.new()
-    title.text = HudWorkVocab.RING_CARD_TITLE
-    title.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    title.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_TITLE_FONT_SIZE)
-    column.add_child(title)
-    # **THE ROW IS THE TRACK'S OWN ROW BUILDER**, given a selectable row, so the ring's line and a
-    # rung's line cannot come out at two type sizes or two paddings on cards a player reads one after
-    # the other.
-    var line := row.duplicate()
-    line[ROW_STATE_KEY] = STATE_OPEN
-    line[ROW_SELECTABLE_KEY] = true
-    line[ROW_REASONS_KEY] = [] as Array[String]
-    column.add_child(_build_row(line, func(_verb: String) -> void: on_declare.call()))
-    return column
-
 ## **ONE RUNG'S LINE — a FACT or a BUTTON, and the shape is the statement.**
 ##
 ## - The rungs BELOW the standing one and the one it STANDS on (and a rung nobody orders) are FACTS: a
@@ -941,12 +925,15 @@ static func _row_aside(text: String, warn: bool) -> Label:
 ## the producer composed.
 const LOCK_BLOCKER_KEY := "blocker"
 const LOCK_UNLOCK_KEY := "unlock"
+const LOCK_WHY_KEY := "why"
 
 static func _lock_row(row: Dictionary, lock: Dictionary, figure: String) -> void:
     var blocker := String(lock.get(LOCK_BLOCKER_KEY, ""))
     if blocker == "":
         blocker = HudWorkVocab.RUNG_TRACK_STATE_LOCKED
     row[ROW_BLOCKER_KEY] = blocker
+    row[ROW_WHY_KEY] = String(lock.get(LOCK_WHY_KEY, blocker))
+    row[ROW_NEVER_KEY] = bool(lock.get(ROW_NEVER_KEY, false))
     row[ROW_FACE_KEY] = HudWorkVocab.RUNG_LOCKED_FACE_FORMAT % blocker
     var lines: Array[String] = []
     for text in [String(lock.get(LOCK_UNLOCK_KEY, "")), figure,
@@ -961,12 +948,27 @@ static func _lock_row(row: Dictionary, lock: Dictionary, figure: String) -> void
 static func _record_lock(record: Dictionary, rung_name: String) -> Dictionary:
     var name := String(record.get(HudRouteVocab.GATE_NAME_KEY, ""))
     var long := String(record.get(HudRouteVocab.GATE_LONG_KEY, ""))
+    var why := refusal_why(record)
+    var never := String(record.get(HudRouteVocab.GATE_KIND_KEY, "")) == HudTileVocab.GATE_KIND_SITE
     if name != "":
-        return {LOCK_BLOCKER_KEY: name, LOCK_UNLOCK_KEY: HudWorkVocab.RUNG_LOCKED_TIP_SEPARATOR.join(
+        return {LOCK_BLOCKER_KEY: name, LOCK_WHY_KEY: why, LOCK_UNLOCK_KEY: HudWorkVocab.RUNG_LOCKED_TIP_SEPARATOR.join(
             PackedStringArray([HudWorkVocab.RUNG_LOCKED_LEARN_FORMAT % [name,
                 HudWorkVocab.tending_rung_phrase(rung_name)], long]))}
     return {LOCK_BLOCKER_KEY: String(record.get(HudRouteVocab.GATE_SHORT_KEY, "")),
-        LOCK_UNLOCK_KEY: long}
+        LOCK_WHY_KEY: why, LOCK_UNLOCK_KEY: long, ROW_NEVER_KEY: never}
+
+## A ROUTE, DEPOSIT or TILE refusal record as the sentence beside a shut button.
+static func refusal_why(record: Dictionary) -> String:
+    var kind := String(record.get(HudRouteVocab.GATE_KIND_KEY, ""))
+    if kind == HudTileVocab.GATE_KIND_CRAFT:
+        var name := String(record.get(HudRouteVocab.GATE_NAME_KEY, ""))
+        return HudWorkVocab.WHY_NOBODY_KNOWS_UNNAMED if name == "" \
+            else HudWorkVocab.WHY_NOBODY_KNOWS % name
+    if kind == HudTileVocab.GATE_KIND_CREW:
+        return HudWorkVocab.WHY_NOBODY_WORKS
+    # The first sentence of the hover's: the fact, without what follows from it.
+    var long := String(record.get(HudRouteVocab.GATE_LONG_KEY, "")).get_slice(". ", 0).trim_suffix(".")
+    return long if long != "" else String(record.get(HudRouteVocab.GATE_SHORT_KEY, ""))
 
 ## The lock on a PLANT or ANIMAL rung. **The face is always a SHORT clause** — a gate reason is a
 ## sentence, and a sentence after the `🔒` elides to `This animal will n…`. In order:
@@ -988,27 +990,58 @@ static func _track_lock(kind: String, source: Dictionary, prefix: String, verb: 
     var lines: Array[String] = []
     var hunt := kind == SourceForecast.LABOR_KIND_HUNT
     var blocker := ""
+    var why := ""
+    var never := false
+    var quote := RungQuotes.quote_of_verb(source, prefix, verb)
     if blocked_below != "":
+        why = HudWorkVocab.WHY_TAME_FIRST if hunt \
+            else HudWorkVocab.WHY_BUILD_FIRST % blocked_below.to_lower()
         blocker = HudFloraVocab.GATE_SHORT_PATH_BLOCKED_FORMAT % blocked_below
     elif _outright_bar(kind, source, prefix, verb) != "":
+        never = true
         blocker = String(HudFloraVocab.GATE_SHORT_NEVER_BY_RUNG.get(verb,
             HudFloraVocab.GATE_SHORT_NOT_FOR_THIS_ANIMAL)) if hunt \
             else HudFloraVocab.GATE_SHORT_CROP_CANNOT_CLIMB
+        why = HudWorkVocab.WHY_NOTHING_GROWS_TO_IT
+        if hunt:
+            why = HudWorkVocab.WHY_ANIMAL_NEVER_TAMED if blocker == HudFloraVocab.GATE_SHORT_NEVER_TAMED \
+                else HudWorkVocab.WHY_ANIMAL_NEVER_PENNED if blocker == HudFloraVocab.GATE_SHORT_NEVER_PENNED \
+                else HudWorkVocab.WHY_ANIMAL_NEVER
     elif RungGates.knowledge_gate_unmet(RungQuotes.quote_of_verb(source, prefix, verb), knowledge):
         var craft := String(labels.get(String(RungQuotes.quote_of_verb(source, prefix, verb).get(
             RungQuotes.KEY_UNLOCK, "")), "")).strip_edges()
         if craft != "":
             blocker = craft
+            why = HudWorkVocab.WHY_NOBODY_KNOWS % craft
             lines.append(HudWorkVocab.RUNG_LOCKED_LEARN_FORMAT % [craft,
                 HudWorkVocab.tending_rung_phrase(rung_name)])
         else:
             blocker = HudFloraVocab.GATE_SHORT_NEEDS_CRAFT_UNNAMED
+            why = HudWorkVocab.WHY_NOBODY_KNOWS_UNNAMED
     else:
         blocker = HudFloraVocab.GATE_SHORT_HERD_UNTAMED if hunt \
             else HudFloraVocab.GATE_SHORT_GROUND_REFUSES
+        why = _source_why(source, prefix, quote, hunt)
     lines.append_array(reasons)
-    return {LOCK_BLOCKER_KEY: blocker,
+    return {LOCK_BLOCKER_KEY: blocker, LOCK_WHY_KEY: why, ROW_NEVER_KEY: never,
         LOCK_UNLOCK_KEY: HudWorkVocab.RUNG_LOCKED_TIP_SEPARATOR.join(lines)}
+
+## Why the source itself refuses a plant or animal rung: a herd another band holds, a lesson the site
+## wants, a rung under it not finished, else the ground.
+static func _source_why(source: Dictionary, prefix: String, quote: Dictionary, hunt: bool) -> String:
+    var refusal := String(quote.get(RungQuotes.KEY_SITE_REFUSAL, "")).strip_edges()
+    if refusal == RungQuotes.SITE_REFUSAL_PEN_TAKEN:
+        return String(HudFloraVocab.SOW_REFUSAL_REASONS[refusal])
+    if refusal == RungQuotes.SITE_REFUSAL_NEEDS_LESSON:
+        return HudWorkVocab.WHY_NOBODY_KNOWS % RungQuotes.lesson_to_place(source, prefix).capitalize()
+    if hunt:
+        return HudWorkVocab.WHY_TAME_FIRST
+    var sown := RungQuotes.verb_of(quote) == SourceForecast.IMPROVEMENT_SOW
+    if refusal == "" and RungQuotes.requires_held_below(quote):
+        var below := RungGates.required_rung_quote(source, prefix, quote)
+        if not below.is_empty() and not bool(below.get(RungQuotes.KEY_REACHED, false)):
+            return HudWorkVocab.WHY_BUILD_FIRST % RungQuotes.name_of(below).to_lower()
+    return HudWorkVocab.WHY_GROUND_UNSOWABLE if sown else HudWorkVocab.WHY_GROUND_UNTENDABLE
 
 ## A plant or animal rung's work figure for its locked hover, `""` where the wire prices no job.
 static func _track_figure(row: Dictionary) -> String:
@@ -1262,15 +1295,6 @@ static func _stall_fraction_word(share: float) -> String:
 
 # ---- THE CROP STEP — the second page of the same card --------------------------------------------
 
-## **IS THIS RUNG'S DECLARATION INCOMPLETE WITHOUT A CROP?** — the ONE test a caller asks before
-## sending a picked rung straight to the command builder.
-##
-## **PLANT RUNGS ONLY, and the asymmetry is the model rather than an unfinished half.** `tame` and
-## `corral` commit no species at all: an animal rung names the herd it is raised on and there is
-## nothing left to choose, so making them ask would be a click that answers nothing.
-static func rung_commits_a_crop(labor_kind: String) -> bool:
-    return labor_kind == SourceForecast.LABOR_KIND_FORAGE
-
 ## **THE CROPS THIS RUNG MAY BE COMMITTED TO, EACH BESIDE WHAT IT PAYS — one row per legal plant,
 ## `Sim picks` LAST.**
 ##
@@ -1389,69 +1413,6 @@ static func _crop_face(entry: Dictionary, improvement: String, sown: bool) -> St
     # The leading separator belongs between clauses, not before the first one.
     return face.trim_prefix(HudFloraVocab.FLORA_CROP_CLAUSE_LEAD)
 
-## **THE CROP STEP AS CONTROLS** — a pressable row per crop over its price-and-payoff aside, and a
-## Back row.
-##
-## `on_pick` takes the row's SPECIES key, which is what the command carries; `on_back` returns to the
-## rung list. Both are `Callable`s, `build_track`'s own treatment — this layer holds no state.
-## **`improvement` NAMES THE RUNG BEING COMMITTED, and it picks the title.** A Cultivate weeds toward
-## a plant already standing; only a Sow plants one. See `HudWorkVocab.RUNG_CROP_TITLE_TEND`.
-static func build_crop_step(rows: Array[Dictionary], on_pick: Callable,
-        on_back: Callable, sown: bool) -> VBoxContainer:
-    var column := VBoxContainer.new()
-    column.set_meta(HudWorkVocab.RUNG_CROP_STEP_META, true)
-    column.add_theme_constant_override("separation", HudWorkVocab.RUNG_TRACK_ROW_SEPARATION)
-    column.custom_minimum_size = Vector2(HudWorkVocab.RUNG_TRACK_WIDTH, 0.0)
-    var title := Label.new()
-    title.text = HudWorkVocab.RUNG_CROP_TITLE_GROW if sown else HudWorkVocab.RUNG_CROP_TITLE_TEND
-    title.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    title.add_theme_font_size_override("font_size", HudWorkVocab.RUNG_TRACK_TITLE_FONT_SIZE)
-    column.add_child(title)
-    if rows.is_empty():
-        column.add_child(build_aside(HudWorkVocab.RUNG_CROP_NONE_NOTE))
-    for row in rows:
-        column.add_child(_build_crop_row(row, on_pick))
-        column.add_child(build_aside(String(row.get(CROP_FACE_KEY, ""))))
-    column.add_child(_build_back_row(on_back))
-    return column
-
-## One crop's pressable row. Full width — a crop name plus its share is the whole face and there is no
-## second column to line up, unlike a rung's name-beside-its-price.
-static func _build_crop_row(row: Dictionary, on_pick: Callable) -> Button:
-    var pick := Button.new()
-    pick.text = String(row.get(CROP_LABEL_KEY, ""))
-    var role := String(row.get(CROP_ROLE_KEY, ""))
-    var role_glyph := FoodIcons.for_crop_role(role)
-    var role_path := CropRoleSprites.path_for(role) if role_glyph != "" else ""
-    var role_tex: Texture2D = IconSprites.texture_for(role_path) if role_path != "" else null
-    if role_tex != null and pick.text.begins_with(role_glyph + " "):
-        # Art OR glyph, never both: the label keeps its words and the role's art leads it.
-        pick.text = pick.text.substr(role_glyph.length() + 1)
-        pick.icon = role_tex
-        pick.expand_icon = true
-        pick.add_theme_constant_override("icon_max_width", CROP_ROW_ICON_PX)
-    pick.set_meta(HudWorkVocab.RUNG_CROP_ROW_META, String(row.get(CROP_SPECIES_KEY, "")))
-    pick.focus_mode = Control.FOCUS_NONE
-    pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    HudStyle.apply_button(pick, "ghost")
-    HudWidgets.compact(pick, HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    var species := String(row.get(CROP_SPECIES_KEY, ""))
-    pick.pressed.connect(func() -> void: on_pick.call(species))
-    return pick
-
-static func _build_back_row(on_back: Callable) -> Button:
-    var back := Button.new()
-    back.text = HudWorkVocab.RUNG_CROP_BACK_LABEL
-    back.focus_mode = Control.FOCUS_NONE
-    back.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    HudStyle.apply_button(back, "ghost")
-    HudWidgets.compact(back, HudWorkVocab.RUNG_TRACK_ROW_FONT_SIZE, HudWorkVocab.WORK_PAGER_PADDING_V)
-    back.add_theme_color_override("font_color", HudStyle.INK_DIM)
-    back.pressed.connect(func() -> void: on_back.call())
-    return back
-
 ## **WHAT THE RIGHT-HAND SLOT SAYS.** A rung at or below where the source stands states its STATE and
 ## no figure at all — that is the receipt-not-discount property, rendered: a banked rung is not a
 ## discount to be quoted, it is a thing already bought.
@@ -1480,6 +1441,10 @@ static func _row_face(row: Dictionary, state: String) -> String:
     if turns == "":
         return HudWorkVocab.RUNG_TRACK_COST_UNDATED_FORMAT % DetailFormat.format_work_units(work)
     return HudWorkVocab.RUNG_TRACK_COST_FORMAT % [DetailFormat.format_work_units(work), turns]
+
+## **WHAT A TRACK ROW SAYS IT COSTS**, as the card prints it.
+static func row_face(row: Dictionary) -> String:
+    return _row_face(row, String(row.get(ROW_STATE_KEY, "")))
 
 ## **EVERY STATE `_row_face` CAN REACH HAS AN ARM HERE, and the third one is why.** `open` had none —
 ## there was no `RUNG_TRACK_STATE_OPEN` to return — so an open rung the wire prices no job on rendered

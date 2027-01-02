@@ -206,9 +206,7 @@ to the plain word, losing the caret and the click with it.
   `_zone_box().y`; the Band panel's zone box is FIXED by design and its hosts `clip_contents`, so
   the extra lines silently sliced the WORKFORCE key row mid-glyph and ate BOTH role cards. A Window
   cannot change a zone's height — the same reason the section `⋯` menus are `MenuButton`s and the
-  destructive confirms are `ConfirmationDialog`s. (The work board's budgeted inline inspector strip
-  is the other idiom and does NOT apply: the page flows, so nothing here is budgeted to a
-  box.)
+  destructive confirms are `ConfirmationDialog`s.
   The popover is a `PopupPanel` styled through `HudStyle.card_stylebox()`, anchored under the vitals
   label, dismissed by clicking away / Esc / clicking the caret again; the caret flips `▸`→`▾` only
   while THAT row's popover is up.
@@ -222,8 +220,8 @@ to the plain word, losing the caret and the click with it.
   and records the caret) / the `DisclosureController` meta dispatch / popover. The `[url]` meta IS
   that key, so the handler needs no band lookup and **the old `is_panel` fork is gone**: it existed
   only to route the inline re-render, and one click behaviour needs no routing. The label + click are
-  wired on BOTH the Occupants-card drawer's `%OccupantDetail` and the dockable Band/City panel's
-  per-render vitals label, each binding ITSELF as the popover's anchor.
+  wired on the dockable Band/City panel's
+  per-render vitals label, which binds ITSELF as the popover's anchor.
 - **RETIRED — the band's TRADE row** (issue #381, retired by arc #527). Trade goods were the second
   product of the very sources the Food row totals, so the row stated a band's stock and its per-turn
   rate in the Food row's own shape (`Trade: 12.0 · +1.36 /turn`) with an income-only disclosure under
@@ -649,7 +647,7 @@ to the plain word, losing the caret and the click with it.
   mid-latitudes read "Hospitable", the equator "Hospitable/Fair", and poles/high-alt/caverns
   "Harsh/Hostile" — the config buckets (`0.02`/`0.05`/`0.09`) spread cleanly across that range,
   so no re-tune was needed.
-- **Tile-card Sacred site** (#870, widened by #703): `SubjectDrawerController._append_tile_branch_rows`
+- **The land's Sacred site row** (#870, widened by #703): `SubjectDrawerController._append_tile_branch_rows`
   adds `Sacred site: hallowed` with a drawn bar before the word (`DetailFormat.sacred_ground_line`, `sacred_ground_run`) on ANY tile whose
   `belief_weight` (`TileState.beliefWeight`, native `belief_weight`, cached in `MapView.tile_belief_weight`)
   is above 0. The sim zeroes the weight below its adoption line, so the client states neither the formula
@@ -659,21 +657,19 @@ to the plain word, losing the caret and the click with it.
   (`Honoured by <band>` / `<band> and N other bands`, off the player's non-expedition bands whose
   `belief_anchor_x/y` equal the tile) or, on a tile none of them holds (a rival's, an abandoned place),
   `None of your bands honours it.` (`DetailFormat.sacred_ground_hover`). A tile with belief but weight 0
-  has no row; the raw dead count is never shown. The row is also the belief branch's door/readout host
+  has no row; the raw dead count is never shown. The row is also the belief branch's readout host
   (`HudTileVocab.readout_row_key` → `DetailFormat.SACRED_GROUND_ROW`).
   **The sources are folded into the bar** (the `From:` row is gone): the drawn fill is split into consecutive stretches, one shade of
   `HudStyle.BELIEF` per source (dead darker, monument lighter), by largest remainder at pixel resolution with every stocked
   source keeping `SACRED_SOURCE_MIN_PX` (`DetailFormat.sacred_sources_pips` / `sacred_ground_run`; the stocks are
   `belief_from_deaths` / `_gatherings` / `_monument`, cached in `MapView.tile_belief_sources`). The bar rides
   `DetailFormat.Context.value_runs` (`{line index: bbcode}`). The hover is who
-  honours it, then (the door's own sentence where the row is a door) a last line
+  honours it, then a last line
   `From the dead 12 · from gatherings 3 · from the monument 2` (whole numbers, zero sources omitted). The
   Beliefs pull-down's bar (`sacred_ground_bar`) is unchanged.
-  **Row order on the land card** (`SubjectDrawerController._regroup_land_lines`, the producer's last step): the
-  door block first (deposits, roads, tile branches including Sacred site WHEN it is a door, Foraging with its
-  plant lines and rung rows), Grazing directly under it, a dashed rule (`BREAKDOWN_DIVIDER_LINE`), then the facts
-  (Height, river sides, Sacred site as a readout, the crop, other readouts). A Foraging row that is not a door
-  keeps its place above Grazing. The line-index keyed `door_metas` / `door_crews` / `value_runs` move with the lines.
+  **Row order in the land's lines** (`SubjectDrawerController._regroup_land_lines`, the producer's last step):
+  deposits, roads, tile branches and Foraging with its plant and rung rows first, Grazing under them, then
+  the facts (Height, river sides, the crop, other readouts).
 - **People head cohesion clause** (#703): `HudWidgets.zone_head` takes an optional second run
   (`clause`, `clause_color`, `clause_tooltip`) drawn as a third label after the readout;
   `BandPanelController._build_people_block` passes `· holds N` from `cohesion_ceiling` (only when > 0; a
@@ -784,16 +780,13 @@ while people start dying at 0.0 °C. **A warning folded into habitability would 
 which is precisely where the original defect lived. Climate has no such gap: it is the same number the
 mortality model is struck from.
 
-**THE CHIP SLOT IS `climate` IN BOTH STATES, which moves work onto the patch path.** The strip
-rebuilds only when the SET of slots changes (`_tile_chip_slots`), so a tile crossing the survival
-line under a live snapshot now takes the in-place branch — the node that was red and hoverable is the
-very node that must come back neutral and inert. `_update_chip` re-applies the stylebox, the font
-colour and the tooltip, and `ui_preview` asserts the flip in BOTH directions with the node identities
-pinned, so it cannot pass by way of a rebuild that hid a stale tint.
+**The bottom panel and big view read this one descriptor** (`SelectionCardController.chip_descriptors`
+→ `LandPanelController`, `AboutData._ground_rows`): a lethal tile's climate takes the danger tone and
+carries the death rate on its hover.
 
 **THE MISSING-CUT-POINTS CASE IS NOW A SAFETY CASE, NOT A COSMETIC ONE.** The chip used to render
 only where `TileClimate.has_bands()`; hiding it when the sim published no band cut points cost
-nothing while the warning was elsewhere, and would take the ONLY warning off the card now. So the
+nothing while the warning was elsewhere, and would take the ONLY warning off the selection. So the
 gate is `has_bands() OR is_lethal`: with the mortality model published and the bands absent, lethal
 ground still renders `⚠ 3.7 °C` — degrees alone, no band name. Survivable ground with no cut points
 still renders nothing, which is what keeps the fallback from becoming "always show something".
@@ -1150,7 +1143,7 @@ pen`.
 `tradeYieldLow`/`High`), and `actualYield` became
 the take's **expectation** over the retreat seed. `SourceForecast.yield_range_clause` renders it as a
 muted ` · likely 6.00–11.00` on the row and the same clause on its tooltip, through the row's existing
-`muted_note` channel — so all three hosts of `source_yield_readout` (the work board's rows, the
+`muted_note` channel — so all three hosts of `source_yield_readout` (the work rows, the
 drawer's standing summary, the stepper's status line) show it without a channel of their own.
 
 **IT SHIPPED DEGENERATE, AND THAT WAS THE POINT.** When the readout landed, wariness was `0` across
@@ -1583,15 +1576,14 @@ here is what the client owes it.
 
 **"We don't know" is not "zero", and the client's answer is to render NOTHING rather than a zero.**
 `unit_summary_lines` gates Food, Fodder, Upkeep, Morale and Growth — and every disclosure registered
-beneath them — on `HudConst.is_player_unit`, so a rival's drawer is a `Position:` row and nothing else. That
+beneath them — on `HudConst.is_player_unit`, so a rival's rows are a `Position:` row and nothing else, which the big view drops. That
 gate PREDATES the redaction and is what made the redaction safe to land: before it, a rival's cohort
 printed a fabricated `Food 0 (∞)` in healthy green, the UI claiming to have counted a larder nobody
 can see. The other three surfaces answer the same way and each for its own reason:
 
 | surface | what a rival gets | the mechanism |
 |---|---|---|
-| the Occupants roster row | a NEUTRAL vitality dot, the name, the size, and no activity mark | `SelectionCardController._build_band_row` / `_update_band_row`, gated on `HudConst.is_player_unit` |
-| the roster row's leading MARK and its hover | nothing at all | `settlement_stage_id` / `_icon` / `_label` are all `""` on a redacted row, so `StageSprites.for_stage` misses and the mark column takes its zero-width empty |
+| the panel's name and the big view's `Here` row | the name, the size and whose it is | `AboutData._figure_words`, gated on `HudConst.is_player_unit` |
 | the map token | the neutral non-circular placeholder, with the faction carried by the nameplate | `BandMarkerRenderer._draw_band_token`'s empty-glyph branch. The food dot and the lethal ⚠ are drawn only for `HudConst.is_player_unit` |
 
 ⛔ **THE PLACEHOLDER SQUARE IS THE *UNKNOWN STAGE*, not a missing-snapshot fallback.** It was written
@@ -1824,7 +1816,7 @@ row: a split bar over the STEADY income (`DetailFormat.band_food_income`, never 
 `food_income`) of Eaten / Kept / Rots (Rots hatched), one chip per keeping class (`meat 0.5`, `greens 0.2`),
 and the store that fixes it from `HudStorageVocab.best_save_row` (a DECLARED build outranks an open one): a
 `<Rack> being built` chip when declared, a `needs Storage` chip when its lesson is unknown, else a primary
-`<Rack> · saves 0.4 ›` button (`work_tab_groundwork`: the Work tab with GROUNDWORK unfolded). The rung name is
+`<Rack> · saves 0.4 ›` button (`work_tab_groundwork`: the Work page, asked for what needs building). The rung name is
 the `ladder_rungs` roster's `display_name` (`BandDetailLines` takes the catalog as a Callable).
 
 - **Two tones.** INFO while the steady income is above `food_need` (the band grows more than it eats; the card

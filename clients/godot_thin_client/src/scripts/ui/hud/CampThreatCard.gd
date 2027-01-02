@@ -25,7 +25,7 @@ signal not_now_requested
 signal help_requested
 ## The link to the player's own force: the order of battle opens on this unit.
 signal own_force_requested(unit_id: int)
-## The "See their army ›" link: the sighted unit whose enemy-army card to open.
+## The "See their army ›" link: the sighted unit to pick.
 signal see_army_requested(unit: int)
 
 const MODE_WARNING := "warning"
@@ -158,7 +158,7 @@ func render(model: Dictionary) -> void:
 		column.add_child(_label(_hint(model), HudCampStoryVocab.SMALL_FONT_SIZE, HudStyle.INK_DIM, "Hint", true))
 	set_process(gates)
 
-## The link under the headline, aligned left: opens the enemy-army card for the unit.
+## The link under the headline, aligned left: picks the unit.
 func _build_see_army(unit: int) -> Control:
 	var link := HudWidgets.build_inline_link(HudArmyVocab.SIGHTED_SEE_ARMY_TEXT, HudStyle.VOICE_INK,
 		func() -> void: see_army_requested.emit(unit))

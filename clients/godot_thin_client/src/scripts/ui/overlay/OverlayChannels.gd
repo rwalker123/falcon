@@ -5,9 +5,8 @@ class_name OverlayChannels
 ## the merge that folds those declarations into the roster the server publishes.
 ##
 ## **Adding a channel is one row in `CHANNELS`** — the same property `WorkbenchPages.PAGES` gives the
-## Workbench's pages. Nothing downstream names a channel: `OverlayPicker` builds its list from
-## `roster()`, `OverlayLegend` renders whichever `legend_kind` the row declares, and neither has a
-## branch that could grow one. That is the whole reason this file exists. The Inspector panel it
+## Workbench's pages. The map view builds its rows from `map_rows()` and the Inspector its picker from
+## `developer_rows()`, both off `roster()`. That is the whole reason this file exists. The Inspector panel it
 ## replaced carried the `terrain_tags` label, description and availability test inline in its ingest
 ## function, and two hand-written placeholder tabs for `culture` and `military` in its refresh
 ## function — two places that grew a branch per channel forever.
@@ -68,6 +67,25 @@ const SACRED_GROUND_DESCRIPTION := \
 
 ## **THE PRODUCTION CHANNEL** (#993) — the first row that brings panels and paints no raster.
 const PRODUCTION_KEY := "production"
+
+## The map view's rows, in order and under their short names. Any channel the world offers that is not
+## here follows under its own label; `Production` has its link at the foot of the list, and the
+## developer channels are picked in the Inspector.
+const MAP_ORDER: Array[String] = [NO_OVERLAY_KEY, "pasture", "forage", ReadyForImprovement.CHANNEL_KEY,
+	TEMPERATURE_KEY, "moisture", "elevation", SACRED_GROUND_KEY, TERRAIN_TAGS_KEY]
+const SHORT_NAMES := {
+	NO_OVERLAY_KEY: "The land",
+	"pasture": "Pasture",
+	"forage": "Forage",
+	ReadyForImprovement.CHANNEL_KEY: "Ready to improve",
+	TEMPERATURE_KEY: "Temperature",
+	"moisture": "Moisture",
+	"elevation": "Elevation",
+	SACRED_GROUND_KEY: "Sacred sites",
+	TERRAIN_TAGS_KEY: "Land features",
+}
+## Channels for whoever is building the game, not playing it.
+const DEVELOPER_KEYS: Array[String] = ["visibility", "crisis", "sentiment", "corruption", "culture", "military"]
 
 ## **TWO DATA FIELDS ON A ROW, never a check on a channel's name** (`panels`, `paints`):
 ##
@@ -180,6 +198,39 @@ const CHANNELS: Array[Dictionary] = [
 		"placement": PLACEMENT_LAST,
 	},
 ]
+
+static func short_label(view: Object, key: String) -> String:
+	if SHORT_NAMES.has(key):
+		return SHORT_NAMES[key]
+	return String(descriptor_for(view, key).get("label", ""))
+
+## The rows the map view lists: `{key, label, description}`.
+static func map_rows(view: Object) -> Array[Dictionary]:
+	var offered: Dictionary = {}
+	for row in roster(view):
+		var key := String(row["key"])
+		if not DEVELOPER_KEYS.has(key) and key != PRODUCTION_KEY and not bool(row.get("placeholder", false)):
+			offered[key] = row
+	var keys: Array[String] = []
+	for key in MAP_ORDER:
+		if offered.has(key):
+			keys.append(key)
+	for key: String in offered:
+		if not keys.has(key):
+			keys.append(key)
+	var out: Array[Dictionary] = []
+	for key in keys:
+		out.append({"key": key, "label": short_label(view, key),
+			"description": String(offered[key].get("description", ""))})
+	return out
+
+## The developer channels this world carries: full descriptors.
+static func developer_rows(view: Object) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in roster(view):
+		if DEVELOPER_KEYS.has(String(row["key"])):
+			out.append(row)
+	return out
 
 ## The merged, ordered channel list: every key the picker offers, each a COMPLETE descriptor, so no
 ## caller reads `MapView`'s channel dictionaries itself.

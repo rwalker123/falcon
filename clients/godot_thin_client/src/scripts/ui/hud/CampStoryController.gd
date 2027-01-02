@@ -47,7 +47,7 @@ signal answers_changed(rows: Array)
 signal end_turn_caption_changed(text: String)
 ## The map's threatened camps, arrows, flags and battlefield marks changed.
 signal map_story_changed(story: Dictionary)
-## "See their army ›" on either card: the sighted entry whose enemy-army card the HUD opens.
+## "See their army ›" on either card: the sighted entry the HUD picks.
 signal see_army_requested(army: Dictionary)
 
 var _host: Node = null
@@ -93,6 +93,7 @@ var _battlefield_provider := Callable()
 
 var _threat_card: CampThreatCard = null
 var _caption := ""
+var _fights: Array = []
 
 func setup(host: Node, band_labor: HudBandLaborState, stage: StageController) -> void:
 	_host = host
@@ -282,7 +283,7 @@ func refresh() -> void:
 			_stage.withdraw(HudStageVocab.ID_CAMP_WARNING)
 	if shown == "" and _threat_card != null and is_instance_valid(_threat_card):
 		_threat_card.visible = false
-	_sync_caption(gates)
+	_sync_caption()
 	_sync_unanswered_gates()
 	# Every refresh: a row's "Call for help" follows the units (the orb drops an unchanged list).
 	_emit_answers()
@@ -585,7 +586,7 @@ func _show_threat(id: String, model: Dictionary) -> void:
 	if held:
 		_stage.refit_surface(id)
 
-# ---- the enemy-army card's camp and recon (the same sources the warning and gates cards read) ----------------------
+# ---- a sighted army's camp and recon (the same sources the warning and gates cards read) ---------------------------
 
 ## Our camp this army closes on or stands at the gates of, with our soldiers there -- the figure the At the gates card's
 ## "You: N soldiers" starts from: `{name, soldiers}`, `{}` when it is neither closing on one of our camps nor at its gates.
@@ -624,7 +625,7 @@ func recon_free(army: Dictionary) -> bool:
 	var band := _recon_band(army)
 	return not band.is_empty() and _spare_of(band) > 0
 
-## "Send recon" on the enemy-army card: exactly what the warning card's button issues. The answer is recorded only when
+## "Send recon" on a sighted army: exactly what the warning card's button issues. The answer is recorded only when
 ## the army is closing on a camp (the warning card's own subject).
 func send_recon(army: Dictionary) -> void:
 	var band := _recon_band(army)
@@ -645,7 +646,7 @@ func send_recon(army: Dictionary) -> void:
 	if closing:
 		_record_answer(HudStageVocab.ID_CAMP_WARNING, unit, HudCampStoryVocab.CHOICE_RECON, HudCampStoryVocab.SCOUTS_TEXT)
 
-## "Recall recon" on the enemy-army card: the warning card's Change undo, which recalls every party following the army.
+## "Recall recon" on a sighted army: the warning card's Change undo, which recalls every party following the army.
 func recall_recon(unit: int) -> void:
 	_undo_warning(HudCampStoryVocab.CHOICE_RECON, unit)
 	if _previous_choice(HudStageVocab.ID_CAMP_WARNING, unit) == HudCampStoryVocab.CHOICE_RECON:
@@ -882,13 +883,20 @@ func _emit_answers() -> void:
 func end_turn_caption() -> String:
 	return _caption
 
-func _sync_caption(gates: Dictionary) -> void:
-	var text := ""
-	if not gates.is_empty():
-		text = HudCampStoryVocab.END_TURN_BATTLE_FORMAT % HudFormat.band_name(gates["band"])
-	if text != _caption:
-		_caption = text
-		end_turn_caption_changed.emit(text)
+## Every camp ending the turn would fight, `[{band_id, words}]`.
+func fights() -> Array:
+	return _fights
+
+
+func _sync_caption() -> void:
+	var fights_now: Array = []
+	for entry in gates_list():
+		fights_now.append({"band_id": int((entry["band"] as Dictionary).get("band_id", HudConst.NO_BAND_ID)),
+			"words": HudCampStoryVocab.END_TURN_BATTLE_FORMAT % HudFormat.band_name(entry["band"])})
+	if fights_now != _fights:
+		_fights = fights_now
+		_caption = "" if _fights.is_empty() else String(_fights[0]["words"])
+		end_turn_caption_changed.emit(_caption)
 
 ## Whether a story card is up: the warning or gates card, or a camp at war.
 func is_busy() -> bool:
@@ -955,6 +963,8 @@ func reset_world_state() -> void:
 		if node != null and is_instance_valid(node):
 			node.visible = false
 	_emit_answers()
-	_sync_caption({})
+	_caption = ""
+	_fights = []
+	end_turn_caption_changed.emit(_caption)
 	_sync_unanswered_gates()
 	_emit_map()
