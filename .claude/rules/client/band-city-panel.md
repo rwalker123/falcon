@@ -42,7 +42,8 @@ until that view goes. `BandCityPanel.gd` places what it is given and reads no sn
 | `ui/hud/FlowColumns.gd` | A column-flow `Container` the page builders share |
 | `ui/hud/DisclosureTriangle.gd` | A fold control's drawn mark (`▼` open, `▶` folded) |
 | `ui/hud/FactionRollup.gd` | All-`static`, stateless builder of the faction page's `Faction` and `Parties` pages. It re-derives nothing: every total is a sum over the per-band readouts |
-| `ui/hud/FactionWorkView.gd` · `hud_faction_work_vocab.gd` | All-`static` layout of the `Needs you` section on the faction page |
+| `ui/hud/WardsReads.gd` · `WardsModel.gd` · `WardsView.gd` · `WardsController.gd` · `hud_wards_vocab.gd` · `ListingView.gd` | All wards / All bands. See "All wards" |
+| `ui/RenameField.gd` | A name typed in place: Enter sends, a press outside keeps nothing |
 | `ui/hud/ConnectionsRoster.gd` | **All-`static`** builder of the band page's **Peoples tab** and its wide-shell section under Parties (issue #549), the in-place `refill`, the tab badge, and the ONE subject-naming rule (`subject_label`) the trade shipment picker shares. See "The Peoples tab" |
 | `ui/hud/hud_connections_vocab.gd` | `HudConnectionsVocab` — the roster's head, its three tie states and their words, the parked line, the empty line, and the node names of the tab, its rows box and its sanctioned scroll (`LIST_NAME`). A leaf: reads nothing |
 | `ui/hud/PeoplesDiplomacy.gd` | **All-`static`** builder of the Peoples tab's **diplomacy block** (early diplomacy C2, issue #233): one block per other people the wire names (goodwill words, the treaty in force, `Propose a treaty` / `End treaty` / the hospitality toggle), the hospitality-state rule (`hospitality_state`) and the change signature the in-place refill diffs on. It emits nothing: the three actions are Callables the controller hands in. See "The Peoples tab's diplomacy block" |
@@ -67,6 +68,11 @@ The Work page of a band, a tribe, a city and the faction is one list: **one row 
 leader's order**, a big heading naming the worst trouble, and a panel opening beside it. It holds no
 state the sim does not publish, and it sends no command: a press opens the panel that does.
 
+- **A press on a row keeps the list on its page**, closes any held question as `Not now` and any work screen
+  as by ✕ (`StageController`), and closes a job left open over another subject. **Esc lets go of both** a job
+  opened from the list and the hex picked under it (`JobController.is_from_list`).
+- **One figure for one thing:** food turns are rounded only by `BandFoodStatus.whole_turns`, and one
+  count of hands (the leader's and the player's) is said everywhere.
 - **Four layers.** `WorkListReads` gathers numbers (`read_band`, summed over a list of bands), `WorkListModel`
   words them into typed rows, `WorkListView` draws them and `WorkListController` binds the view to the panel's
   work host and turns a press into `JobController` / `PlacesJobs` calls. The subject is
@@ -174,7 +180,7 @@ faction map colour (`MapView.faction_color`, as `FactionMark` does) on a `GROUND
 The art's generation prompt and post-processing steps are in `assets/portraits/portrait_prompts.txt`.
 Harness frames `leader_partial`, `leader_empty`, `leader_chief`, `leader_council` in `band_expedition`.
 The event feed's `leader_emerged` is Notable in
-`hud_event_vocab.gd`; its `name=` is a hidden key and `EventDockPanel.detail_phrase` drops the
+`hud_event_vocab.gd`; its `name=` is a hidden key and `EventWords` drops the
 continuation words of any hidden value (`name=Orrin II`).
 
 ## The map marker is a copy of the cohort
@@ -258,11 +264,7 @@ from the wire) — leaks four through seven, unreported and waiting.
 | faction | Faction · Work · Parties · Military · Leaders (`FACTION_ZONE_LAYOUT`) |
 | tribe / city | Tribe or City · Work · Military · Peoples (`TRIBE_ZONE_LAYOUT` / `CITY_ZONE_LAYOUT`) |
 
-- **The Faction page** is the summed band readouts, the Hospitality toggle and `Needs you`.
-- **`Needs you`** has one row per entry of the array the turn orb reads (`AttentionController.
-  build_band_attention`); a press opens that band's Work page at the place or herd it names
-  (`_faction_pick` -> `show_work_tab(band, "place:…")`). An under-kept patch has no owner, so it resolves to
-  the first band foraging it, and is plain text where nobody does.
+- **The Faction page** is the summed band readouts and the Hospitality toggle.
 - **One naming rule for a member**: `TribeRoster.band_label` (`Millstone ward` for a ward).
 - **The page is read-only except the Hospitality toggle**, a faction-wide policy no band page can host. It
   reads the snapshot every render, with no optimistic copy, and sends `set_hospitality <faction> open|closed`.
@@ -277,12 +279,26 @@ from the wire) — leaks four through seven, unreported and waiting.
   for a page that says nothing about where it is. **Asserted as a PAIR with the walk back onto a
   band**, which must still recentre — a cycler that had stopped recentring entirely satisfies the
   first claim alone.
-- **THE HEADER'S JUMP AFFORDANCE IS OFF** (`BandCityPanel.set_subject_jumpable`). The subject cluster
-  stops taking the mouse, drops the pointing-hand cursor and drops the tooltip promising a jump.
-  Leaving it live and no-oping `focus_band` would have left a header that offers a jump, lights under
-  the pointer and then does nothing — the worst of the three states. `focus_band` guards anyway,
-  because `focus_panel_band` is reached BY NAME through `Main`'s silent `has_method` probe and must be
-  safe to call in every state.
+
+## All wards (and All bands)
+
+The name at the list's head (`‹ Rushford ›`) emits `BandCityPanel.listing_requested`; the free-hands line
+under it is what opens the places on the map. The view lists what the arrows step through: `All wards` for a
+city, `All bands` for a tribe, and on the faction each city and tribe as a group over its members, then lone
+bands. It is a `ListingView` big view (`WardsReads` / `WardsModel` / `WardsView` / `WardsController`).
+
+- **One line a ward:** its stage's picture, its name (goes to its page and closes the view), the one thing
+  that leads it (by `WorkTrouble`'s rules, so it agrees with the ward's own page), food turns, its work as
+  small pictures with hands, and a ward's focus as a quiet word (`nobody free to teach` / `nobody free for
+  rites` beside it). Pointing at a line lights the ward on the map.
+- **`Sort`:** `Needs most` (grouped under headings), `Hands free`, `Morale`, `Food`, `Working`, `People`;
+  saved. By People, Working or Morale the leading column says that figure. The order holds within a turn and
+  is grouped afresh on a new one; the picked line stays picked.
+- **The foot** shows what can be set for the picked line: `Focus` (city wards) and `Unassign all work`. A
+  stepped focus shows at once and is sent once, after `FOCUS_REST_SECONDS` or on leaving the line or view.
+- **`Rename`** (a tribe or city; a ward has no command) is also on the list's head. The field
+  (`ui/RenameField.gd`) ends on any press outside it, keeping nothing.
+- Picking anything else closes the view; a new world forgets its state.
 
 ## The Settling block's `From the dead` row (issue #701)
 

@@ -218,7 +218,7 @@ A band's map token names itself: `_draw_band_name_pill` puts the band's own name
 `×N`/`+N` badges, anchored where the faction bar sits and returning the same `Rect2` so the over-cap
 chip's anchoring code never learns which shape it got. The name is read straight off the marker's
 `id`, which `MapView`'s marker loop stamps from `HudFormat.band_name`, so the map, the Occupants
-drawer and the turn orb's rows always say the same thing about the same band. **Nothing here derives
+drawer and the needs always say the same thing about the same band. **Nothing here derives
 or invents a name**; a band without one gets no pill.
 
 **THE PILL REPLACES THE BAR — it is not text drawn on it**, and that is the correction to the

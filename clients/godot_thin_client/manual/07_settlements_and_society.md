@@ -60,24 +60,24 @@ Any leader can take any post. The more experience they have in a kind of work, t
 
 A leader is **Young Adult**, **Middle Aged** or **Old**, and you see which wherever you choose one. Most reach old age.
 
-- **Old.** An Old leader could die any turn, and it grows more likely with each turn they live. Some last a few turns, others many. The turn orb tells you when one who leads something has grown old: that is the time to choose who follows them.
+- **Old.** An Old leader could die any turn, and it grows more likely with each turn they live. Some last a few turns, others many. **All events** tells you when one who leads something has grown old: that is the time to choose who follows them.
 - **Sudden death.** Now and then a younger leader dies suddenly.
-- **A band** is never without a leader. When its leader dies, the best organiser in your pool takes over at once. With the pool empty, someone new steps up, very inexperienced. The turn orb says who it is, and **Replace…** there lets you choose somebody else.
+- **A band** is never without a leader. When its leader dies, the best organiser in your pool takes over at once. With the pool empty, someone new steps up, very inexperienced. **All events** says who it is.
 - **A tribe or city** gets a stand-in, just as a new tribe does, until you choose or 5 turns pass.
 - **An army unit** waits with no leader until you choose one.
 
 ## A new tribe's leader
 
-When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe leader** and who takes over, for example *Jessamy takes over in 5 turns*. Press **Choose…** there or on the turn orb to pick. Until then Jessamy keeps their own band, and you can keep ending turns while you decide.
+When a tribe forms, its leader's post is empty. The Tribe tab shows **No tribe leader** and who takes over, for example *Jessamy takes over in 5 turns*. Press **Choose…** there or in **Needs you** to pick. Until then Jessamy keeps their own band, and you can keep ending turns while you decide.
 
 ## Tribes and cities
 
 - **Tribe**: bands that are in touch and share a gathering place form a tribe when one of them has a chief. A tribe speaks for your people: only a people with a tribe or city can tell others to leave a place, offer to pay to stay, or make treaties. It can also call on its bands, and its leader proposes shared works, which you **Approve** or decline with **Not now**. A tribe's store serves its bands up to 5 tiles away.
-- **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set each ward's **Focus** to **Food**, **Crafts**, **Learning** or **Belief**. Only idle workers teach or hold rites, so a ward on Learning or Belief with none shows a warning mark.
+- **City**: a tribe grows into a city. Its bands become **wards** under a **mayor**, and you set each ward's **Focus** to **Food**, **Crafts**, **Learning** or **Belief** in **All wards** (press the name at the top of the list, pick a ward, step **Focus** at the foot). Only idle workers teach or hold rites, so a ward on Learning or Belief with none says *nobody free to teach* or *nobody free for rites*.
 
 ## Names
 
-A tribe and its city have a name of their own, such as *Velmar tribe* or *Velmar City*. The pencil beside the name on the Tribe or City tab renames it. **Enter** keeps the new name and **Esc** keeps the old one.
+A tribe and its city have a name of their own, such as *Velmar tribe* or *Velmar City*. **Rename** beside the name, on its page or in **All wards**, renames it. **Enter** keeps the new name and **Esc** keeps the old one.
 
 The panel's title says what you are looking at: a band, a ward, a tribe, a city or your whole people, each with its own colour.
 

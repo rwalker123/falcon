@@ -17,7 +17,7 @@ Press **`** (backquote) to open the Workbench. It docks on the left edge, and it
 
 Other pages on the rail (Turn Control, World, Terrain, Fauna, Logs, Profiling) are not built yet and show a placeholder.
 
-Workbench messages appear in the event dock's **System** channel (press **R**).
+Workbench messages appear under **System** in **All events**.
 
 ## Tuning variables
 

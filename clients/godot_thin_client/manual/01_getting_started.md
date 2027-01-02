@@ -41,7 +41,7 @@ You begin with **one band of thirty people**, no knowledge, and a modest kit. As
 
 - **Feed the band.** Find a herd or a good patch of land near camp and put hunters or harvesters on it. See **Food and Work**.
 - **Look around.** Most of the map is unexplored. Scouts and moving bands reveal it. See **The Map**.
-- **Watch the turn orb.** When something needs you, the orb tells you. When it pulses calm, end the turn. See **The Turn**.
+- **Watch the turn orb.** The line beside it says what needs you. When it reads **End turn**, you can. See **The Turn**.
 
 ## Coming later
 

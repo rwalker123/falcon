@@ -41,7 +41,8 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 
 | Key | Action |
 |---|---|
-| R | Event dock |
+| R | Show or hide the events on the map |
+| Page Up / Page Down | Turn the pages of a large view |
 | B | Order of battle (B or Esc closes it) |
 | Muster points (button in the order of battle) | Name, star, rename and delete muster points; Esc closes the list |
 | V | Victory standings |
@@ -74,10 +75,11 @@ To make a swipe zoom, set **Swipe** to Zoom in **Options**. Option + swipe then 
 5. choosing a target for an order
 6. an open knowledge entry
 7. a screen or question on the stage: one step **Back** (see below)
-8. a job's big view, then the job
-9. the large view of a hex, or a form at the left
-10. the panel for a hex
-11. otherwise, opens or closes the menu
+8. **All wards**, **All events**, **Needs you**, or a need's panel
+9. a job's big view, then the job (one opened from the list closes with its hex)
+10. the large view of a hex, or a form at the left
+11. the panel for a hex
+12. otherwise, opens or closes the menu
 
 ## The stage and Back
 
@@ -85,4 +87,4 @@ Every screen you open (Knowledge, Production, the order of battle, the outfittin
 
 While you pick a tile on the map, open panels step aside and come back when you're done.
 
-A question that arrives while something is open does not cover it. It waits: a red **N waiting for you** appears at the right of the strip and a row appears on the turn orb. Click either to bring it forward. When nothing is open, a question takes the place by itself.
+A question that arrives while something is open does not cover it. It waits: a red **N waiting for you** appears at the right of the strip and it is listed in **Needs you**. Click either to bring it forward. When nothing is open, a question takes the place by itself.

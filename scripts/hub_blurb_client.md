@@ -29,10 +29,10 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `band-readouts.md` | Demographics, food, morale, wellbeing, habitability, climate | `BandDetailLines.gd`, `FactionReadouts.gd`, `BandFoodStatus.gd` |
 | `herd-readouts.md` | Fog gate, herd ecology, husbandry, corral, the pen | `PenStatus.gd`, `FaunaPanel.gd` |
 | `land-readouts.md` | Forage, "what grows here", the crop picker, pasture, the meters | `hud_flora_vocab.gd`, `FoodIcons.gd` |
-| `turn-orb.md` | Band alerts and the attention model | `AttentionController.gd`, `TurnOrbController.gd` |
+| `turn-orb.md` | The turn orb, `Needs you` and the attention model | `AttentionController.gd`, `TurnOrbController.gd`, `Turn*.gd`, `Need*.gd` |
 | `targeting.md` | Move-band and the band verbs' map picks (scout tile) | `TargetingController.gd` |
-| `band-city-panel.md` | The Band/City panel: the list fixed on the left, its pages and header, the work list and the panels its rows open | `BandCityPanel.gd`, `BandPanelController.gd`, `WorkList*.gd`, `Places*.gd` |
-| `event-dock.md` | The notification bar: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud_event_vocab.gd` |
+| `band-city-panel.md` | The Band/City panel: the list fixed on the left, its pages and header, the work list and the panels its rows open, All wards | `BandCityPanel.gd`, `BandPanelController.gd`, `WorkList*.gd`, `Places*.gd`, `Wards*.gd` |
+| `event-dock.md` | The event rows and All events: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud/EventLog*.gd`, `hud_event_vocab.gd` |
 | `production-overlay.md` | The Production overlay: the one menu a map channel brings, one switch and the launchers that ask for it, the bench verbs, and the rule that the sim resolves the refusal | `ui/production/**`, `hud_production_vocab.gd`, `hud_crafting_vocab.gd` |
 | `knowledge-panel.md` | The knowledge screen: what your people know, the derived "nothing is using it", and the action-bar launcher | `KnowledgePanel.gd`, `KnowledgeRoster.gd`, `hud_knowledge_vocab.gd` |
 | `starting-loadout.md` | The per-band outfitting picker: the grant that mints, the take that moves gear off the home band, and the window the SIM closes | `StartingLoadoutPanel.gd`, `StartingLoadoutController.gd`, `hud_loadout_vocab.gd` |

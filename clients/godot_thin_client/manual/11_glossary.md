@@ -7,7 +7,8 @@
 | Faction | All of your people; the first page of the band panel |
 | Rivals | Peoples like yours, competing for the world |
 | Minor peoples | Smaller peoples sharing the world |
-| Turn orb | The button that shows the turn and ends it |
+| Turn orb | The button that shows the turn and one word: what pressing it does |
+| Needs you | Everything that wants your attention |
 | The Telling | Your people's own story, written on a hide, a cave wall or a scroll |
 | Fork | A question from the Telling: a choice about who your people are |
 | Kit | Tools a worker carries for a job; kits wear out |

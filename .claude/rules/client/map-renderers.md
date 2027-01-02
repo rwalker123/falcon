@@ -513,8 +513,10 @@ and they snap rather than accumulate, so a wheel-left zoom returns to a round fi
 - **`MapViewMarks`** writes ward names (danger first; a name with no room shows while its hex is pointed at),
   the other peoples' squares and the selection ring.
 - **Ways out**: `M`, `Esc`, ✕, `+` / `=`, zooming in, or picking a hex, which selects it and centres on it.
-- **It is not offered while a command is aimed.** The view, a stage screen and a big view park or close each
-  other (`ScreenLayoutController`).
+- **It is not offered while a command is aimed, or while the supply or leader sheet is open**
+  (`Hud.blocks_map_view`: each holds a half-made order over the screen).
+- **Nothing stays drawn over it.** A stage screen is parked and given back; the big views close (and close it);
+  the event rows, the Telling, a unit's card and a band verb's form step aside.
 - The panel lists the overlays as rows with a picture (`scripts/overlay_thumbs.sh` makes them), the chosen
   one's key under it, then the layer switches (`MapToggles`). It pages and never scrolls.
 

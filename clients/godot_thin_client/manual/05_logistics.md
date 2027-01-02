@@ -51,7 +51,7 @@ They are built and kept up like any other improvement (see Food and work). On th
 
 **Stop** puts it down. While nobody works it, the button reads **Send workers** (a store one of your bands or tribes owns) or **Take over** (a store nobody owns, with a band or tribe picked under **Who**). Taking over a store nobody owns makes it that band's or tribe's, and other bands can then no longer take from it unless they are in that tribe. A store nobody looks after falls in (point at **Stop** to see after about how many turns) and what is inside is lost. A tribe's store also keeps your bands' own goods under its roof; one line says how much, and those goods cannot be fetched or given a goal.
 
-**Stores you walk away from.** A store stays where it was built. Once nobody keeps it, it starts to fall in, and when it has, everything still in it is lost. A storage pit lasts about 23 turns, a storehouse about 33 and a granary about 80. Until then its contents are safe, and any band of your people camped in reach can use them. When a band is short, it takes from these stores before it asks a neighbour, and you can take from them yourself: open the **Supply** sheet, or open the store's job (click its column in the hex's panel) and press **Fetch**. The band that fetches does the carrying. If the band that built the store comes back in time, the store is its own again. Once a store with something of yours inside is half fallen in or worse and one of your bands is still in reach, the turn orb lists it (*Storage pit falling in — 200 food inside · lost in 11 turns*); the row jumps to its hex.
+**Stores you walk away from.** A store stays where it was built. Once nobody keeps it, it starts to fall in, and when it has, everything still in it is lost. A storage pit lasts about 23 turns, a storehouse about 33 and a granary about 80. Until then its contents are safe, and any band of your people camped in reach can use them. When a band is short, it takes from these stores before it asks a neighbour, and you can take from them yourself: open the **Supply** sheet, or open the store's job (click its column in the hex's panel) and press **Fetch**. The band that fetches does the carrying. If the band that built the store comes back in time, the store is its own again. Once a store with something of yours inside is half fallen in or worse and one of your bands is still in reach, **Needs you** lists it (*Storage pit falling in — 200 food inside · lost in 11 turns*); the row jumps to its hex.
 
 **Moving camp.** On a long move, what the band can't carry goes into stores in reach that have room for it. The rest is left behind and lost. The warning before the move tells you which is which.
 
@@ -61,7 +61,7 @@ They are built and kept up like any other improvement (see Food and work). On th
 
 A band with no leader is yours to run. It never asks for anything and never gives on its own: you move its goods.
 
-When a band is short, the turn orb says so (*Ashfell goes hungry next turn*), with a button for each way to cover it:
+When a band is short, **Needs you** says so (*Ashfell goes hungry next turn*), with a button for each way to cover it:
 
 - **Craft ›** when the band can make what it is short of from what it holds. It opens the **Production** overlay on that band.
 - **Supply ›** when a camp of yours in reach has some to give.
@@ -70,7 +70,7 @@ The alert names the most urgent good that one of those buttons can act on (hungr
 
 Fodder is short only when a penned herd goes without. A tamed herd that is not penned just grows less without it: its row reads *helps growth*, stays quiet, and is not counted as short.
 
-Once the band's own bench has the gear on order, the orb goes quiet about it, and it speaks up again if the order runs out of materials. When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
+Once the band's own bench has the gear on order, **Needs you** goes quiet about it, and it speaks up again if the order runs out of materials. When neither shows, the line under the alert says what stops the band making it (*Short 2 spears · Needs Bone-working*).
 
 Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
 
@@ -80,7 +80,7 @@ Press **Supply ›**, or click a row on Stores, to open the **Supply** sheet:
 
 Each camp can carry only so much in a turn: 12 for each worker, for every good it sends together. Goods are weighed as in any other carry, so a load of stone fills the packs faster than the same count of fibre (see Bands).
 
-Goods move when the turn ends. Until then the orb and Stores count them as on the way (*1 coming* on the band that receives them, *1 leaving* on the one that gives them), so a band you have already helped stops showing as short.
+Goods move when the turn ends. Until then **Needs you** and Stores count them as on the way (*1 coming* on the band that receives them, *1 leaving* on the one that gives them), so a band you have already helped stops showing as short.
 
 ## Chiefs
 
@@ -88,12 +88,12 @@ A band with a chief keeps its own stores. Its chief sets a **goal** for each goo
 
 - **Setting a goal.** On the band's Stores page, drag the goal mark on a row (point at it and it says what the goal is), or select it and use ← → (Shift moves 10). Food and fodder goals are in turns of eating; materials and kit in units. A leader's order names the goal it is filling to; you set the goal on Stores.
 - **Kit goals.** Kit rows also show a fixed mark at what the workers need; point at it to read the number. The goal starts a little above that, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
-- **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first, without asking you. The orb asks you only for what he can't make on his own bench or get from another chief.
-- **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. A weapon for each militiaman is never counted as spare; missing ones are made by idle crafters, in an order that reads *for the militia*. Raise it to **Normal** to have them made sooner. What his bench is already making counts: the orb does not ask you for it. Spares beyond what his people need are made last, only by crafters with nothing else to do.
+- **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first, without asking you. **Needs you** asks you only for what he can't make on his own bench or get from another chief.
+- **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. A weapon for each militiaman is never counted as spare; missing ones are made by idle crafters, in an order that reads *for the militia*. Raise it to **Normal** to have them made sooner. What his bench is already making counts: you are not asked for it. Spares beyond what his people need are made last, only by crafters with nothing else to do.
 - **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or a bench of one of your own bands. Your bands with no chief never give anything away unless you say so: when a chief wants kit one of their benches could make, it waits under **Make next**, marked for that chief's band, for you to pick, even with **Auto** on. Once you make it, it is sent to him by itself. Crafters there do this only when they have nothing else to do, unless you raise the order's priority.
 - **What a chief gives.** He gives depending on how badly the other band needs it. To a band going hungry, he gives everything above a small safety margin. Otherwise, he gives only what is above his goal. He never gives away kit his workers are carrying.
 
-When no chief can cover an ask, it comes to you in the turn orb (*Mara asks for 9 food*):
+When no chief can cover an ask, it comes to you in **Needs you** (*Mara asks for 9 food*):
 
 | Button | Does |
 |---|---|
@@ -101,7 +101,7 @@ When no chief can cover an ask, it comes to you in the turn orb (*Mara asks for 
 | **Supply…** | Opens the Supply sheet, so you choose who gives |
 | **Not now** | He won't ask again for 20 turns, unless things get worse for him |
 
-Leaving it unanswered is a no for this turn; the ask stays in the orb.
+Leaving it unanswered is a no for this turn; the ask stays listed.
 
 ## Coming later
 

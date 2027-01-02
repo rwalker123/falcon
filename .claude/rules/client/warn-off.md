@@ -148,7 +148,7 @@ lines, `You both work these places.` then `Open to ask them to leave.`, or `Open
 tribe). A waiting `demand` or `stay_offer` of THEIRS is one line on
 the waiting list (`Answer →`); our own outgoing demands and stay offers are not on it and not in its count (only
 what waits on us is), while outgoing treaty and peace proposals stay. The people's row counts only `answer`,
-`waiting`, `refused`, `paying`, `held_ours` and `held_theirs` (`WarnOffPlaces.ROW_STATES`) and the orb's row for
+`waiting`, `refused`, `paying`, `held_ours` and `held_theirs` (`WarnOffPlaces.ROW_STATES`) and the need for
 it opens the panel on that place; a band with exactly one
 such dealing opens it from the dock's flag. Peace and treaty rows are unchanged.
 
@@ -208,7 +208,7 @@ the one `WarnOffController.before_sending`: before the chart opens for the butto
 where No keeps the ticks. The button is offered while they pay us, because breaking the deal is a legal move. A holding unit's Raze (only when
 `can_raze`, confirming), Take… (only when `can_take`, `take_band` preselected, greyed with no band of ours) and
 Recall are in `ArmyDetailColumn` and nowhere else. A herd is named by its species (`WarnSourceNames`, filled from
-the world herds); a tile reads `land at (x, y)`. The held-against orb row covers herds and jumps to the herd's
+the world herds); a tile reads `land at (x, y)`. The held-against need covers herds and jumps to the herd's
 hex while it is in view.
 
 ## Breaking a promise
@@ -284,7 +284,7 @@ saying soldiers left a site links to it, for their soldiers and ours.
 **An ask from another people opens on the stage and holds End Turn.** `DealingAskController` shows one
 `DealingAskCard` per dealing whose receiver is the player and whose sender is another people
 (`HudAskVocab.is_ask`), as the stage question `ask:<id>`. A second ask waits behind the first; `Not now`
-parks the card but its orb row (`ask_answer`, blocking) still holds the turn. Each dealing is asked once
+parks the card but its need (`ask_answer`, blocking) still holds the turn. Each dealing is asked once
 while it stands (`_asked`; the id leaves with its dealing). Buttons come from `HudAskVocab.buttons` per
 kind; a place-naming ask also has the map button beside its place (opens Shared sites on that place), and `Pay to stay...`
 and a stay offer's `Counter` open the Shared sites form. The orb lists at most `ATTENTION_MAX_ROWS` asks and
@@ -369,8 +369,8 @@ lit hex, the wrap seam, far zoom and the worked outline's colour for a player wh
 | `ui/HexRegionBorder.gd` | The one outer border of a group of touching hexes, shared by the map's people borders and `PlacesLayer` |
 | `ui/hud/WarnPlaceHeader.gd` | The place heading (icon, name, nearest words) shared by Shared sites and the ask card |
 | `ui/hud/RegardFace.gd` (`RegardFace`) | The regard face control and `specs(band_labor, faction)`; used by the Peoples row and the Shared sites card |
-| `ui/hud/hud_ask_vocab.gd` (`HudAskVocab`) | What counts as an ask, its sentence, buttons per kind and the orb row consts |
-| `ui/hud/DealingAskCard.gd` · `DealingAskController.gd` | The ask card, and the stage question per ask with the orb rows and `bring_forward` |
+| `ui/hud/hud_ask_vocab.gd` (`HudAskVocab`) | What counts as an ask, its sentence, buttons per kind and the need consts |
+| `ui/hud/DealingAskCard.gd` · `DealingAskController.gd` | The ask card, and the stage question per ask with the needs and `bring_forward` |
 | `ui/hud/hud_reply_vocab.gd` (`HudReplyVocab`) | Parses a sender-side command event into a reply row; the word table and timing rule |
 | `ui/hud/DealingRepliesPanel.gd` · `DealingReplyController.gd` | The `Answers` panel and its controller: de-dup, deferral, orb way back |
 | `ui/hud/PromiseGate.gd` | The break-your-word question and its classifiers |

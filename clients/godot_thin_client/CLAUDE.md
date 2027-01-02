@@ -148,10 +148,10 @@ wrapped `##` section instead. Follow the shape the file already uses.
 | `band-readouts.md` | Demographics, food, morale, wellbeing, habitability, climate | `BandDetailLines.gd`, `FactionReadouts.gd`, `BandFoodStatus.gd` |
 | `herd-readouts.md` | Fog gate, herd ecology, husbandry, corral, the pen | `PenStatus.gd`, `FaunaPanel.gd` |
 | `land-readouts.md` | Forage, "what grows here", the crop picker, pasture, the meters | `hud_flora_vocab.gd`, `FoodIcons.gd` |
-| `turn-orb.md` | Band alerts and the attention model | `AttentionController.gd`, `TurnOrbController.gd` |
+| `turn-orb.md` | The turn orb, `Needs you` and the attention model | `AttentionController.gd`, `TurnOrbController.gd`, `Turn*.gd`, `Need*.gd` |
 | `targeting.md` | Move-band and the band verbs' map picks (scout tile) | `TargetingController.gd` |
-| `band-city-panel.md` | The Band/City panel: the list fixed on the left, its pages and header, the work list and the panels its rows open | `BandCityPanel.gd`, `BandPanelController.gd`, `WorkList*.gd`, `Places*.gd` |
-| `event-dock.md` | The notification bar: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud_event_vocab.gd` |
+| `band-city-panel.md` | The Band/City panel: the list fixed on the left, its pages and header, the work list and the panels its rows open, All wards | `BandCityPanel.gd`, `BandPanelController.gd`, `WorkList*.gd`, `Places*.gd`, `Wards*.gd` |
+| `event-dock.md` | The event rows and All events: importance rungs, channels, the pinned alert, `seq` de-dup | `EventDockPanel.gd`, `hud/EventLog*.gd`, `hud_event_vocab.gd` |
 | `production-overlay.md` | The Production overlay: the one menu a map channel brings, one switch and the launchers that ask for it, the bench verbs, and the rule that the sim resolves the refusal | `ui/production/**`, `hud_production_vocab.gd`, `hud_crafting_vocab.gd` |
 | `knowledge-panel.md` | The knowledge screen: what your people know, the derived "nothing is using it", and the action-bar launcher | `KnowledgePanel.gd`, `KnowledgeRoster.gd`, `hud_knowledge_vocab.gd` |
 | `starting-loadout.md` | The per-band outfitting picker: the grant that mints, the take that moves gear off the home band, and the window the SIM closes | `StartingLoadoutPanel.gd`, `StartingLoadoutController.gd`, `hud_loadout_vocab.gd` |
@@ -285,7 +285,7 @@ shown build can never go stale.
 | `B` | Open/close the **order of battle** (a panel-stage work screen) (see `.claude/rules/client/hud-modules.md`) |
 | `F1` | Playtest report: freeze frame, mark up, send to the Claude session and chat with it — debug builds only (see `.claude/rules/client/playtest-report.md`) |
 | `Page Up` / `Page Down` | Turn the pages of an open big view |
-| `Esc` | Cancel an armed Workbench tile pick, else close the Supply sheet, else close the leader sheet, else close the map view, else cancel targeting, else close a band verb's form, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else close a job's big view, then the job, else the detail card, else close the hex's panel, else open/close the pause menu (`Main.escape_claimant`) |
+| `Esc` | Cancel an armed Workbench tile pick, else close the Supply sheet, else close the leader sheet, else close the map view, else cancel targeting, else close a band verb's form, else put away what is open inside the order of battle (a rename, a chooser, the muster list, a send mode), else close the knowledge screen's open reading, else step Back on the panel stage (the tab to the left; on the leftmost, close a work screen or park a question), else close All wards, All events, `Needs you` or a need's panel, else close a job's big view, then the job, else the detail card, else close the hex's panel, else open/close the pause menu (`Main.escape_claimant`) |
 
 **EVERY KEY ABOVE IS INERT WHILE SOMETHING ELSE OWNS THE KEYBOARD** — while a `LineEdit`/`TextEdit`
 holds focus, or while the pause menu is open. `Esc` is the exception, since it is how the player gets

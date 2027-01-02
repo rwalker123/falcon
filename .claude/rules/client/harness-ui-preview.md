@@ -452,7 +452,7 @@ adding unrelated states therefore conflicted as a matter of course, and one merg
 | `tools/ui_preview.gd` | The harness `Node`: `_settle` / `_save` / `_capture` / `_assert_hud`, the canvas + prefs + tween plumbing, the prologue that stands the HUD up, the icon-probe epilogue, `CHAPTERS` + `_instantiate_chapters`, and the one exit `_finish()` |
 | `tools/ui_preview/chapters/*.gd` | One `RefCounted` per arc (`hunt`, `forage_crop`, `herd_graze_pen`, `event_dock`, `button_faces`, `forecast_seam`, …), each `run(harness)` plus the fixtures only it uses. A chapter need not render a frame — `button_faces` and `forecast_seam` are both PNG-less, and that is a normal shape |
 | `tools/ui_preview/fixtures_*.gd` | Pure `static func` fixtures shared by two or more chapters — `base` (the primitives the other three build on), `band`, `herd`, `forage`, `tile`, `world`, and `rung`, which derives every patch and herd row's `current_rung` from the flags the row already carries and is shared with `map_preview` / `band_panel_preview` / `snapshot_alias_guard` (`test-harnesses.md` → "A fixture's STANDING RUNG is DERIVED, never typed") |
-| `tools/ui_preview/node_query.gd`, `readouts.gd`, `compose_vocab.gd`, `input_probe.gd` | Shared `static` helpers: finding a control by identity, reading values back out of rendered text, **the turn-orb popover's rendered rows** (`turn_orb_popover_rows`, which was `turn_orb`'s own `_orb_rows` until `starting_loadout` became a second caller — a helper two chapters need is a shared static, not a copy in each), the compose spine vocabulary, and driving real pointer input through `Viewport.push_input` (the canvas→window conversion, a hover, the two gestures, a wheel notch, a press-and-cancelled-release click, and the `press_left` / `release_left` pair a caller drives apart when the press itself opens a popup) |
+| `tools/ui_preview/node_query.gd`, `readouts.gd`, `compose_vocab.gd`, `input_probe.gd` | Shared `static` helpers: finding a control by identity, reading values back out of rendered text, the compose spine vocabulary, and driving real pointer input through `Viewport.push_input` (the canvas→window conversion, a hover, the two gestures, a wheel notch, a press-and-cancelled-release click, and the `press_left` / `release_left` pair a caller drives apart when the press itself opens a popup) |
 
 **Where a new thing goes.** A state → the chapter that owns its arc. A fixture used by one chapter
 → a method on that chapter. A fixture used by two → a `fixtures_*.gd` `static func`. **`ui_preview.gd`
@@ -1658,7 +1658,7 @@ somebody else's row.
 | `starting_loadout_take_refused` | ⛔ **a refused order rolls the food back with the picks.** The `−` above is out and unanswered, so the line previews `12`; a `starting_loadout` refusal puts the fibre back on what the band holds AND the line back on the wire's `Food 10 of 14`, the refusal line drawn under the meter and food lines. A card that kept previewing reads 12 for an order that never happened |
 | — (PNG-less, after it) | ⛔ **the back-to-back presses** (`loadout/take_back_to_back`, `_assert_card_holds_its_column`): a `−` that clears the refusal line, then a `+`/`−` pair on a kit row, each ONE `_settle` apart — so every render lands on the frame the previous two-frame fit finished. The scroll region must fit inside the card and the footer must end on it. These two claims fail without `_card.queue_sort()` in `_fit_expanded_height` (`starting-loadout.md` → "THE CARD IS RE-SORTED AFTER THE HEIGHT IS APPLIED"); presses with no settle between them share one frame and one sort and do not reproduce it |
 | `starting_loadout_take_capped` | ⛔ **the cap is the EXPANDED item list.** `big_game` stops at the SLED (five) rather than at its own six spears — with carry still left, so it is the SUPPLY that stopped it — `trapping` is then capped at zero with four traps still at home, and giving two sleds back frees it again: the one claim a per-row cap passes every other assertion on. PNG-less after it, **the carry binds a take row too**: hide clamps at its supply of 4, and fibre stops at 8 with 9 still at home, the pack full — `can_add` is BOTH caps |
-| `starting_loadout_bands` | two open windows, two orb rows, two tabs — and pressing the HOME band's tab renders its GRANT again, its own `/ 78 left` meter and not the take's `/ 18`. It is one of the two ways to a second band's card; the row's own `Open ▸` is the other, and has its own claim below |
+| `starting_loadout_bands` | two open windows, two needs, two tabs — and pressing the HOME band's tab renders its GRANT again, its own `/ 78 left` meter and not the take's `/ 18`. It is one of the two ways to a second band's card; the row's own `Open` is the other |
 
 **THE SUPPLY IS AIMED AT THE SHARED ITEM.** Sleds are the scarcest line on purpose, so the failure
 worth catching — two kit rows capped independently — is the one the fixture produces; and the walk
@@ -1679,72 +1679,9 @@ id, and `String(<int>)` is not a constructor GDScript offers — it RAISES, whic
 rather than failing a claim. It cost a run: the tab claims came back `[]` with two `SCRIPT ERROR`s
 above them. The panel stamps the id as text and the chapter's two finders use `str()`.
 
-**THE TAKE'S ORB ROW IS ASSERTED ON ITS DETAIL, not its label.** Both arms carry the same two labels
+**THE TAKE'S ROW IS ASSERTED ON ITS DETAIL, not its label.** Both arms carry the same two labels
 whatever the wording is, and the claim is that a take leads with its OWN band and NEVER says
 `unspent` — what a grant leaves unspent is gone on the advance and what a take leaves is not.
-
-### The orb's three live defects (the same reported screen)
-
-Two frames and twelve claims appended after the switcher block, before the shut.
-
-| frame | what only IT can say |
-|---|---|
-| `starting_loadout_orb_bands` | **the reported popover, fixed** — two loadout rows LEADING with different bands (`Brackwater — everything is picked` / `Thornhollow — 3 kits, 4 resources`) where the report showed the same sentence twice, both still wearing `Open ▸` |
-| `starting_loadout_over_budget` | ⛔ **an over-full band that is not moving is NOT warned.** A band holding 7 `big_game` (14 items) and 16 bone against a carry of 24 — 6 over — reads `0 / 24 left` in the calm ink, never negative; NO label on the card wears `WARN`; the `+` is shut and the `−` open on the over-full row; and the orb row is the READY arm, `Band outfitted` / `Windmere — everything is picked` at `ready`, with `carry over` asserted absent |
-| `starting_loadout_adopted` | ⛔ **an allocation this card never sent is the SIM's, and the card takes it whole.** Staged on the chapter's own fourth band: it draws what the band holds, the player orders one more, then its carry shrinks (20 → 14) and EVERY row is restated — including the one the player ordered, to a value the presses never reach, so "the published rows won" cannot be satisfied by a card that merely kept what it had. The orb row is asserted not to be the supply over-arm (`Band takes more than home holds`), and a last claim presses again and reads the composed ORDER, which is what says the send agrees with the card |
-| — (PNG-less, on the same band) | ⛔ **two presses in a row, and the FIRST one's echo must not pull the card back.** The two frames a server sends for a pair of quick presses are pushed in order, and the card must read the second press after each. The second frame is not decoration: without it the block passes on a card that ignores published allocations altogether. **Sabotage-verified** by making every published allocation adopt — exactly this claim fails, at `(4, want 5)`, and the rest of the run stays green |
-
-- **The `Open ▸` claim is a PRESS, not a reading.** Both rows wear the affordance whatever it reaches,
-  so the row's own button is pressed (`Q.turn_orb_popover_rows` hands the `button` back for exactly
-  this) and the SUBJECT is read off the card. The block runs with the card left on the HOME band by
-  the switcher block, asserted as a precondition — a press that ignored the row's subject would leave
-  it there and pass every wording claim on the screen.
-- **The over-carry state is staged the only way a client can reach it**: the SIM publishes an
-  allocation over the band's carry. The card draws a published allocation as-is (a second clamp here
-  would disagree with the sim's own), and the claims are the ABSENCE of a warning: the meter floored
-  at `0 / 24`, calm ink on the meter AND on every label (`_warn_labels_on_card() == 0`), and the
-  READY row. Each half alone passes on a card that merely changed its wording.
-- **The row's detail is asserted by EQUALITY against a literal** (`Windmere — everything is
-  picked`), with the retired `carry over` wording asserted absent.
-
-**History:** before the maintainer's rule this frame staged the opposite claim — `-6 / 24 carry left`
-in warn ink and a `Band over its carry` row — and before #732 the two-budget card's `-6 / 22 left`
-beside a row calling the band done.
-
-**A clean run is 450 frames / 2166 `PASS`, exit 0 — RE-MEASURED windowed on this tree** when the
-outfitting draft was deleted. **This chapter's own delta is FRAME-NEUTRAL** — `starting_loadout_resent`
-became `_reopened` and `_draft_kept` became `_adopted`, both renamed because their claims inverted —
-**plus sixteen assertions**, which is `EXPECTED_CHECKPOINTS` 120 → 136. The whole-run figures recorded
-before it (425 / 2008 here when the chapter landed, 446 / 2115 further down this file) do not
-reconcile with those two numbers, and that gap is drift accumulated un-recorded, as it has been every
-previous time. Measure; do not sum. **The `starting_loadout.png` top-left placement is a first-render
-race that PREDATES the arc**, attributed by measuring the pre-arc client beside it in the same
-environment (the swap-the-changed-files-to-the-merge-base method above).
-
-**THE TWO ORB FRAMES ARE A PAIR TOO, and the same argument applies**: either alone passes on an orb
-whose accent never moves, so both are taken on one registry with only the allocation between them.
-
-⛔ **ALL THREE OTHER HALVES OF THE REGISTRY ARE CLEARED FOR THEM, AND HANDED BACK AFTER.** The orb's
-accent is the highest-ranked entry's and `ready` ranks below everything, so any other row present
-paints both frames and they become evidence of nothing. **Clearing the band half alone was not
-enough** — measured: the orb came back `DANGER` on BOTH arms, off a pending narrative fork this
-long-lived HUD was still holding from the `telling` chapter — so the knowledge half and
-`_pending_forks` go too, and a precondition asserts the loadout row really is the orb's only entry.
-The fork and knowledge halves are written directly rather than through their setters, because
-`update_pending_forks` also AUTO-OPENS the fork panel, which would have put a card over these frames.
-
-**The accent is read off `TurnOrb._accent_color`, not inferred from the severity const** — a row can
-carry `ready` and paint nothing, which is exactly what a rank of 0 does. And the READY ink's
-separation from every palette's own `SIGNAL`/`WARN`/`DANGER`/`HEALTHY` is asserted **as data over all
-four themes at once**, with a second claim that the four are DISTINCT: without it, one hex pasted
-into four palettes passes as long as it clears each theme's accents, and it does not — it lands on
-loam's blue `SIGNAL`.
-
-Sabotage-verified three ways, each failing a DISJOINT set: `ready` returned to rank 0 fails **one**
-(the complete arm's accent, the orb coming back cream — the "silently inert" failure demonstrated);
-the producer falling silent once the pack is full fails **five** (the whole complete arm, including
-the rendered row and its `Open ▸`); and one hex pasted into all four palettes fails **two** (the
-separation claim at loam and the distinctness claim, `1 distinct of 4`).
 
 **THE FOOTER CONTROL'S FACE IS A PAIR, and neither half is worth anything alone.** It is read off the
 rendered button (never off a producer) with carry left and again with the pack full, and the claim
@@ -2319,9 +2256,7 @@ of the drive.
   figure would leave the new one out a second time.
 - **`_assert_card_within_root` asserts the DRAWN rect and the combined MINIMUM alike.** The rect says
   what this window did; the minimum says what the card would demand of the narrowest strip the dock
-  can ever be handed, and only the second survives a change of viewport. Made on both surfaces, since
-  the expanded log is where a row's minimum propagates hardest (`_log_scroll` disables horizontal
-  scrolling, which passes a child's minimum width straight through).
+  can ever be handed, and only the second survives a change of viewport.
 - **THREE DETAIL LENGTHS ON ONE FRAME, because the bound has three behaviours and no single row can
   show more than one.** A SHORT one (untouched — asserted as `not clip_text`, the flags rather than a
   width), a MEDIUM one past the bound that the row can still pay for in full, and the reported LONG
@@ -2500,12 +2435,9 @@ every shrinking band. And the two priority claims (freezing AND emigrating; free
 catch a branch inserted at the wrong height, which still answers a non-empty string and would look
 fixed.
 
-> ⛔ **THE ROWS ARE READ OFF `TurnOrb._entries`, NOT BY RE-RUNNING THE PRODUCER.** Producer 2 compares
-> the live size against `_band_labor.prev_band_sizes()`, which `update_band_alerts` OVERWRITES with
-> the live sizes immediately after building the attention array. A second `build_band_attention` call
-> therefore sees every band at its own current size, finds no decline anywhere, and hands back an
-> empty list that reads exactly like "no such row" — the first cut of this state failed all five
-> assertions for that reason and none of them were about the feature.
+> ⛔ **THE ROWS ARE READ OFF WHAT THE HUD HOLDS, NOT BY RE-RUNNING THE PRODUCER** (`needs_probe.gd`).
+> Producer 2 compares the live size against `_band_labor.prev_band_sizes()`, which `update_band_alerts`
+> overwrites, so a second `build_band_attention` call finds no decline anywhere.
 
 **`event_dock_death_brackets`** puts all three brackets in one frame at the default detail floor: same
 kind, same turn, same cause, only `bracket=` differing. Five assertions — the two promoted rungs, the
@@ -3645,6 +3577,12 @@ cross-fade off (`LandPanel.cross_fade`).
 
 The corner stays put as land is found, the view takes the screen but for the turn orb and gives it back, and
 the small layout's `Map` link stands in the small map's place and reads as the overlay's name with its ✕.
+
+## `all_wards.gd`, `all_events.gd`, `needs_panel.gd`, `needs_view.gd`, `view_rules.gd`
+
+All wards / All bands, All events, the need in the bottom panel, `Needs you`, and which view closes which.
+Helpers: `tools/ui_preview/event_log.gd`, `needs_probe.gd`, `fixtures_needs.gd`. `turn_orb_click_probe` pushes
+real mouse events. `look_shots` takes `--only=all_wards` / `--only=all_events`.
 
 ## `chapters/job_hunt.gd`: the herd job
 

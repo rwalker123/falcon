@@ -695,7 +695,7 @@ one-line ROSTER cell, and a list row's own ladder is what ranks them here.
 
 **THE PREVIOUS NOTE HERE SAID NOT TO INVENT AN IDLE-CREW CLASS, AND IT IS STILL TRUE OF WHAT IT MEANT.**
 A working with NO crew never appears in this list as an idle-crew row — a row has `workers > 0`
-or hands walking home from it (below) — and `idle_workers` remains a BAND-level turn-orb row. `ATTENTION_OVERSTAFFED` is the opposite reading: a
+or hands walking home from it (below) — and `idle_workers` remains a BAND-level need. `ATTENTION_OVERSTAFFED` is the opposite reading: a
 crew that IS here and is too big for the ground, which every web can answer per source. The design's
 idle-crew class had no shipped predicate; this one does.
 

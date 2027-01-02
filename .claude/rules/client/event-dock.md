@@ -2,7 +2,8 @@
 paths:
   - "clients/godot_thin_client/src/scripts/ui/EventDockPanel.gd"
   - "clients/godot_thin_client/src/scripts/ui/hud/hud_event_vocab.gd"
-  - "clients/godot_thin_client/src/ui/EventDockPanel.tscn"
+    - "clients/godot_thin_client/src/ui/EventDockPanel.tscn"
+  - "clients/godot_thin_client/src/scripts/ui/hud/{EventLogModel,EventLogView,EventLogController,EventWords,EventLinks,hud_event_log_vocab,ListingView}.gd"
 ---
 
 # The event dock — the client's notification surface
@@ -16,17 +17,21 @@ to keep closed.
 
 | Script | Purpose |
 |--------|---------|
-| `ui/EventDockPanel.gd` / `src/ui/EventDockPanel.tscn` | The **events** CanvasLayer (104): rows at the top left of the room, the log behind "All events". See "Where the events stand" |
+| `ui/EventDockPanel.gd` / `src/ui/EventDockPanel.tscn` | The **events** CanvasLayer (104): stores the events and draws the latest rows at the top left of the room. See "Where the events stand" |
+| `ui/hud/EventWords.gd` · `EventLinks.gd` | An event's rung, headline, detail and the choices it still offers; what it can be pressed for. The rows and All events read the same answers |
+| `ui/hud/EventLogModel.gd` · `EventLogView.gd` · `EventLogController.gd` · `hud_event_log_vocab.gd` | All events: the model, the drawing, open or shut, the words |
+| `ui/hud/ListingView.gd` | The base of All events and All wards: heading, `✕`, pages |
 | `ui/hud/hud_event_vocab.gd` (`HudEventVocab`) | The importance model, as an ALL-`const` vocabulary leaf (`hud-modules.md`): `RUNG_BY_KIND` · `CHANNEL_BY_KIND` · `DETAIL_STATUS_RUNG` (the `status=` token sets a row's rung, the only override above `RUNG_BY_KIND`) · `DETAIL_STATUS_WORK_LINK` + `WORK_TAB_LINK_TEXT` (which of those tokens offers the Work-tab jump) · `DETAIL_FLOOR` (the three player settings as a floor on the rung ladder) · **`IGNORED_KINDS`** (the kinds the dock drops at ingest — see "A kind the dock IGNORES") plus the two client-minted kinds `KIND_SYSTEM` / `KIND_COMMAND_ECHO` and the dock's word tables. It reads nothing, so it cannot enter a class-load cycle |
 
 ## What a row says
 
 A row from this turn carries no turn tag; an older one says `turn 7`. A bar row whose headline is a
-sentence (`SENTENCE_WORDS` words or more) has no detail after it: the hover and the log hold it, except on a
+sentence (`SENTENCE_WORDS` words or more) has no detail after it: the hover and All events hold it, except on a
 refused order (`FAILED_SUFFIX`), which always says why. The turn tag comes
 last, after any detail. Events are one row (`_folded`) only when turn, headline, importance, the
 `band=` / `source=` target and, for a refused order, the detail all match (`_fold_key`); both are still
-counted by `N more` and listed in the log. A
+counted by `N more` and listed in All events. A `ONE_LINE_KINDS` notice about a good says one row a turn;
+All events keeps a row per band. A
 settle site found reads `Good place to settle: <name>`.
 
 ## Three questions, kept apart
@@ -96,7 +101,7 @@ turn: irreversible, not player-initiated, and reported nowhere else. It is one e
 only per-row override is `DETAIL_STATUS_RUNG`, which matches a `key=value` fragment on ANY kind, so
 a `side=gained` entry there would demote `band_changed_hands`' gained half with it. **The lost row
 names no place by design** — its detail is `side=lost expedition=<bits>` alone, both keys hidden, so
-it renders an empty detail phrase and no `Work tab` link: the party is out of contact and the notice
+it renders an empty detail phrase and no `Work` link: the party is out of contact and the notice
 says only that it is gone. The gained row (`A party of N from Faction F joined Band Y`, `band=
 count= from= side=gained`) takes the ordinary `band=` join and the `from=` people join below.
 
@@ -179,17 +184,15 @@ one rung, which is precisely the state both reports were complaining about.
 Five kinds ride the `battles` channel and replaced `predator_raid`: `battle_started`,
 `battle_group_broke` and `battle_ended` are Alert, `battle_round` and `militia_short` are Notable.
 
-A battle starting only records its rows: `ingest_events` does not expand the dock, move the detail
-floor or touch the channel toggles, whatever the battle. The battle panel is the surface a fight is
-read on, so the dock stays as the player left it. (The dock once took itself onto the Battles channel
-alone for the length of a battle; that machinery is gone.)
+A battle starting only records its rows. The battle panel is the surface a fight is read on, so the rows
+stay as the player left them.
 
 ## A kind the dock IGNORES is dropped at INGEST, in both inlets
 
 `HudEventVocab.IGNORED_KINDS` is a set of KINDS the dock never stores. It is deliberately none of the
 three questions above: not a rung, not a channel toggle, not a floor, and **not a render-time skip**.
 An ignored kind cannot appear at any detail level — `Everything` included, the setting where every
-other filter has given up — on either channel, in the bar or in the expanded log, and it occupies
+other filter has given up — on either channel, in the rows or in All events, and it occupies
 neither a `seq` de-duplication slot nor a retention row.
 
 **Both inlets filter, and a mechanism covering only one is a trap.** `ingest_events` (the sim's
@@ -334,7 +337,7 @@ that only the `band=`-bearing one offers it.
 A row whose `status=` token is in `DETAIL_STATUS_WORK_LINK` (`trimmed`, `lapsed`, `pruned`,
 `stalled` — a labor row the sim changed unasked; `slipping`, whose remedy is the keeping crew;
 **not** `feral`, which changes a source and leaves the work list alone)
-draws a `Work tab` link and emits `band_work_tab_requested(band_id)`. It is the dock's **first and
+draws a `Work` link and emits `band_work_tab_requested(band_id)`. It is the dock's **first and
 only per-row signal**; every other one it publishes is about the strip.
 
 - **The link appears only where the detail carries a `band=` token.** A jump has to name a band, and
@@ -509,8 +512,7 @@ and the replaced ones are gone. Sabotage-verified by making `reset()` keep `_see
 ahead of the clear is simply erased. What the dock then calls "now" is whatever the newest INGESTED
 event's tick happened to be — or `-1` on an empty ring, where `_prune()` no-ops entirely until the
 next snapshot. A resync at turn 500 whose newest retained event is turn 495 leaves a client-side
-`note_system` posted before the next frame stamped `T495` and grouped under Turn 495 in the expanded
-log; on an empty ring it is stamped with nothing at all.
+`note_system` posted before the next frame stamped `T495` and grouped under Turn 495 in All events; on an empty ring it is stamped with nothing at all.
 
 The two orderings are not in tension — the clear stays first for the rollback reason above, and the
 turn follows it — which is exactly why they live in one function rather than at two points of a
@@ -518,7 +520,7 @@ fan-out, where this ordering was wrong for the life of the feature.
 
 `ui_preview` asserts it through `apply_event_dock_frame` on both ring states, reading `_current_turn`
 and the stored row's `tick` rather than the rendered rows (the stamp is applied at ingest; a
-render-scoped read narrows to whichever turn groups the log is drawing). Sabotage-verified by putting
+render-scoped read narrows to whichever page All events is drawing). Sabotage-verified by putting
 `set_current_turn` back ahead of the clear: four assertions fail, and the fixture's
 "the frame's own event is retained" premise correctly stays green, since it is a claim about the
 retention window and not about the order.
@@ -596,8 +598,7 @@ snapshot and is covered by the same line.
 
 **Retention is measured in TURNS, not entries.** Add a birth, a death and a coming-of-age per band
 per turn and a fixed entry ring evicts a wolf raid inside two turns — the cap would quietly eat
-exactly the events it exists to preserve. A turn is also the unit the player thinks in and the unit
-the log groups by. The sim is the authority (`command_events_retention_turns`); the client's
+exactly the events it exists to preserve. A turn is also the unit the player thinks in and the unit All events groups by. The sim is the authority (`command_events_retention_turns`); the client's
 `DEFAULT_RETENTION_TURNS` only bounds accumulation before it has heard.
 
 That window is **hot-reloadable server-side**, so it is read per snapshot rather than latched at boot,
@@ -610,22 +611,28 @@ window of zero silently emptying the log.
 whatever that claims. The test stays there, so a kind can never be claimed by both surfaces or
 dropped by both.
 
-## The bar is STRICTLY the collapsed state
+## The rows are newest first, with one exception
 
-Opening the log replaces the rows with a one-line title. At four rows the bar printed the log's own
-newest turn-group a second time, directly beneath it — the same four events twice, six inches apart.
-That is the first of the prototype's two findings and it must not come back; `ui_preview`'s
-`event_dock_top_expanded` asserts the bar is exactly one row while expanded.
+**An unread Alert pins to the leading slot** and holds it until All events is opened (`mark_read`): chronology,
+and the raid is never lost under two forage receipts. A new alert re-arms the pin. The pin is tracked as an
+**`order`** (the ingest counter), never the record: two events can carry equal field values.
 
-**Newest first, with one exception: an unread Alert pins to the leading slot** and holds it until the
-log is opened. You get chronology *and* you never lose the raid to two forage receipts arriving in
-the same turn. A new alert re-arms the pin (unread is a property of the alert, not of the dock);
-`set_expanded(true)` is what marks alerts read, because the pin exists to survive until the player
-has actually had a chance to look.
+## All events
 
-The pin is tracked as an **`order`** (the ingest counter), never as the record itself: two events can
-carry equal field values — that is the very bug `seq` de-duplication fixes — so identity here has to
-be an id, not a `==` on a Dictionary.
+A `ListingView` over the list, opened by `All events` under the rows; `R` hides only the rows.
+
+- **Left:** turn headings, newest first, one line per kind per turn, paged. The five people kinds are summed in
+  words (`42 born, 62 died of old age`); others fold as `3 fields slipping`. **The sum is taken after the rung
+  is worked out, only over one rung**, so an alert never hides in a quiet sum. A folded death keeps cause and
+  who per ward, and the line names the cause when all share one.
+- **Across the top:** `Show` (Trouble, Notable, Everything), `World` / `System` / `Battles`, `All wards`
+  (by the event's band; not saved), `Lines on the map`. The first two and the last are the saved preferences.
+- **Right:** the chosen line, a painting where one fits, each event with its ward and links (a folded line has
+  them on each part); out-of-sight ones are dim with the reason. A people kind charts the turns held: the gold
+  bar is the line's own figure, what other levels add stands on it in red. `Show on the map` where there is a
+  place. Knowledge learned links to `Knowledge`.
+- What is shown while it is open counts as read, and the page follows the chosen line on a new turn. Picking
+  anything else closes it; a new world forgets its state.
 
 ## Where the events stand
 
@@ -642,11 +649,8 @@ no HUD offset, nothing in `_reservations`.
 - **The height is the preference's, not the content's**: `recent_count` rows of `ROW_HEIGHT` and the
   link row, with blank slots for rows there is nothing to put in. A small screen shows
   `SMALL_ROW_COUNT`.
-- **The open log floats.** It is solid brown (`LookStyle.solid_panel()`), capped at
-  `MAX_STRIP_HEIGHT_FRACTION` of the window, and publishes only the rows' height, so opening it moves
-  nothing under it.
-- **Collapsed, only rows and links take the mouse**; the card and containers are `IGNORE`, so the map
-  has the rest of the strip. The open log is `STOP` everywhere inside it.
+- **Only rows and links take the mouse**; the card and containers are `IGNORE`, so the map has the rest of
+  the strip.
 - **A row never widens the events rect.** Links are drawn whole; the detail is cut to what is left,
   and left out (the tooltip carries it) when that is too little to read.
 - **Type is the new look's** (`LookStyle.theme()` on the root): rows 20, nothing under 18.
@@ -671,15 +675,9 @@ stale key can never overwrite a later choice. Note the *default* flipped: the fe
 (six read-only receipts in a dock column that had the verbs in it); the bar ships **visible**,
 because a notification the player has to go and find is the thing this arc exists to remove.
 
-## What this replaced
-
-- **The left-dock command feed is gone** — `CommandFeedPanel` (the card), its nodes in
-  `HudLayer.tscn`, and `ui/hud/CommandFeedController.gd`. Its `KIND_STYLE` alert table and its
-  `status=` token rule moved into `HudEventVocab`; the left dock is the left card's again.
-- **The Inspector's `[SIM]` command stream is gone** — see `inspector-panels.md`. Its *console
-  chatter* is not: it fills the Logs tab's buffer AND rides out to the dock's System channel. The
-  Commands tab that used to mirror it has since been deleted, so the dock is the only surface a
-  player sees it on.
+## Other command surfaces
+- The Inspector's console chatter fills the Logs tab's buffer AND rides out to the dock's System channel,
+  the only surface a player sees it on.
 - **The controller that posts a client-side note takes a `Callable` note sink** rather than a
   `CommandFeedController` reference — `TurnOrbController`, for the unanswered fork (the knowledge
   unlock and the quarry refusals that once shared it are retired). It resolves to

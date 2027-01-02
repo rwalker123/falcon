@@ -168,15 +168,14 @@ tribe scopes the overlay to it and its detail panel shows the benches list, whos
 `ProductionBenchListView._tribe_lines`. ◀ ▶ walk the top-level entries, and a selected member's walk is its tribe's
 members. The header ⚒ pressed on the tribe page launches the overlay on the tribe's scope (`HudTribeVocab.OPEN_TRIBE_KEY`).
 
-## The orb row
+## The proposal need
 
-`AttentionController.tribe_proposal_attention` raises ONE row per `tribe_id` whose first member carries a
+`AttentionController.tribe_proposal_attention` raises ONE row (a need, `turn-orb.md`) per `tribe_id` whose first member carries a
 `tribe_proposal` with a non-empty key, locating at its `tile_x, tile_y`. The sim publishes `title`, `purpose` and `text` on it
 (`Storehouse` / `For Duskmere's goods` / `Build it at (17, 11)?`; a road reads `Road` / `From Pinewold to Greyfen` / `Build it?`); no
 key has a fallback. The row's label is `<title> · <tribe name>` for every kind (`HudTribeVocab.ORB_LABEL_FORMAT`), its detail the
 `purpose`, and the block's sentence the `text` as published, with no tribe name in front. Approve's tooltip is `Work starts at once.`
-and the dock line on approving is `The tribe will build it.` (`HudTribeVocab.ORB_APPROVED_MESSAGE`). The block carries the tribe flag; `TurnOrb._on_proposal_pressed` passes it through `proposal_action_requested` and
-`Main.format_chief_proposal` answers it `tribe_proposal <f> <b> approve|defer <key>`, never `approve_proposal`.
+and the dock line on approving is `The tribe will build it.` (`HudTribeVocab.ORB_APPROVED_MESSAGE`). The block carries the tribe flag (`Need.Offer.tribe`), and `Main.format_chief_proposal` answers it `tribe_proposal <f> <b> approve|defer <key>`, never `approve_proposal`.
 
 ## A city on screen (#865, `docs/plan_city_from_tribe.md` §9)
 
@@ -200,13 +199,10 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 - **`TribePage` in city mode** (`city_mode`): the header is `<name> City` over `3 wards`
   (`HudFormat.city_subtitle`); the Tribe zone opens with ONE amber line while `city_failing_turns > 0`, `Failing: short of a
   granary · 14 turns left` (`TribePage.failing_text`: the `city_short_of` bits named in the row's own order and joined
-  `A, B and C`; turns left = grace less failed, never below 1); the Work zone's Bands section is the **Wards** list: each
-  line is the band line (fold, underlined `<name> ward` link that drills in, sub line, crew bar) plus a
-  `Focus [None|Food|Crafts|Learning|Belief]` picker whose pick leaves through `tribe_command_requested` as
+  `A, B and C`; turns left = grace less failed, never below 1); a ward's focus is set in
+  All wards (`band-city-panel.md`), whose pick leaves through `tribe_command_requested` as
   `{action: city_focus, focus: <token>}` addressed by THAT ward, spelled `city_focus <f> <band> <token>` by
-  `Main.format_tribe_command`. A ward on Learning or Belief with no idle workers wears the amber
-  warning mark beside the picker (`WARD_FOCUS_NOBODY_TIPS`): only idle workers teach or hold rites.
-  Fold keys are `c<city_id>:<band_id>`. Works, levy and scouting are the tribe's, unchanged.
+  `Main.format_tribe_command`. Only idle workers teach or hold rites. Works, levy and scouting are the tribe's, unchanged.
 - **Drilled in.** A ward's panel is titled `Greyfen ward` (`TribeRoster.qualified_band_name`), with the breadcrumb
   `‹ Reedwater City` (which renders the city page), and the drilled walk is the city's wards.
   `HudFormat.band_leader_phrase` words a ward's head by §6: `Alderman Orrin` / `Ward council — Orrin speaks`, and for the
@@ -217,9 +213,8 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
   fold's tooltips say `city's wards`. The Production overlay walks a city as its tribe (`subject_index_of_tribe` matches a
   city entry by its tribe id).
 - **Names.** `city_name` is bare and every screen writes `TribeRoster.city_title` (`Reedwater City`); `tribe_name` already
-  ends in `tribe`. `tribe_rename <f> <first member band> <bare name>` comes from the header pencil
-  (`band-city-panel.md`), bare name prefilled and capped at `HudTribeVocab.RENAME_MAX_LENGTH`.
-- **The join offer** is the orb row `Greyfen can join Reedwater City` (`AttentionController.city_join_attention`, one per
+  ends in `tribe`. `tribe_rename <f> <first member band> <bare name>` comes from `Rename` on the header or in All wards (`band-city-panel.md`), bare name prefilled and capped at `HudTribeVocab.RENAME_MAX_LENGTH`.
+- **The join offer** is the need `Greyfen can join Reedwater City` (`AttentionController.city_join_attention`, one per
   band whose `city_join_offer` is set, locating the band) with ONE button, **Join now** — no Not now, since moving the
   band is the only way to say no — and the line `joins in N turns unless it moves` (`HudFormat.join_clock_text`).
   The block carries `ORB_JOIN_FLAG`; `Main.format_chief_proposal` answers it `city_join <f> <b>`, never a proposal answer.
@@ -243,9 +238,9 @@ and `ward_focus` (0 none, 1 food, 2 crafts, 3 learning, 4 belief). A band that i
 | `ui/hud/TribePage.gd` | Builds the tribe page's zones from a `RefCounted` of collaborators and Callables; emits nothing itself; owns the fold button |
 | `ui/hud/TribePicker.gd` | All-`static`: the tribe-in-place-of-members entry list and the `Band:` row, its fold the pulldown's last entry |
 | `tools/ui_preview/fixture_rushford_tribe.json` | Three real player bands from a playtest export (Rushford's 17 jobs and four orders, Millstone, Duskmere) with the herds and patches they work, read by the chapter's Rushford walk |
-| `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, both pickers' command lines, Crafting, the orb row |
+| `tools/ui_preview/chapters/tribe_panel.gd` | The chapter: switcher count, tribe page, drill-in, the picker's command lines, Crafting, the proposal need |
 | `tools/ui_preview/chapters/settlement_progress.gd` | The `Toward <stage>` chapter: a tribe toward a city (people short with a linked note, granary building / needed / met, food short, belief met), a lone band toward a village, empty `stage_id` drawing nothing; rows found by `SETTLEMENT_*_META` |
-| `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing, the focus commands, a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the orb offer |
+| `tools/ui_preview/chapters/city_panel.gd` | The city chapter: the switcher collapse, the city page healthy and failing,  a drilled ward (Alderman) and the seat (Mayor), the picker, the join clock and the join offer |
 
 ## Shared works: the Open button (#1077)
 
