@@ -206,9 +206,7 @@ to the plain word, losing the caret and the click with it.
   `_zone_box().y`; the Band panel's zone box is FIXED by design and its hosts `clip_contents`, so
   the extra lines silently sliced the WORKFORCE key row mid-glyph and ate BOTH role cards. A Window
   cannot change a zone's height — the same reason the section `⋯` menus are `MenuButton`s and the
-  destructive confirms are `ConfirmationDialog`s. (The work board's budgeted inline inspector strip
-  is the other idiom and does NOT apply: the page flows, so nothing here is budgeted to a
-  box.)
+  destructive confirms are `ConfirmationDialog`s.
   The popover is a `PopupPanel` styled through `HudStyle.card_stylebox()`, anchored under the vitals
   label, dismissed by clicking away / Esc / clicking the caret again; the caret flips `▸`→`▾` only
   while THAT row's popover is up.
@@ -1145,7 +1143,7 @@ pen`.
 `tradeYieldLow`/`High`), and `actualYield` became
 the take's **expectation** over the retreat seed. `SourceForecast.yield_range_clause` renders it as a
 muted ` · likely 6.00–11.00` on the row and the same clause on its tooltip, through the row's existing
-`muted_note` channel — so all three hosts of `source_yield_readout` (the work board's rows, the
+`muted_note` channel — so all three hosts of `source_yield_readout` (the work rows, the
 drawer's standing summary, the stepper's status line) show it without a channel of their own.
 
 **IT SHIPPED DEGENERATE, AND THAT WAS THE POINT.** When the readout landed, wariness was `0` across
@@ -1818,7 +1816,7 @@ row: a split bar over the STEADY income (`DetailFormat.band_food_income`, never 
 `food_income`) of Eaten / Kept / Rots (Rots hatched), one chip per keeping class (`meat 0.5`, `greens 0.2`),
 and the store that fixes it from `HudStorageVocab.best_save_row` (a DECLARED build outranks an open one): a
 `<Rack> being built` chip when declared, a `needs Storage` chip when its lesson is unknown, else a primary
-`<Rack> · saves 0.4 ›` button (`work_tab_groundwork`: the Work tab with GROUNDWORK unfolded). The rung name is
+`<Rack> · saves 0.4 ›` button (`work_tab_groundwork`: the Work page, asked for what needs building). The rung name is
 the `ladder_rungs` roster's `display_name` (`BandDetailLines` takes the catalog as a Callable).
 
 - **Two tones.** INFO while the steady income is above `food_need` (the band grows more than it eats; the card

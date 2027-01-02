@@ -261,7 +261,7 @@ leader, named by `city_mayor_name`, is titled Mayor.
 - **The footer** says who goes to the pool once somebody is chosen: the settled holder, unless they
   take the post left behind (`_pooled_line`, units too).
 - **Sections**: in the pool, then its own bands / wards / units, then elsewhere, for every kind of
-  post. In the field a unit has only `MARCHING WITH THEM`, and away from camp only `WITH THEM`. Each head is the faction Work tab's
+  post. In the field a unit has only `MARCHING WITH THEM`, and away from camp only `WITH THEM`. Each head is the faction page's
   (`FactionWorkView.section_head`), and the whole line folds it. The first section opens; the
   rest show their count. A filter or a search opens every section with a match; clearing it leaves
   the chosen leader's open too. `_open_sections` is set when a section is first drawn and

@@ -758,7 +758,7 @@ While a band's window is open, `attention_rows()` follows that band's `opening_l
 sleds`, the short items unioned across the band's short rows.
 
 - **Short is the row's `kit_toe`**, via `KitRoster.row_toe_is_short` and
-  `HudWorkVocab.toe_short_item_names` — the work board's `Short of …` note, reused whole. Never
+  `HudWorkVocab.toe_short_item_names` — the work rows' `Short of …` note, reused whole. Never
   `kit_workers_holding < workers`: over-crewed rows are not short by design. Outfit orders mint kits
   immediately and the server recaptures after every command, so the toe already reflects the latest
   loadout on turn one; there is no `turn == 1` test.

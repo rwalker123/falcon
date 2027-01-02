@@ -26,10 +26,8 @@ here are its traps, arriving one layer out.
 | `ui/hud/RungLadder.gd` → `route_track` / `build_track`'s `title` (a locked row is a disabled button reading `🔒 Roadbuilding`: `labor-ui.md` → "EVERY LADDER CARD'S RUNGS ARE BUTTONS") | **THE ROUTE BRANCH'S ROW PRODUCER, a SIBLING of `track` and never a widening of it** — `track` takes a labor `kind` and a wire source dict, and a road has neither. It emits `track`'s own `ROW_*` shape so the RENDERER is shared (`build_track` gained one optional heading argument and nothing else), walks `HudRouteVocab.route_ladder`'s ordered catalog, and owns the branch's seventh state, `STATE_UNORDERED` — the rung nobody declares. Its private leaves are `_route_meter_clause` (the meter, on the row DIRECTLY above the standing rung and no other), `_route_pile` / `_route_stall_clause` (the pile and its shortfall, through the SHARED `_build_price_asides`). ⛔ **The STANDING bill is on the row's HOVER (`_route_tooltip`), not on a `hold_asides` leaf** — `route_track` leaves `ROW_HOLD_ASIDES_KEY` empty on every row, deliberately: the plant and animal branches' `_hold_price_asides` reads a prefixed forecast SOURCE dict, and a road is not one |
 | `ui/hud/RungGates.gd` → `route_gates` / `route_gates_for` / `route_row_refusal` | **THE ROUTE ARM of the shared gate layer**, keyed **RUNG KEY** rather than verb (two route rungs declare none, so a verb-keyed table cannot tell `path` from `trail`). Four gates in reading order — the ground, the un-orderable rung, the craft, the keeper — each carrying its own remedy. The craft's NAME is threaded in as a `{knowledge_id: display_name}` parameter off the ladder's knowledge roster, never a table here; its REMEDY is the rung whose `earns_knowledge` names that craft, **looked up through `HudRouteVocab.ladder_rung_teaching` and never inferred from `requires_rung`** |
 | `ui/hud/DrawerComposeController.gd` → the road's job (`open_road_job` / `road_facts` / `road_build` / `road_stop`) | The panel's road column opens the road's job (`land-panel.md` → "A road's job"). It emits `road_improvement_requested`, which `HudLayer` relays onto `improvement_requested`, and `road_abandon_requested`, relayed onto `abandon_requested`, both with **no** optimistic overlay write; a tribe's pick goes out as `tribe_command_requested`. `_default_road_band` / `_default_road_tribe` decide who it opens on |
-| `ui/hud/BandPanelController.gd` → `_build_roadwork_block` and the `_roadwork_roster_*` family | **THE ROADWORK ROSTER** — `_roadwork_roster_models` (the `has_keeper`-before-`keeper_band_id` filter, the distance/bearing locator, the stable nearest-first sort), `_roadwork_roster_unseen` (case 2, off the cohort's published `roadwork_demand` and never a sum of the fog-filtered rows), `_build_roadwork_block` / `_build_roadwork_roster_row`, and the row's card `_build_road_inspector`. It emits its OWN `road_abandon_requested`, relayed by `HudLayer` onto `abandon_requested` — the same path the job's verb takes, never a second builder. It lists EVERY road the band keeps, as blocks of the Work zone's flow |
 | `ui/hud/JobModelRoad.gd` / `ui/hud/JobController.gd` | The road's job: title, quiet words, `Stop keeping it`, the Improve column and ladder rows, hands, who, condition and notes |
-| `ui/hud/hud_work_vocab.gd` → the `ROADWORK_ROSTER_*` family | The roster's words and metas. They live here rather than in `HudRouteVocab` because the Work zone's vocabulary belongs beside the two blocks the roster shares that zone with |
-| `ui/hud/SourceForecast.gd` → `compass_bearing` + `COMPASS_*` | The roster's 8-point bearing, beside `hex_distance_wrapped` and using the same private wrap-aware column delta. **Taken in DRAWN space** (`sqrt(3)` across a column, `1.5` down a row) — an angle off raw offset coordinates skews every diagonal by up to a whole sector |
+| `ui/hud/SourceForecast.gd` → `compass_bearing` + `COMPASS_*` | The 8-point bearing, beside `hex_distance_wrapped` and using the same private wrap-aware column delta. **Taken in DRAWN space** (`sqrt(3)` across a column, `1.5` down a row) — an angle off raw offset coordinates skews every diagonal by up to a whole sector |
 | `native/src/dict/routes.rs` | `routes_to_array` — **one dict per road TILE**, the `connections.rs` shape. The row's identity is `tile_x` / `tile_y`, which replaced the retired `RouteId`; beside them ride `has_keeper` / `keeper_band_id` (read the bool first — `0` is a real `BandId`) and `keeper_remoteness`, the multiple distance put on that road's price, and `build_turns_remaining`, the sim's chained countdown for a QUEUED road (the same five sentinels a patch publishes; `-1`, never `0`, for a rung nobody has ordered), and the **standing** `upkeep_material_demand` / `upkeep_material_supplied` pair — what HOLDING the rung swallows per turn and what the store paid of it, which is not the `build_material_*` pair beside it. There is **no path on the row** — a link knows its two endpoints, so the tiles between them are computable. **`ladder_rungs_to_array` is the file's second producer and answers a different question** — one row per RUNG of the branch, published once per world beside `ladderKnowledge`, carrying no faction and no tile. One field on it is not the rung's: `build_work_per_worker_turn` is the SIM's bare worker output, the same on every row, riding the catalog because the catalog is the set of numbers identical for every road in the world |
 
 **A road runs over a field, not under it.** The living land's ground patches cover the terrain, so the road
@@ -326,18 +324,17 @@ sentence naming one cause is false of the others. The row's absence states the
 same fact — both of the floor's terms are at their own neutral — and cannot state a false one beside
 it.
 
-## A DECLARED ROAD IS READ OFF ITS ROUTE ROW, AND THE ROAD CREW ROW CARRIES ITS BUILD CREW
+## A DECLARED ROAD IS READ OFF ITS ROUTE ROW
 
-A road is the one build source with no take crew and no labor row, so the Work tab draws it from the
-routes table (`HudBandLaborState.roads()`), and its build crew chip is the one on the road crew row
-(`band-city-panel.md` → "THE BUILD CREW CHIP").
+A road is the one build source with no take crew and no labor row, so the list and the roads panel draw it
+from the routes table (`HudBandLaborState.roads()`).
 
 - **`roadwork` NAMES TWO THINGS ON THE WIRE, AND THE TILE IS WHAT TELLS THEM APART.** It is a
   band-wide standing ROLE (`assign_labor <faction> <band> roadwork <n>`, one slot per band) and the
   kind of a declared ROAD build, one per TILE. Both reach `HudBandLaborState.pending_key`, so its road
   arm is gated on a real tile: a build keys `roadwork:64,17` and the role — asked at `-1, -1` like
   every band-wide role — keeps the bare kind. Without the tile two declared roads share one key.
-- **Every word comes from `HudRouteVocab`**, so the Work tab and the land's row cannot say different
+- **Every word comes from `HudRouteVocab`**, so the roads panel and the land's row cannot say different
   things about one road. The destination is `next_rung_key`'s derivation (the rung above the held one),
   never a rung read off the build, whose `kind` is `roadwork` and names no rung.
 - **The face is the rung and the tile** (`Dirt Road (64, 17)`), from the CATALOG's `display_name` and
@@ -455,33 +452,27 @@ read as a bare `Trail` — identical to ground nobody has touched.
 > #### ⛔ ONE PREDICATE, TWO SURFACES, AND THE JOIN STAYS AT THE CALL SITE
 >
 > `HudRouteVocab.is_queued(road, queued_tiles)` is the only test, so the land's row cannot say a road
-> is un-queued while the Work tab is drawing a row for it. The SET is derived by
+> is un-queued while the panel is drawing a row for it. The SET is derived by
 > `HudBandLaborState.road_queue_tiles()` — over **every** player band, because *has anybody of mine
 > ordered this* is a faction question and a road queued by Band 2 reading un-queued under Band 1 is
 > the same invisibility one band over — and threaded into `road_lines` exactly as `keeper_label` and
 > the branch's bare work rate already are. **The leaf holds no roster and no queue, and teaching it to
 > walk one would give it both.**
 
-## ⛔ THE ROADWORK POOL IS ONE LINE IN ITS OWN SECTION
+## ⛔ THE ROADS PANEL
 
-`docs/plan_site_crews.md` §2.4. Roadwork is the one keeping pool left — a road has no crew of its own
-to put on it — so it keeps a band-wide stepper. The Work tab's ROADWORK section draws, top down: the
-head (`ROADWORK`), the pool's own row (`Road crew`,
-drawn as a site row — `band-city-panel.md` → "THE WORK TAB IS FOUR SECTIONS" — with the one-slot `⚠` /
-`ⓘ` mark, the coverage, tool and idle sentences on its hover, and the stepper), the Even/Best first
-pick wherever the road bill is live (`_build_upkeep_mode_row`, which
-reads the road bill alone), the unseen line, and the roads it keeps. A road row carries a build crew
-chip only while a road build is declared on it, and never a `Priority` pill — a road has no take
-crew. A click on a road row opens its inspector, whose put-down sends `abandon <f> route <x> <y>`, the bare
-tile being the patch.
-The section draws only where the band has a road to keep, a road build declared, or a road crew still
-staffed (`_roadwork_section_shows`).
+The list's `Roads` row opens the roads panel (`PlacesJobs._roads_panel`; the list itself is
+`band-city-panel.md` → "The work list"). It carries the band's road hands, the pool's coverage, missing-tool
+and idle lines (`_road_pool_lines`), `Share ‹ Even / Best first ›` wherever the road bill is live, and one
+row per road with its warning. A road never carries a priority: it has no take crew. Pressing a road opens
+its job (`JobModelRoad`), whose verbs are `Stop building` (a declared build) and `Stop keeping it`.
+The client draws no control that sets the pool's count.
 
 ## The `roadwork` pool
 
 `roadwork` is an ordinary band-wide standing role in exactly the grammar `scout` and `warrior`
 use — `assign_labor <faction> <band> roadwork <n>`, one more arm on
-`Main.format_assign_labor`'s shared role branch, drawn as the `Road crew` row of the ROADWORK section.
+`Main.format_assign_labor`'s shared role branch, counted on the roads panel.
 
 ⛔ **ITS HINT NAMES THE ROADS THE BAND BUILT, NOT THE GROUND IT IS STANDING ON.** The catchment is the
 KEEPER: a band keeps the tiles it graded or paved, wherever it has since walked, and what distance
@@ -516,77 +507,13 @@ The road bill also counts toward the fund-mode row's *"is there anything to fund
 keeping runs through the same `distribute_upkeep_pool` under the band's own `upkeep_fund_mode`, so a
 band whose only standing cost is a road it KEEPS must still be offered the split.
 
-## THE ROADWORK ROSTER — the pool says how many, the roster says WHICH
+## Which roads a band keeps
 
-`abandon` is *"pay for this road and not that one"*, so the section lists the roads the pool pays for:
-a player cannot choose among things they cannot see.
-
-The roads are rows inside the Work zone's ROADWORK section, directly under the Road crew row
-(`BandPanelController._build_roadwork_block`): one row per item, omitted entirely when there is nothing
-to say. **Not a fourth zone**, which would move `wide_shell_min_width()`, the shell-flip threshold and
-every per-dock reservation for nothing this readout needs.
-
-⛔ **IT IS A ROSTER, NOT A WORK BOARD: no stepper, no crew count, no kit picker.** The hands are the
-band-wide `roadwork` pool one block up, and the per-road decision is `abandon`. A row offering a
-worker count would re-introduce, by the back door, exactly the per-tile work row §4.13b retired —
-and the reason that row was retired is that *a road is not worked the way a hunt or a forage is*.
-`band_panel_preview` asserts the absence directly, on the stepper's own `−`/`+` faces.
-
-**The name cell is a LOCATOR because a road has no name.** Distance plus an 8-point compass bearing
-from the band's own camp (`4 tiles E`, `2 tiles NW`) is what makes rows distinguishable; three rows
-all reading `Dirt road` would not be a roster, which is why the RUNG is the value cell instead.
-`SourceForecast.compass_bearing` is the bearing, and it is taken in **drawn space, not in offset
-coordinates** — odd rows are shifted half a column, so a raw `col`/`row` delta skews every diagonal
-by up to a whole sector and a tile due north-east reads north. The column delta is the wrap-aware
-one, so a road just across the seam bears E rather than most of the way W.
-
-⛔ **THE VALUE CELL IS `HudRouteVocab.road_row_value`, VERBATIM.** It already composes
-`Dirt road · 25% to paved · ⚠ washing out` for the land's row, and the point of reusing it rather than
-writing roster strings is that the map, the land's row and the roster then **cannot disagree about a
-road's state** — one composer, one answer. The row's INK forks on the same `is_keeping_short` the
-composer's own hazard clause does.
-
-**The filter reads `has_keeper` BEFORE `keeper_band_id`**, which is the trap `native/src/dict/routes.rs`
-names at the field: `0` is a real `BandId`, so the bool is what answers *does anybody keep this*, and
-an id-first filter hands the whole free floor to whichever band holds it. Rows sort by distance
-ascending, tie-broken by tile, so the order is stable frame to frame — an unstable sort would move
-the row a player was aiming at.
-
-**Row click → its INSPECTOR**, the work board's card cut to a road (`_build_road_inspector`): `Jump
-to source` (`alert_focus_requested(x, y)` — a road IS its tile, so there is no entity resolution) and
-the put-down. The row is a site row — icon, the locator as its title, `road_row_value` on line two, the
-build crew chip while a road build is declared — and carries no `✕` (`band-city-panel.md` → "EVERY
-ROW ON THE WORK TAB SHARES THE SITE ROWS' COLUMNS").
-
-### The put-down is one abandon path
-
-The road inspector's `Stop keeping this road` emits `BandPanelController.road_abandon_requested`
-(`_emit_road_abandon`), which `HudLayer` relays onto `abandon_requested` → `Main.format_abandon` →
-`abandon <faction> route <x> <y>`. The job's `Stop keeping it`
-(`DrawerComposeController.road_abandon_requested`) takes the same path: two emitters converging on one
-relay is what stops the verb's grammar drifting. No confirm.
-
-⛔ **THE ROAD FORM NAMES THE ROAD ALONE** and carries no band token (`docs/plan_site_crews.md` §2.4).
-The bare tile would drop every holding of that faction's bands on the hex, a forage assignment
-included; the road form does not, so the hover states the drop and no second consequence.
-
-### ⛔ THE ROSTER CAN HONESTLY BE SHORTER THAN THE POOL
-
-Road rows are **fog-filtered**; the pool card's totals come cohort-level from the sim precisely
-because summing the visible rows would understate the bill (`HudBandLaborState.roadwork_pool_state`).
-So a band can legitimately show `Roadwork 2` beside a one-row roster, or beside none at all. Three
-cases, and the middle one is the one that must not be got wrong:
-
-1. **Nothing kept in sight AND no roadwork demand** → no block at all (the expeditions idiom: `_roadwork_section_shows`
-   answers false).
-2. **Demand > 0 but zero kept roads visible** → the block renders with ONE muted line saying the
-   roads being kept are not in sight, under the Road crew row in its indent. **Never an empty roster beside a non-zero `Roadwork` count** —
-   that is a readout that lies, and `band_panel_preview` sabotage-checks exactly it.
-3. **Roads visible** → every row, nearest first. There is no cap and no `+N more`: the page is as long as its content and scrolls as one.
-
-### Its rows are blocks of the page
-
-The block is one entry of the ROADWORK section; `HudWidgets.flatten_into` lifts the pool line and each road row into the Work zone's flow as blocks of their own, so a long roster continues into the next column on a bottom dock and down the page on a side dock. Nothing reserves a height for it elsewhere. `band_panel_preview`'s page-scroll and flow-fit assertions (`harness-band-panel.md`) cover it in every state, and `band_panel_scroll_carry` carries one scroll offset across a 40-road roster.
+The list and the roads panel read the roads a band keeps off the routes table. **The filter reads
+`has_keeper` BEFORE `keeper_band_id`**: `0` is a real `BandId`, so the bool is what answers *does anybody
+keep this*, and an id-first filter hands the whole free floor to whichever band holds it. Road rows are
+**fog-filtered** while the pool's totals come cohort-level, so a band can show a bill with no road in sight;
+the panel then says `No road in sight.`
 
 ## ⛔ THE ROUTE BRANCH'S SURFACE IS A LADDER, NOT A BUTTON PER VERB
 
@@ -1141,7 +1068,7 @@ that builder; the relay is deliberately not folded into `unqueue_requested`, the
 different things to different state.
 
 ⛔ **THE RELAY CARRIES NO OPTIMISTIC OVERLAY WRITE.** `_on_work_row_improvement_requested` records a
-pending LABOR ROW before it relays, which is right for a `⌃` on the work board; a road has no work
+pending LABOR ROW before it relays, which is right for a `⌃` on a worked source; a road has no labor
 row, so there is nothing to record and nothing a failed send would have to roll back. The payload
 therefore carries no `pending_entity` — the same shape as the `extend_pen` relay beside it.
 
@@ -1238,42 +1165,6 @@ anywhere. The guard asserts the parsed band equals the fixture's `band_id`, whos
 deliberately different number.
 
 ## Tests
-
-### The roadwork roster — `band_panel_preview`
-
-One chapter, appended after the build states because the roster renders in the Work zone's ROADWORK
-section: every claim above it is a claim about a zone that did not have it, and reordering these
-would move the frames that follow. Two frames — `band_panel_roadwork_roster` and
-`band_panel_roadwork_roster_unseen`.
-
-The claims: three rows for a band keeping three roads it can see; **the two negatives**, which are
-what make the count mean anything — a rival's road, and a road with `has_keeper == false` whose
-`keeper_band_id` reads as this band's; nearest-first order off a wire list deliberately in a
-different one; the three locators; the value cell equal to `HudRouteVocab.road_row_value`'s own
-output **character for character**, with the hazard glyph on the at-risk road; no stepper face
-anywhere in the block; no put-down on a row; and a click on a row opening its inspector, whose put-down's
-hover is the ladder's own drop sentence with no foraging warning and whose press sends the line for that
-row's own tile. Then case 2 (the muted line) and
-case 1 (no block at all).
-
-**Falsified**, each naming what it found: reading `keeper_band_id` without `has_keeper` fails the
-trap claim by tile (the leaked road is one more row, which is exactly
-why the negatives are asserted by NAME and not left to the total); dropping the case-2 line fails the
-muted-line claim; rendering the block unconditionally fails the case-1 claim **and** floods
-`_assert_zone_content_fits` across every state, the reservation being real; a stepper on the row
-fails the roster/work-board claim naming the `−`/`+` faces it found; composing the value cell from
-`rung_label` instead of `road_row_value` fails the verbatim and hazard claims; reversing the sort
-fails the order and locator claims; and pointing the put-down at the band's tile fails the abandon claim
-with the wrong coordinates in it.
-
-**And the line itself goes through the real server parser.** `command_guard._drive_road_abandon`
-stands the roster up headlessly, opens a row's inspector, presses its put-down and records
-`abandon <faction> route <x> <y>`; the Rust
-half classifies `CommandPayload::Abandon` as `BandHandle::PlaceAddressed` — its own outcome beside
-`SourceAddressed`, so *"this verb names no band"* stays a stated fact about one variant instead of a
-hole any un-listed command falls through. **Falsified**: removing that arm fails with *"parsed to a
-command variant that names no band"*; removing the put-down from the inspector fails in the Godot half
-and then again on the expected-count check.
 
 ### The lone tile and the wear ladder — `blend_probe`
 
@@ -1440,8 +1331,8 @@ plant and animal webs resolve their steps, gates and knowledge off the same cata
 
 A `kind == "tile"` labor row (`HudConst.LABOR_KIND_TILE`, `branch` naming its ladder branch) is keyed per
 `(tile, branch)` through `HudBandLaborState.pending_key` (the branch rides the `material` slot) and
-reaches the working breakdown's `Cutters` part. The Work tab draws it as a row in the
-GROUNDWORK section (`BandPanelController._tile_source_models` / `_build_tile_row`): the branch's name
+reaches the working breakdown's `Cutters` part. The row model is
+`BandPanelController._tile_source_models`: the branch's name
 from `ladder_branches`, the rung it stands on from `ladder_rungs` x `tile_improvements`
 (`HudRouteVocab.branch_name` / `rung_name_in`, humanised where the catalog has no word; with no
 improvement row yet, the branch's root rung via `branch_root_name`, or `—` for a branch the catalog

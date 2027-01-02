@@ -57,8 +57,7 @@ the next height fit.
 
 `fit_to_content` bounds the card by `min(max_height, _height_ceiling())` and by `min_height`, and the
 two can genuinely disagree: a card whose content wants more than the room has is the ordinary
-short-window case — `WorkInspectorDialog` reaches it on a 1152x720 bottom dock, a 298px minimum against
-a 291px room — and the answer there must be the ROOM, with the internal scroll carrying the rest. That
+short-window case, and the answer there must be the ROOM, with the internal scroll carrying the rest. That
 is what keeps *"a free-floating card never covers what it was cut back off"* structural rather than
 incidental.
 
@@ -137,24 +136,12 @@ sheets mount on it.
 |---|---|
 | a free-floating card you READ — the crafting ledger, the knowledge screen | `FloatingRoom` as `room_bounds`, i.e. **dodge** the events |
 | a MODAL surface you WRITE INTO — the Supply sheet, the leader sheets | a CanvasLayer **above** the overlay's; no `room_bounds`, no inset |
-| a PERSISTENT NON-MODAL surface you write into — the Band panel's `WorkInspectorDialog` | the same: a CanvasLayer above the overlay's, no `room_bounds`, and **no catcher either**, because the surface it floats over has to stay live underneath (`band-city-panel.md` → "THE WORK INSPECTOR IS A DIALOG") |
 
 **A modal surface gains no `room_bounds`, deliberately.** It covers the bar rather than dodging it,
 and giving it both would be two mechanisms answering one question.
 
-**A modal sheet's full-window catcher makes a click on the bar or the Band panel a dismissal**, which is
+**A modal sheet's full-window catcher makes a click on the bar or the list a dismissal**, which is
 intended: one click puts the sheet away, and what was under it is there for the second.
-
-### A RESERVATION GOES TO TWO PLACES — `Main.push_hud_strip`
-
-`Main._reserver_overlays_hud` withholds a horizontal band dock's strip from the HUD's containers,
-which lay out through it while the band card is drawn over them (`band-city-panel.md`). The screen
-layout is still told the strip's true size, since a free-floating card, the events and the corner
-must stay off it.
-
-**`Main.push_hud_strip(hud, id, edge, size, overlays)` is the one publisher**: it calls
-`set_reserved_inset` (zero when `overlays`) and `set_layout_reservation` (the true size). It is
-`static` and node-free so the offline harnesses call it rather than restate it.
 
 **A card pinned narrower than its content does not fail; it lies.** The inner
 `PanelContainer` — a real Container — grows out of the card and draws the background at the
@@ -172,7 +159,7 @@ button is taller than its title label.
 
 | Script | Purpose |
 |--------|---------|
-| `ui/AutoSizingPanel.gd` | Shared helper for panels that expand to fit content — `fit_to_content` (height, ceiling `max_height`) and `fit_width` (width, ceiling `max_width`), plus `available_room(margin)`, all measured against `room_bounds` where one was set and against the raw viewport where it was not. **`centred_in_room`** picks which half of the room the height ceiling is (see above) and **`has_fitted_width()`** answers whether a width has ever been applied, which is how a caller applies its nominal before the measuring frame on the FIRST mount only. Callers: the Inspector, `ui/hud/WorkInspectorDialog.gd` and `ui/hud/CraftingPanel.gd` (the one that sets `room_bounds`, to the HUD's `FloatingRoom`) |
+| `ui/AutoSizingPanel.gd` | Shared helper for panels that expand to fit content — `fit_to_content` (height, ceiling `max_height`) and `fit_width` (width, ceiling `max_width`), plus `available_room(margin)`, all measured against `room_bounds` where one was set and against the raw viewport where it was not. **`centred_in_room`** picks which half of the room the height ceiling is (see above) and **`has_fitted_width()`** answers whether a width has ever been applied, which is how a caller applies its nominal before the measuring frame on the FIRST mount only. Callers include the Inspector and `ui/production/ProductionMenu.gd` |
 | `ui/hud/StageController.gd` · `hud_stage_vocab.gd` | **The panel stage** (`docs/plan_panel_stage.md`): the one place every opened screen and every question the game asks is shown. `RefCounted` held by `Hud.gd` as `_stage` (`hud.stage()`), built BEFORE the controllers it is handed to. It owns the region (`floating_room` ∩ `center_room`, below a permanent strip), the history (ordered ids + the showing index), the strip, and the waiting queue. API: `show_work(id, node, title, closer)` for screens the player opened, `ask(id, node, title, present, closer, parker)` for questions, `bring_forward`, `take`, `withdraw`, `close`, `not_now`, `back`, `reset`, `refit_room`, `refit_surface`. Signals `changed`, `waiting_requested` (the badge). Surface ids and strings are `HudStageVocab` |
 
 ## HUD Panel Framework (Docked PanelCards)
@@ -182,7 +169,7 @@ The HUD (`HudLayer.tscn`) owns the screen regions with one layout authority — 
 and turn orb) placed bottom right by the screen layout. No panel positions itself with absolute offsets into a region;
 everything is container-sized so regions never collide.
 
-### Reserved-edge docking (4-edge, multi-reserver registry)
+### Reserved-edge docking (the reservation registry)
 A docked panel does not overlap or rearrange gameplay panels — it *reserves* a
 strip of one screen edge, shrinking the game area to fit beside it, as if the
 window were that much smaller. The mechanism is a **reservation registry** keyed
@@ -193,20 +180,12 @@ by reserver id, so multiple panels can reserve (possibly different) edges at onc
   (`SIDE_LEFT/SIDE_TOP/SIDE_RIGHT/SIDE_BOTTOM`); `size <= 0` releases the reserver.
   Each stores `{edge, size}` under `id` and recomputes four per-edge totals
   (`left/right/top/bottom` = Σ of sizes whose edge matches).
-- **`Main._apply_reservation(id, edge, size)`** fans a reserver's contribution out
-  to both surfaces. Three reservers today, all of them panels that span their edge:
-  the **Inspector** (`&"inspector"`, `SIDE_LEFT` — `reserved_width()` /
-  `reserved_width_changed` on show/hide + live drag-resize), the **Workbench**
-  (`&"workbench"`, `SIDE_LEFT`, the designer surface replacing the Inspector) and the **Band/City
-  panel** (`&"band_panel"`, its currently-docked edge — see below). **The event dock
-  is not one of them** — it overlays (`event-dock.md`).
-- **`Main.RESERVER_PRIORITY` = `{inspector: 0, workbench: 0, band_panel: 1}`** — the
-  stable stacking order for co-edge reservers, LOWER sitting against the screen edge.
-  It is read by `_update_band_panel_edge_offset()`, which offsets the Band panel
-  inboard by the Σ sizes of lower-priority reservers on its own edge. A new reserver
-  therefore only has to pick a number; the offset falls out. The Inspector and the
-  Workbench share a rank because they are alternatives — opening either closes the
-  other — so they are never co-edge with each other.
+- **`Main._apply_reservation(id, edge, size)`** fans a reserver's contribution out to both surfaces. Two
+  reservers, both on `SIDE_LEFT` and alternatives to each other: the **Inspector** (`&"inspector"`,
+  `reserved_width()` / `reserved_width_changed` on show/hide + live drag-resize) and the **Workbench**
+  (`&"workbench"`, the designer surface replacing it). The list over the map reserves nothing: it stands
+  right of these and the map runs under it. **The event dock is not one of them** — it overlays
+  (`event-dock.md`).
 - **A reservation is FULL WIDTH, and that is why not every panel wants one.**
   Every reserver insets both surfaces — the map so its content cannot hide under
   the strip, the HUD so its bars and docks reflow beside it — across the whole
@@ -349,7 +328,7 @@ when the stack actually overflows.
 positioning that used to overlap the Victory panel). `StockpilePanel` and
 `VictoryPanel` are still plain `PanelContainer`s (correctly container-sized, but
 not yet cards). `AutoSizingPanel.gd`'s callers are the Inspector,
-`ui/hud/WorkInspectorDialog.gd` and `ui/production/ProductionPanel.gd` — each the
+`ui/production/ProductionMenu.gd` — each the
 free-floating case by the test at the top of this file: its ceiling is the
 VIEWPORT, not a dock's remaining height, so `PanelCard` + `DockScrollFit` there
 would fight a container that does not exist.
@@ -359,7 +338,7 @@ would fight a container that does not exist.
 
 ## The panel stage
 
-Every screen the player opens (Production, Knowledge, the order of battle, the outfitting card, the battle panel) and every question the game asks (the narrative fork, the camp warning, At the gates) is a surface on ONE stage (`StageController`). Compose sheets, the replay, the work inspector, popovers and the faction page's army ZONE (the summary, not the order of battle view) are not.
+Every screen the player opens (Production, Knowledge, the order of battle, the outfitting card, the battle panel) and every question the game asks (the narrative fork, the camp warning, At the gates) is a surface on ONE stage (`StageController`). Compose sheets, the replay, popovers and the faction page's army ZONE (the summary, not the order of battle view) are not.
 
 - **The stage supplies the room; surfaces do not position themselves.** Each surface node is reparented into a per-surface slot under the stage root, which sits at the canvas origin so coordinates are preserved. The stage sets `room_bounds` on the node to the region and calls `refit()` when the node has one (a node with none is centred at its minimum size). An `AutoSizingPanel` surface still centres itself against that region; the sizing helper is unchanged.
 - **The stage hides the SLOT, never `node.visible`**, so `node.visible` keeps meaning "open".
@@ -373,7 +352,6 @@ Every screen the player opens (Production, Knowledge, the order of battle, the o
 - **THE HUD'S DRAW ORDER IS ONE LIST, back to front: map, stage, docked chrome (`LayoutRoot`: docks, bars, the orb), popover layer.** `Hud` moves the stage root before `LayoutRoot` (`StageController.root()`), so a docked panel wins any overlap and picking follows the draw order; the stage region is already the gap between the docks. `HudLayer.popover_layer()` is the top-most container, raised to the last child on each call, that transient popovers parent into (the turn orb's catcher and popover). The orb's popover was once drawn under the stage card and the card took its clicks; `stage.gd` pins the order and the pick (`stage_orb_popover_over_card`).
 - **A stage surface is never wider than the stage.** The nominal width yields to a narrower region: a surface sets `target_width = min(nominal, room.x)` and `max_width = room.x` on every refit (no `maxf` against the nominal), and its content has to shrink to that (wrapped text, scaled or stacked columns), not push the card out. A node that is not an `AutoSizingPanel` takes the region through `set_room_width(width)`, which `StageController` calls before `refit()` (the camp warning and gates cards). **The rect to judge is the DRAWN card's**: an `AutoSizingPanel` is a plain `Control`, so it takes the width it is given while the `PanelContainer` inside it grows to its own minimum and spills out on the right. Two screens overflowed at 1920x1080 for that reason while a check on the outer rect passed (#1185).
   Pinned by `ui_preview/chapters/stage_narrow.gd` and `stage_fit.gd`; frames `stage_narrow_*`, `stage_room_*`.
-  A side dock keeps its 440px at every interface scale, so a scale well above 1.0 with a side dock leaves the stage less than the 568px these chapters hold the surfaces to.
 - **The strip is never wider than the stage either** (`StageController._fit_strip`, run BEFORE the strip is sized, since a
   Control's size is clamped to its current minimum): tabs whose titles do not fit trim
   with the whole title as their tooltip, and while everything fits each tab is its title's own width.

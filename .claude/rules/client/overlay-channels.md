@@ -913,7 +913,7 @@ rows a player would act on lead the order. The rank also picks the attention mar
 | 4 | `ATTENTION_BUILD_STALLED` | `SourceForecast.build_is_stalled`, off the badge entry | the BUILD cell's own sentinel face |
 | 3 | `ATTENTION_OVER_CUT` | the sim's `overdraws` verdict | the RATE cell's `⚠` and WARN ink |
 | 2 | `ATTENTION_UNDER_KEPT` | `DetailFormat.rung_is_at_risk` on a food source, `HudDepositVocab.is_at_risk` on a working | `⚠ slipping` / `⚠ drifting` / `⚠ going back` |
-| 1 | `ATTENTION_OVERSTAFFED` | `SourceForecast.crew_is_wasted` against the row's `+` ceiling — `worked_row_ceiling` on a food row (forage `workers_needed`, hunt `hunt_useful_workers`), `published_useful_cutters` on a working; the work board's own predicate (`labor-ui.md`) | `⚠ overstaffed` |
+| 1 | `ATTENTION_OVERSTAFFED` | `SourceForecast.crew_is_wasted` against the row's `+` ceiling — `worked_row_ceiling` on a food row (forage `workers_needed`, hunt `hunt_useful_workers`), `published_useful_cutters` on a working; the rows' own predicate (`labor-ui.md`) | `⚠ overstaffed` |
 | 0 | `ATTENTION_NONE` | — | — |
 
 **THE WASTE RANKS UNDER THE THREE LOSSES, and the three above it moved up one to make room.** A crew
@@ -923,7 +923,7 @@ spending on and not finishing. A player reading top-down meets what they are los
 are merely not gaining. `map_preview` asserts the resulting SEQUENCE (over-cut above overstaffed above
 the first calm row), not the flag, because the order is the feature.
 
-⛔ **AND THE CLAUSE IS UNGATED HERE, unlike on the work board.** `BandPanelController` suppresses it
+⛔ **AND THE CLAUSE IS UNGATED HERE, unlike on a row.** `BandPanelController` suppresses it
 wherever the wire's `workers_needed` answers, because that row's FACE already states the same
 condition in figures and two spellings on one row is the defect. A row states no such
 note — the rate cell is a rate — so the clause is this surface's ONLY voice for the condition, and
@@ -944,7 +944,7 @@ idle-crew class had no shipped predicate; this one does.
 
 **A CREW-0 SOURCE WITH HANDS WALKING HOME KEEPS ITS ROW.** `compute_source_rows` admits an entry
 with `workers > 0` OR `HudWorkVocab.row_homeward_workers(entry) > 0`, and stamps
-`homeward_text` (`HudWorkVocab.row_homeward_line`, the work board row's own sentence). It drew no
+`homeward_text` (`HudWorkVocab.row_homeward_line`, a worked row's own sentence). It drew no
 marker, so it reads `⚒0` and carries the walker line (`homeward_text`) in the model. The trail runs from its
 hex centre.
 
@@ -976,7 +976,7 @@ lifecycle `_source_rows` already has: this frame's answers, readable after this 
 above states a rate the take produced; this is the one place the label speaks for a take that produced
 none, and a bare `+0.00` is a claim about FOOD — false on a working, which pays a material and no
 food. `_yield_label_rate_text` takes a `zero_account` and the call sites resolve it once per row off
-**`SourceForecast.row_zero_account`**, the SHARED seam the land's deposit rows and the work row's
+**`SourceForecast.row_zero_account`**, the SHARED seam the land's deposit rows and the row's
 second line are held to, so a working reads `+0.00 wood` and no surface can print a food figure on a
 source with no food account. A row answering `YIELD_ACCOUNT_NONE` states **no rate at all** —
 the row's rate cell is left EMPTY, which is that seam's own caller contract rather
@@ -995,7 +995,7 @@ the same "no realized fallback" reasoning.
 `YIELD_LABEL_COMPONENT_MIN` is the map twin of `SourceForecast.FOOD_FLOW_MIN` and is the test that
 decides between the two SCALARS, applied to both so neither can show at a magnitude the other would
 be hidden at; the material arm is gated instead by `SourceForecast.signed_material_components`
-answering `""`, which is the HUD's own display floor and the same gate the work board's rate column
+answering `""`, which is the HUD's own display floor and the same gate a row's rate
 tests. Frame: `map_preview` `map_band_work` (the hay Field's label beside the deer's `+0.20`), with
 `_assert_yield_label_component` driving the fall-through directly; the general
 render-only-when-non-zero rule lives in `labor-ui.md`.
@@ -1003,8 +1003,8 @@ render-only-when-non-zero rule lives in `labor-ui.md`.
 ### The floor MARK is resolved ONCE and appended verbatim
 
 The label's trailing glyph is the assignment's floor ZONE mark — `_entry_floor_glyph(entry)` =
-`FoodIcons.for_floor_zone(SourceForecast.floor_zone(entry.floor))`, the same mark the work board's
-mark column and the floor picker wear. **On a WORKING it is `HudDepositVocab.floor_mark` instead, and
+`FoodIcons.for_floor_zone(SourceForecast.floor_zone(entry.floor))`, the same mark a row and the
+floor picker wear. **On a WORKING it is `HudDepositVocab.floor_mark` instead, and
 a finite one wears none** — see below. It reaches the row as `floor_glyph`, a **resolved glyph**,
 appended verbatim after the rate, and every hop spends it as-is.
 
@@ -1266,7 +1266,7 @@ so the bare tile-outline fallback is only the LOD / overflow case.
 and every band's `labor_assignments`; the only thing missing was faction knowledge, so
 `Hud.faction_knowledge_changed` → `Main` → `MapView.set_faction_knowledge` pushes the raw
 `{track: progress}` row and the renderer asks `RungGates` itself. Pushing the row rather than a
-digested mark model keeps ONE derivation for the map, the work board and the job.
+digested mark model keeps ONE derivation for the map, the list and the job.
 `faction_knowledge` is cleared in `reset_world_state` — pushed in from another surface, keyed by
 tracks a new world reuses (`.claude/rules/core_sim/world-handoff.md`).
 
@@ -1280,7 +1280,7 @@ picture with each hex probed for its own web's mark colour and for the absence o
 ## The worked-source badge's `⚒N` is the whole site crew
 
 The badge entry's `crew` is `HudWorkVocab.site_crew(hands, builders)` (`builders` = the source's
-`builders_staffed`), and the row model reads that entry's `crew`, so the hex, the bar, the Work row
+`builders_staffed`), and the row model reads that entry's `crew`, so the hex, the bar, the row
 and the bottom panel print one number. See `labor-ui.md` → "ONE CREW FIGURE FOR A SITE".
 
 ## The held-step mark on a worked marker (issue #175)

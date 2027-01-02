@@ -300,7 +300,7 @@ the converter and a re-record.
 reaches them, so the re-record is still the only golden step — but a consumer that treats one like a
 scalar fails LOUDLY and at a distance: `HudBandLaborState.OPTIONAL_YIELD_KEYS` coerces every entry
 through `float()`, and an `Array` through that constructor is `Invalid call. Nonexistent 'float'
-constructor` raised inside `effective_worker_map`, which surfaces as a work board with **zero rows**
+constructor` raised inside `effective_worker_map`, which surfaces as a work list with **zero rows**
 rather than as a bad number. The vector is copied beside that list, verbatim; normalizing is
 `SourceForecast.material_payoff_rows`' job, beside the readouts that spend it.
 
@@ -312,7 +312,7 @@ every one a `[MaterialPayoff]` through `material_payoffs_to_array`, so the decod
 insert per field and nothing else.
 
 ⛔ **THE ALLOWLIST BIT THE ASSIGNMENT PAIR EXACTLY AS THIS SECTION WARNS.** The decoder emitted both
-terms and the work board's note came out EMPTY, because `HudBandLaborState.effective_worker_map` is a
+terms and the work row's note came out EMPTY, because `HudBandLaborState.effective_worker_map` is a
 hand-listed allowlist and a key not copied there does not exist as far as the board is concerned. The
 pair is copied verbatim beside `material_yield` — never into `OPTIONAL_YIELD_KEYS`, whose `float()`
 coercion is what the paragraph above is about.

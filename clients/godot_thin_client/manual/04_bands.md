@@ -4,17 +4,16 @@ A **band** is a group of your people who travel, work and eat together: children
 
 ## The band panel
 
-The band panel can be docked to any edge of the screen or collapsed. **◀ n / N ▶** steps through your bands; the first page is your whole **Faction**. Docked at the left or right, a page reads top to bottom and scrolls up and down; docked at the bottom, the same page reads left to right and scrolls sideways. The page scrolls as one, so nothing inside it scrolls on its own. On a tribe or city page the bands are boxes that fill the panel's width; open one with ▶ to see its jobs.
+The band panel stands on the left of the screen, over the map. At its top are the free hands and **‹ name ›**, which steps through your bands, cities and tribes; one step is your whole **Faction**. **Rename** gives the one shown a new name. At its foot are **Production** and **Knowledge**, with the word *new* beside Knowledge when your people have learned something you have not seen. A large view takes the panel's place until you close it.
 
-| Tab | What it holds |
+| Page | What it holds |
 |---|---|
 | Band | The leader, the people (children, working age, elders), and who is idle |
-| Work | What the band's people are doing, and any chief's orders |
+| Work | What the band's people are doing and building, and any leader's orders |
 | Parties | Groups sent out into the field |
+| Stores | What the band holds and the goals for it |
 | Trade | Shipments to other bands and peoples |
 | Peoples | The other peoples you know, and how you get on. Once you have a tribe or city, you deal with them on its page instead |
-
-On a wide screen, Trade and Peoples fold under Parties.
 
 **Idle** people are the band's spare capacity, not waste. Idle hands are what you send to new work.
 
@@ -22,7 +21,7 @@ A small mark beside **Food**, **Morale**, **Beliefs** or **Growth** means someth
 
 ## Band orders
 
-The band's orders are on its action bar, and beside its name in the panel at the foot of the map. A greyed-out order explains why in its tooltip. **Scout**, **Trade** and **Split** open large, over the map: set the people and the goods, then press the big button. **Esc** closes one and sends nothing.
+The band's orders stand beside its name in the panel at the foot of the map. A greyed-out order explains why in its tooltip. **Scout**, **Trade** and **Split** open large, over the map: set the people and the goods, then press the big button. **Esc** closes one and sends nothing.
 
 | Order | What it does |
 |---|---|
@@ -37,20 +36,20 @@ At the start of the game, the outfitting card shows what your people start with.
 
 From the second turn on, when you split, the new band takes its kit and materials from the band it left. Its outfitting card names that home band at the top. Under each kit and resource, a bar shows what the home band holds: the light part is what the new band takes, the dark part is what stays home. A mark on the bar shows how many the home band's own work wants. When **+** is greyed out, hover it to see why: the home band has no more of that item, or there is no carry left. You can also drag the bar to set how many the new band takes.
 
-The bar also opens **⚒ Production** and **▲ What your people know**.
+## The Work page
 
-## Managing work from the Faction page
+**Work** is one list. It has a row for each kind of work (farms, gathering, pens, herds, hunts, wood, stone, fodder), a row for each of **The leaders' orders**, and rows for what is built: stores, monuments and roads. A large heading names the worst trouble, such as food running out, low morale, a place about to be lost or many hands free.
 
-The Faction page's **Work** tab is where you can run every band at once.
+- **Press a row** to see its places, then press a place to set its work. Work in one place opens at once.
+- **Press the heading** to go to what it counts. When hands are free it opens **Places to work**: everything in reach that nobody works.
+- **Sort ‹ Trouble / Yield / Name ›** orders a list of places.
+- **Build** raises a store or monument your band does not have yet.
+- **Roads** shows the hands on your roads. **Share ‹ Even / Best first ›** sets how they are divided between roads.
+- **Unassign all**, at the foot of a band's large view, takes every hand off gathering and hunting.
 
-- **Hands** shows all your working-age people as one bar: on work rows, building, and idle, with the food your bands make per turn.
-- **Needs you** lists everything that wants your attention, the same list the turn orb shows. Click a row to open that band's work.
-- **Building now** lists every build in progress, those with nobody building first. Each shows how many are building and, where the game can tell, roughly how many turns are left. Click one to jump to its row.
-- **Work** lists the work itself, **By band** or **By work**. By band mirrors how your people are organised: a box for each city, then each tribe, then each band that belongs to neither. A city box says how many wards it has and a tribe box how many bands, with the crew bar and the most urgent warning of everyone inside. Open a city to see its wards (each with its Focus setting) and the city's shared works, open a tribe to see its bands and its shared works, and open a ward or band to see and change its work, just as on its own page. By work groups the same rows into Agriculture, Husbandry, Roadwork and Groundwork across all your bands, each row marked with the ward or band it belongs to. Clicking a row in Needs you or Building now opens the city or tribe and then the band, and lights the row.
+The list turns pages (*1 of 2*) when it is full.
 
-The page's heading counts your cities, tribes and bands, for example "1 city · 2 tribes · 1 band".
-
-Needs you and Building now can each be folded away.
+The Faction, city and tribe pages list the same work added up across their bands. Press a count to pick a band. On the **Faction** page, **Needs you** lists what wants your attention, the same list the turn orb shows; press a line to open that band at the place or herd.
 
 ## Carrying
 

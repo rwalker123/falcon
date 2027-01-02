@@ -198,7 +198,7 @@ paths:
     reads `upkeepShortfall` and does not care which crew failed to pay it, so a Tame the player walked
     away from bleeds while `upkeepWorkersNeeded` answers the BUILD crew's question. `is_under_kept` is
     false there (a build is in flight), so the Husbandry row states `⚠ ∞ turns` — the build's own
-    verdict — with the `At risk:` row's cost and countdown beneath it, and the work board carries the
+    verdict — with the `At risk:` row's cost and countdown beneath it, and the work row carries the
     matching ⚠. The field-by-field read of what the wire publishes is in `band-city-panel.md` → "…AND A
     PART-BUILT RUNG NOBODY IS BUILDING GETS THE SAME ⚠".
   ui_preview `herd_fully_herded` (the covered herd, whose whole claim is now the SILENCE: its rung row
@@ -323,7 +323,7 @@ paths:
       intake over the herd's demand, and the footprint is `hex_range_tiles(corralled_at, pen_radius)`).
       The Work row's hover states the same two facts (`pen_underfed_hover`): `⚠ Underfed: short 6.6
       feed/turn` and the Fix line indented under it.
-    - **The Work tab's herd row warns by the same test.** `BandPanelController._work_source_models` asks
+    - **The list's herd row warns by the same test.** `BandPanelController._work_source_models` asks
       `PenStatus.herd_is_starving` (the land's, the map badge's and the turn orb's one test) on a hunt
       row: the row gets the `⚠` mark, the amber stripe, the attention flag, the remedy hover and, in the note
       slot when the graver rung-loss note has not taken it, `Underfed — short N feed/turn`

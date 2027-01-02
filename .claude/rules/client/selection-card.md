@@ -506,7 +506,7 @@ The rest of this section records how the row got there, and is superseded by the
   four-hazard fork decides the mark; this states what the trouble costs, off the published shortfall
   alone, so it covers both sides of the meter without re-deciding which side it is on.
 - **…BUT IT NOW CARRIES A REMEDY SUB-ROW, AND THAT ONE DOES** (§4.6b). `at_risk_lines(src, prefix,
-  kind)` appends the work board's own note — `HudWorkVocab.under_kept_note_for_source` — indented
+  kind)` appends the work rows' own note — `HudWorkVocab.under_kept_note_for_source` — indented
   under the countdown: *"This ground is slipping — add hands to this row's crew."* The row
   stated what was being LOST and never where the hands come from, and one surface up the map's `⚠`
   badge could not be interrogated at all: `BandOverlayRenderer._draw_source_badge` paints it with

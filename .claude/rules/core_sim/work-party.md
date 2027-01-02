@@ -1300,7 +1300,7 @@ in `query_seat_gate.rs`, and `sim_runtime`'s `the_staffing_preview_round_trips`.
 entity and no merge verb, because **the workers never stopped being the band's** — the whole
 architectural difference from an expedition (`expeditions.md`). What falls out of it:
 
-- **The row that staffed the party is the row that reports it**, so a work board has one place to
+- **The row that staffed the party is the row that reports it**, so the work list has one place to
   look for every work item, near or far. The capture needs nothing handed in.
 - **`None` is what every command constructs.** A party is posted by the *turn*, from geometry — it
   is never ordered, and there is no haul command, no chosen destination and no launch gate.
@@ -1832,7 +1832,7 @@ It is read in three places, and must stay one function:
 | the compose-sheet query | `forecast_query::answer_work_party_forecast` | `rate_home`, the walk, the mean hunters on the road, the first landing |
 
 **The row's projections are what arrives home, not what is taken.** `realized` is the headline the
-food runway and the work board read, so a far row publishing what it takes this turn would promise
+food runway and the work list read, so a far row publishing what it takes this turn would promise
 a larder food that is still walking home. The published split `meat + standing == actual`
 is kept by scaling the two parts onto the row's `actual` in their own proportion.
 

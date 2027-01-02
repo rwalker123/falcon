@@ -128,7 +128,7 @@ paths:
   - **`under_kept_rung` / `under_kept_herd`** (warn) — an improved source whose **own crew is not
     keeping it**, on the neglect clock. A site's crew keeps it before it collects
     (`docs/plan_site_crews.md`), so the remedy is that source's work-row stepper; the orb is what
-    FINDS the source, a band's rows being spread across a scrolling Work tab.
+    FINDS the source, a band's rows being spread across the paged list.
     **The urgency rides the detail TEXT, not a card row** — a persistent countdown on the land's rows
     would be a permanent readout of a condition that is usually irrelevant. Detail names the crew, the
     bill and the clock: `Crew short 1 work — sheds in 3 turns` / `Crew short 1.5 work — lapses in 2

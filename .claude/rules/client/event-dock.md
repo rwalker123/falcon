@@ -301,7 +301,7 @@ both bench lines so the new one cannot quietly become every bench row.
 takes `DEFAULT_RUNG` (`RUNG_ROUTINE`), under the dock's own `DEFAULT_DETAIL_LEVEL`. Without the row a
 craft crew disappearing announces itself to nobody, which is precisely the defect the `trimmed` /
 `pruned` split was added to close one web over. **It also takes a `DETAIL_STATUS_WORK_LINK` row**: the
-sim changed a labor row unasked, the bench is staffed from the Work tab like any other crew, and
+sim changed a labor row unasked, the bench is staffed from the list like any other crew, and
 `announce_shed_bench` writes the `band=` the jump needs.
 
 ### `slipping` is ROUTINE, and its loss is the Alert
@@ -322,7 +322,7 @@ column reads `slipping` / `feral`. The drop is `HudEventVocab.DETAIL_KEY_HIDDEN_
 the `status=` token. It is not `DETAIL_KEY_HIDDEN`, because `x` / `y` are the only place a forage
 `trimmed` line names its tile.
 
-**It is in `DETAIL_STATUS_WORK_LINK`**, because the keeping is staffed from the Work tab. Like every
+**It is in `DETAIL_STATUS_WORK_LINK`**, because the keeping is staffed from the list. Like every
 member, it links only where the detail carries `band=`. **The sim writes `band=` on both decay
 lines** — the faction's band with the largest crew on the site, or a road's keeper — so a slip on a
 band-held site offers the jump; a line with no band of that faction on the site carries none and
@@ -333,7 +333,7 @@ that only the `band=`-bearing one offers it.
 
 A row whose `status=` token is in `DETAIL_STATUS_WORK_LINK` (`trimmed`, `lapsed`, `pruned`,
 `stalled` — a labor row the sim changed unasked; `slipping`, whose remedy is the keeping crew;
-**not** `feral`, which changes a source and leaves the work board alone)
+**not** `feral`, which changes a source and leaves the work list alone)
 draws a `Work tab` link and emits `band_work_tab_requested(band_id)`. It is the dock's **first and
 only per-row signal**; every other one it publishes is about the strip.
 
@@ -705,7 +705,7 @@ client-side — **no schema change**.
 - **`bench_material_short` → `RUNG_NOTABLE`, `status=bench_short` NOTABLE, WITH THE WORK-TAB LINK**
   (issue #777). *"{Material} will run short at the bench"* is a forecast: nothing is lost yet, the bench
   stalls and recovers when stock arrives — the difference from `material_shortfall`'s Alert, where an
-  investment is already coming apart. Its remedy is a crew gathering the material, sent from the Work tab, and the
+  investment is already coming apart. Its remedy is a crew gathering the material, sent from the list, and the
   sim writes `band=<BandId>` (`status=bench_short material=<id> short=<n> held=<n> band=<BandId>`), so it
   is in `DETAIL_STATUS_WORK_LINK`. `material` / `short` / `held` take the generic detail walk exactly as
   `status=outrunning`'s keys do; none is in `DETAIL_KEY_HIDDEN`.
@@ -730,7 +730,7 @@ gets — the `⚠` its rung names, and eligibility for `DETAIL_STATUS_WORK_LINK`
 > which was a JUMP**, so the link is not a convenience: without it the discovery path would have been
 > deleted rather than moved. `announce_material_shortfall` writes `band=` as the durable `BandId`.
 >
-> **The Work tab is the right destination rather than merely an available one.** The bill is what this
+> **The Work page is the right destination rather than merely an available one.** The bill is what this
 > band's improvements demand, and what the player can DO about it is on that tab: staff the bench that
 > makes the good, or stop holding a rung. A `kit_life` row deliberately offers NO such jump — a worn
 > spear is not a labor row the sim changed unasked, and a link mounted on every new kind means nothing.

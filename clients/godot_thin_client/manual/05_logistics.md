@@ -31,7 +31,7 @@ The top line counts the goods that are short, below goal and kept up. A good tha
 
 Click a row to act on it. A short good opens the **Supply** sheet. A good below its goal opens the chief's order for it at the foot of the screen, which says under **Hands** what is holding it up (*Falling — 12 hands short of keeping up*), or the **Production** overlay when it is kit the band can make; failing both, the **Supply** sheet when a camp in reach has some to give. A row that leads nowhere has no **›** and does nothing when clicked.
 
-Goods the band is short of come first, the most urgent at the top. In a bottom dock Stores is its own column; in a side dock it is a tab, with a badge counting what is short.
+Goods the band is short of come first, the most urgent at the top. **Stores** is a page of the band panel; point at its name to see what is waiting there.
 
 ## Keeping goods safe
 
@@ -45,7 +45,7 @@ A **storehouse** stops it. Goods in a storehouse do not wear out, but it holds o
 | Granary | Dry food, more of it and for longer | On a storage pit, with Granaries |
 | Storehouse | Materials and kit, up to 200 weight | With Storage |
 
-They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build** button with a storehouse on it shows in the Stores header while goods are wearing out. Each good that is wearing out has a rain cloud on its own row, with how many of it lie in the open. Every store shows on the map: close in, as a small building on its hex (a pit, a granary or a storehouse, a frame while it goes up); farther out, or with the living land off, as an icon on the hex. A store's row on the Work tab goes to its hex when you click it.
+They are built and kept up like any other improvement (see Food and work). On the **Stores** tab, the amber part of a good's bar is in the open, wearing out. Once your people know Storage, a **Build** button with a storehouse on it shows in the Stores header while goods are wearing out. Each good that is wearing out has a rain cloud on its own row, with how many of it lie in the open. Every store shows on the map: close in, as a small building on its hex (a pit, a granary or a storehouse, a frame while it goes up); farther out, or with the living land off, as an icon on the hex. Stores are also rows on the Work page: press one to see what it costs and holds, and to **Build** one you do not have.
 
 **A store's job.** Click a store's column in the hex's panel to open it at the foot of the screen. It shows who looks after it, who may use it, what it **Holds**, the **Hands** on it and what you can **Improve** it to. Click the store's name there for the big view, with every good in it. You never say how many people build or keep a store: you choose to **Build** it and for whom, and the game sends the workers.
 
@@ -86,7 +86,7 @@ Goods move when the turn ends. Until then the orb and Stores count them as on th
 
 A band with a chief keeps its own stores. Its chief sets a **goal** for each good, and his people work towards it.
 
-- **Setting a goal.** On the band's Stores tab, drag the goal mark on a row (point at it and it says what the goal is), or select it and use ← → (Shift moves 10). Food and fodder goals are in turns of eating; materials and kit in units. The Work tab names the goal its orders are filling to; you set the goal on Stores.
+- **Setting a goal.** On the band's Stores page, drag the goal mark on a row (point at it and it says what the goal is), or select it and use ← → (Shift moves 10). Food and fodder goals are in turns of eating; materials and kit in units. A leader's order names the goal it is filling to; you set the goal on Stores.
 - **Kit goals.** Kit rows also show a fixed mark at what the workers need; point at it to read the number. The goal starts a little above that, so there are spares for what wears out, and you can set it lower if you accept some workers going without.
 - **Asking.** A chief asks for help only when he can't keep up: when his band will run short in the next 5 turns, not just when he is below his goal. Other chiefs of your people in reach answer him first, without asking you. The orb asks you only for what he can't make on his own bench or get from another chief.
 - **Making kit.** When a chief is short of kit, he takes spares from your other bands first, then his own bench makes the rest, up to his goal. A weapon for each militiaman is never counted as spare; missing ones are made by idle crafters, in an order that reads *for the militia*. Raise it to **Normal** to have them made sooner. What his bench is already making counts: the orb does not ask you for it. Spares beyond what his people need are made last, only by crafters with nothing else to do.

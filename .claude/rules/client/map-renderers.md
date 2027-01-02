@@ -323,7 +323,7 @@ panned the map underneath it. **On macOS a trackpad or Magic Mouse scroll arrive
 not a wheel button**, which is why the reported symptom was a pan rather than a zoom.
 
 **`MapView` therefore declines them itself, once, for every surface in the client.** This is not a
-per-panel fix: the Telling panel, the big view, the band dock and the Inspector all sit on the
+per-panel fix: the Telling panel, the big view, the list and the Inspector all sit on the
 same routing, so a guard written in a panel would be the same guard written five times and missed on
 the sixth. `_is_pointer_navigation_input` names the three kinds; `_pointer_claimed_by_ui` decides.
 
@@ -485,17 +485,8 @@ HBox in `Corner`, `HudLayer.tscn`, placed by the screen layout) — a `MinimapCo
 rectangle) with a docked **zoom rail** to its right. `MapView._setup_2d_minimap` finds the
 container via `Hud.get_minimap_container()`, so the container abstracts the move.
 
-**It is corner-resident only while the Band/City panel is docked to a VERTICAL edge.** On a
-HORIZONTAL dock (`SIDE_TOP`/`SIDE_BOTTOM`) the whole nav cluster — minimap, zoom rail and its
-`NavBacking` — **relocates into a single chrome column at the TRAILING (right) end of that panel's
-reserved row, sitting directly ABOVE the turn cluster**, so the chrome shares the row instead of
-stacking against it (issue #324; see `ui/hud/DockRowController.gd`). The row's leading end gets no rail
-at all — the band zone stays flush to the left edge, as on a vertical dock. Minimap-on-top for BOTH
-horizontal edges, so the stack reads the same either way (and on a bottom dock the orb stays where it
-already lives, bottom-right). It is at most `MinimapPanel.EMBEDDED_MAX_WIDTH` wide there. The reparenting is `NavBacking`'s, never `MinimapContainer`'s: the
-container keeps its name and identity, so `Hud.get_minimap_container()` and the `MinimapController`
-cache `MapView._setup_2d_minimap` takes stay valid across the move. A top dock leaves it in
-the corner.
+**It always stands in the corner.** Nothing moves it: the list on the left reserves no edge, and the map
+runs under both.
 
 ### Zoom rail — the on-screen map-zoom control
 The rail (`ZoomRail` VBox) is `＋` (`MagnifierButton`, zoom in) / a live `1.0×` readout /

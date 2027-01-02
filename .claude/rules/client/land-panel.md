@@ -75,7 +75,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/ObjectPicture.gd` | One object picture at a height, lit or dimmed |
 | `ui/hud/hud_object_vocab.gd` | Which picture each thing, good, tool, rung and crew wears (`assets/objects/`) |
 | `ui/hud/JobModelRoad.gd` | The road's job: heading, columns, ladder rows and notes |
-| `ui/hud/JobNotes.gd` | A job's own sentences: rewords every Work-tab note the model carries |
+| `ui/hud/JobNotes.gd` | A job's own sentences: rewords every work note the model carries |
 | `ui/hud/BuildingsController.gd` · `BuildingsModel.gd` · `BuildingsView.gd` | The Build panel of one hex: which side, building and page; what it says; its view. Holds no command of its own |
 | `ui/hud/WildBuilds.gd` | What the hex's wild things can have built on them, as choices of that panel |
 | `ui/hud/RungStops.gd` · `RungSpinner.gd` | The Build rule read off the ladder, and the `‹ stop ›` control both `Build up to` and `Improve` use |
@@ -90,7 +90,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 
 `ScreenLayout.compute` takes the canvas, the reserved edges (keyed by `Side`), the events height, the
 size of what stands in the corner and whether the panel is open. A new surface reads a rect from it
-and places nothing itself; the band-dock rules in `Main.gd` are not extended for it.
+and places nothing itself.
 
 - **The detail card never lies over the painting.** It ends at the panel's top edge and scrolls; where there
   is not room for that (and always in the small layout) the panel drops its painting while the card is open.
@@ -99,9 +99,8 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
   puts it away again.
 - **`small` is the canvas under 1600x900**, so a high Interface scale reaches the small layout too.
 - **A short room costs painting, not text.** The panel is 336 high at most and its text block keeps
-  176 from the foot (212 for a job, whose people stand taller), so the heading line stays put under a bottom-docked band panel.
-- **`clear` never falls below 320x240**, and then lies under the events or the panel. A bottom or top
-  dock at 720 high leaves less room than the panel and a map view need together.
+  176 from the foot (212 for a job, whose people stand taller).
+- **`clear` never falls below 320x240**, and then lies under the events or the panel.
 - **The detail card rises over the events** rather than stand lower than `CARD_MIN_HEIGHT` (the collapsed
   rows are then hidden). Where even that leaves less, the card takes the whole room and the panel is not drawn
   until the card closes; its foot is then not faded, and it scrolls to the form of an open verb.
@@ -110,7 +109,7 @@ and places nothing itself; the band-dock rules in `Main.gd` are not extended for
 - **The small layout's text ends at the room's right edge less 20**, or at the panel's edge when the
   panel is narrower than the room.
 - **A panel that ends short of the room fades there, and the words stop `CARD_FADE` short of that edge.**
-- `cargo xtask screen-layout-guard` checks every canvas and dock edge, and `UiScaler`'s size rule.
+- `cargo xtask screen-layout-guard` checks every canvas, and `UiScaler`'s size rule.
 
 ## The live layout
 
@@ -333,7 +332,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   equipped`. The stepper drops ` kit` from the name; the big view keeps it.
 - **A job says `a turn` and `about`** (`JobModel.plain`), never `/turn` or `≈`.
 - **A job's notes are its own sentences** (`JobNotes`, over the whole model): no glyph, no `Fix:`, no `row`,
-  no `worker`. Advice is kept only where that setting is live in this job. A Work-tab string a job can show
+  no `worker`. Advice is kept only where that setting is live in this job. A work string a job can show
   gets a rule there; a harness check that asserts a note's absence spells the job's words, not the tab's.
 - **Nothing the panel says is missing from its big view.** Store, road, order and pen feed columns are
   written out there (`JobModel.written_columns`); `ui_preview` checks the figures on every job frame.
@@ -358,7 +357,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 - **Columns** (the big view's): Hands or Herders, Take, Kit, Priority (none on a follow hunt), Feed (a pen),
   Improve. `Move camp` is a switch in the heading, gold under it when on.
 - **Turn bars stand only on a worked row's arrival schedule**; a new hunt states its take in words.
-- **A worked herd states its row's published rates**, the Work tab's. The forecast is for a new hunt and a
+- **A worked herd states its row's published rates**, the list's. The forecast is for a new hunt and a
   floor drag. A good that brings nothing is not listed.
 - **The notes drop what a herd's job cannot mean**: no limit sentence on a managed herd, no `is lost`
   countdown (no animal rung's meter decays), and losing animals is one line.
@@ -381,7 +380,7 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
 
 ### A whole kind of work
 
-- **Subject `kind:<band>:<kind>`** (food, fodder, stone, wood): a leader's order, opened from the Work tab
+- **Subject `kind:<band>:<kind>`** (food, fodder, stone, wood): a leader's order, opened from the list
   and from a Stores row below its goal. A band with no leader has no orders, so no job.
 - **Opening keeps what is picked**; with nothing picked the band's camp is picked. No `‹ ›`. It closes when
   another thing is picked, or the band or the order is gone.

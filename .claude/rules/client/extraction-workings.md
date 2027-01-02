@@ -22,7 +22,7 @@ does with them. Read the sim one first — most of the traps here are its traps,
 
 > #### A working opens as a job
 >
-> A working's doors (the land panel's column, the Work tab's row) open its **job** in the bottom panel and
+> A working's doors (the land panel's column, the work list's Wood and Stone rows) open its **job** in the bottom panel and
 > big view (`land-panel.md` → "One job"). `DrawerComposeController` keeps the facts and the sends
 > (`deposit_facts` and the `deposit_*` calls); `JobModel` words them. The ladder's declarations are
 > `RungCardController.declare_deposit` / `cancel_deposit`. `Stop` sends `stop_labor`, which drops the
@@ -38,7 +38,7 @@ walked-away working that does have one states the idle line and the countdown.
 
 | Script | Purpose |
 |--------|---------|
-| `ui/hud/hud_deposit_vocab.gd` (`HudDepositVocab`) | The WORKINGS vocabulary leaf — one reader per field on a `deposits` row, one reader per field on a deposit-kind `ladder_rungs` CATALOG row (`catalog_*`) plus the branch-filtered walks over it (`branch_ladder` / `ladder_next_entry` / `ladder_rung_teaching`), the keeping verdict (`owes_keeping` / `is_short` / `is_at_risk`, the bool-before-the-number rule), and the composers the surfaces state a working with: `deposit_lines` (the land's lines, which carry no crew text), `deposit_row_value` (the Work row's value), `deposit_card_tooltip` (the panel column's hover), `deposit_verdict` / `runway_aside` / `deal_value` (the job). §7's fork lives inside it, once (`renews` → `supply_clause`/`runway_clause`/`deposit_verdict`/the DIAL). It also owns the ESCAPEMENT layer (issue #650): `rung_floor_fraction_of` / `per_worker_biomass_of` / `regrowth_samples_of`, the ONE `max` composition (`composed_floor`), the forecast-shaped view of a working (`forecast_source`) and the room above the dial (`room_next_turn`), plus the three-state take/runway readers (`assigned_cutters` / `assigned_take` / `stated_take` / `stated_runway`) and the standing rung's lesson (`standing_lesson` / `standing_lesson_known`), and the crewless words (`DEPOSIT_IDLE_WORD` — which `GATE_SHORT_NO_CREW` reads — `is_idle`, `DEPOSIT_IDLE_TIP`). A vocab module with static funcs, the `hud_route_vocab.gd` shape: it reads `SourceForecast` / `DetailFormat` / `HudFormat` / `HudComposeVocab` / `HudSelectionVocab` / `HudLoadoutVocab` / `HudWorkVocab` / `HudConst` / `RungGates` / `HudStyle` inside functions only, never in a `const`, so it adds no load cycle |
+| `ui/hud/hud_deposit_vocab.gd` (`HudDepositVocab`) | The WORKINGS vocabulary leaf — one reader per field on a `deposits` row, one reader per field on a deposit-kind `ladder_rungs` CATALOG row (`catalog_*`) plus the branch-filtered walks over it (`branch_ladder` / `ladder_next_entry` / `ladder_rung_teaching`), the keeping verdict (`owes_keeping` / `is_short` / `is_at_risk`, the bool-before-the-number rule), and the composers the surfaces state a working with: `deposit_lines` (the land's lines, which carry no crew text), `deposit_row_value` (the list's row's value), `deposit_card_tooltip` (the panel column's hover), `deposit_verdict` / `runway_aside` / `deal_value` (the job). §7's fork lives inside it, once (`renews` → `supply_clause`/`runway_clause`/`deposit_verdict`/the DIAL). It also owns the ESCAPEMENT layer (issue #650): `rung_floor_fraction_of` / `per_worker_biomass_of` / `regrowth_samples_of`, the ONE `max` composition (`composed_floor`), the forecast-shaped view of a working (`forecast_source`) and the room above the dial (`room_next_turn`), plus the three-state take/runway readers (`assigned_cutters` / `assigned_take` / `stated_take` / `stated_runway`) and the standing rung's lesson (`standing_lesson` / `standing_lesson_known`), and the crewless words (`DEPOSIT_IDLE_WORD` — which `GATE_SHORT_NO_CREW` reads — `is_idle`, `DEPOSIT_IDLE_TIP`). A vocab module with static funcs, the `hud_route_vocab.gd` shape: it reads `SourceForecast` / `DetailFormat` / `HudFormat` / `HudComposeVocab` / `HudSelectionVocab` / `HudLoadoutVocab` / `HudWorkVocab` / `HudConst` / `RungGates` / `HudStyle` inside functions only, never in a `const`, so it adds no load cycle |
 | `ui/hud/DrawerComposeController.gd` → `_is_past_apron` / `_work_party_view` / `_with_home_rate` | **A FAR WORKING POSTS A WORK PARTY**, through the forage and hunt jobs' own functions — see "⛔ A FAR WORKING IS AN ORDINARY FAR SOURCE" below |
 | `ui/hud/DrawerComposeController.gd` → the deposit job's facts and sends | `deposit_door_open`, `deposit_standing_facts`, `open_door`, `deposit_facts`, `deposit_yield`, `deposit_start` / `deposit_stop` / `deposit_release` / `deposit_claim` and the `deposit_set_*` calls. The floor half is `_deposit_chart_model` (the ONE place the two floors are composed and the teaching note re-priced at the dial's own value), `_deposit_floor_takes` (the presets' hover metric) and `_deposit_yield_model` (the take off the crew curve, the `now → after` pair and the `renews` gate on the yields note); the crew curve is asked through `_deposit_crew_take_ask` / `_deposit_crew_take_view` / `_drag_deposit_crew_take`. `Start` sends `assign_labor <f> <b> extract <x> <y> <material> [floor] <n>` through the shared `_emit_assign_labor` |
 | `ui/hud/JobModel.gd` → `deposit` / `ui/hud/JobController.gd` | The working's job: title, quiet words, verbs, columns and big-view sections (chart or stock left, next turns, crew, notes, Improve, kit, party, who), and the presses |
@@ -47,9 +47,9 @@ walked-away working that does have one states the idle line and the countdown.
 | `ui/hud/RungGates.gd` → `deposit_gates` / `deposit_gates_for` / `deposit_row_refusal` / `deposit_tooltip_refusals` / `_deposit_crew_refusal` / `_deposit_craft_refusal` | The FIVE refusals, keyed on the RUNG rather than the verb, as `{kind, short, long}` records in the route branch's own shape. `cutters` is a REQUIRED parameter, a `deposits` row publishing no crew — see "the gates" below |
 | `Main.gd` → `format_abandon_working` | **PUTTING A WORKING DOWN** — `abandon_working <faction> <x> <y> <material>`, its own builder beside `format_abandon` because it is its own verb rather than a widening of one. It refuses an empty material as the material-targeted improvement arm does, the token being half the working's identity. Only `command_guard` drives it; no control sends it |
 | `Main.gd` → `format_improvement`'s deposit arm | The build verbs' GRAMMAR — `build <verb> <faction> <x> <y> <material>`, shaped off the verb's `ladderRungs` `source_kind`, refusing on an empty material |
-| `ui/hud/BandPanelController.gd` → `_extract_source_models` / `_build_extract_row` / `_workings_roster_models` / `_workings_roster_cutters` / `_workings_roster_max_useful` / `_workings_roster_tooltip` / `_extract_strip_row` / `_working_yield_text` / `_deposit_ladder` | **THE GROUNDWORK SECTION'S SITE ROWS** — one row per working this band holds (its own `extract` row is the membership filter), nearest first, each wearing the work strip (`_extract_strip_row`), whose crew number is the sim's staffing, and opening the working's job on a click; see "⛔ A WORKING IS A SITE ROW" below. The deposit track it opens (`open_deposit_track`, `_emit_deposit_declaration`) is `RungCardController`'s |
-| `ui/hud/hud_work_vocab.gd` → the `WORKINGS_ROSTER_*` row handle and name format + `EXTRACT_ROW_HEIGHT` + `RUNG_TRACK_STATE_GROUND_GIVES` | The site row's handle (`WORKINGS_ROSTER_ROW_META`), the extract web's take verb `cutting`, and the seventh rung state's SECOND word |
-| `ui/hud/HudBandLaborState.gd` → `set_deposits` / `deposits` / `extract_assignment_of` / `workers_for_extract` / `effective_extract_workers` / `source_crew_pool_extract` | The section held WHOLE (the Work tab asks a whole-list question) and the per-working readers — each matching on the tile **and** the material, because that pair is the row's identity |
+| `ui/hud/WorkListReads.gd` | The list's `Wood` / `Stone` places: one per working this band holds (its own `extract` row is the membership filter). See "A working on the list" below |
+| `ui/hud/hud_work_vocab.gd` → `RUNG_TRACK_STATE_GROUND_GIVES` | The extract web's take verb `cutting` and the seventh rung state's second word |
+| `ui/hud/HudBandLaborState.gd` → `set_deposits` / `deposits` / `extract_assignment_of` / `workers_for_extract` / `effective_extract_workers` / `source_crew_pool_extract` | The rows held whole (the list asks a whole-list question) and the per-working readers — each matching on the tile **and** the material, because that pair is the row's identity |
 | `ui/hud/ComposeState.gd` → the `deposit_*` group | The composition: a source key, a crew, **a floor and its autofill one-shot**, the acting band and the band it was seeded from, and a kit. Still **no take species, no commit crop and no second axis** — a working takes one material and its rung is declared from the Work board. The floor is real on BOTH branches and offered on one: on a finite seam the member sits at its default for the job's own arithmetic and **does not ride the command** — the token is omitted so the sim's `unnamed_deposit_floor` fork answers, § "THE FLOOR TOKEN IS SENT ONLY WHERE A DIAL WAS OFFERED". `seed_deposit(count, floor)` seeds both from the band's own `extract` row |
 | `ui/hud/HudBandLaborState.gd` → `floor_for_extract` | The dial's SEED, and the rule it exists to keep: a reopened job seeds from the ASSIGNMENT, never from `DepositState.floor` (see the note under the decoder's row) |
 | `MapView.gd` → `_ingest_deposit_workings` / `_workings_on_tile` / `deposit_tile_lookup` | The per-TILE index the card's rows and its two actions read out of, `_ingest_road_network`'s twin. ⛔ **It does NOT de-duplicate on the tile** — two rows on one hex is the ordinary case here — and it holds the frame's rows **by reference** with its own profile span (`layers.deposits`), this being the widest section the client ingests |
@@ -70,7 +70,7 @@ MATERIAL names the thing being worked (`Wood`, `Stone`).
 appears only where a rung is the subject.
 
 The Quarrywork keeping pool retired with `docs/plan_site_crews.md`: the server refuses the
-`quarrywork` token and the client carries no constant for it. `Groundwork` now names the Work tab's
+`quarrywork` token and the client carries no constant for it. `Groundwork` names the
 section (`HudWorkVocab.WORK_SECTION_GROUNDWORK`), whose rows are the band's extract rows, each kept by
 its own crew. **`Workings` was the earlier spelling and Ray overruled it**: *working* is the SIM's noun for an
 opened deposit, which is what recommended it and what was wrong with it. The rationale is on the
@@ -83,7 +83,7 @@ which appears on no label.
 |---|---|
 | *what is on this ground* | a column per material on the bottom panel, and in the big view a `Key: value` row per material plus a blank-key payoff row where the rung buys something |
 | *put a crew on it* | the working's job |
-| *take it up a rung* | the job's `Improve` list, and the shared `RungLadder` TRACK off the Work tab row's `⌃` |
+| *take it up a rung* | the job's `Improve` list, and the shared `RungLadder` track |
 
 `upkeep_value` and `reverting_value` state the FIGURES on a hover (`deposit_card_tooltip` /
 `deposit_roster_tooltip`) and `build_value` is the ladder's face for the row being built.
@@ -246,10 +246,10 @@ A flint scatter and a quarry are **both `extraction`** and read differently — 
 and only one of them runs out. `HudDepositVocab.renews` is that fork, it is the only fork, and every
 composer that needs it calls it rather than re-deriving:
 
-| `regrowth_rate` | the land's row / the Work row | the FLOOR DIAL | the job's yield note | the job's verdict | the job's runway |
+| `regrowth_rate` | the land's row / the list's row | the FLOOR DIAL | the job's yield note | the job's verdict | the job's runway |
 |---|---|---|---|---|---|
 | `> 0` | the OVER-CUT word — `⚠ overdrawing` | offered — presets + chart | `renewable` (HEALTHY), or the overdraw flag + the source's noun (WARN) | none — the chart above the take carries the reach (a renewing working with no curve falls back to `deposit_verdict`) | the floor hint and the teaching line |
-| `== 0` | the RUNWAY — `75 turns left` (Work row only) | none: rock does not come back | nothing: it renews nothing | *Gathering reaches 330 of 2,200. A quarry would reach 1,870.* | *Runs out in 275 turns at this rate.* |
+| `== 0` | the RUNWAY — `75 turns left` (job only) | none: rock does not come back | nothing: it renews nothing | *Gathering reaches 330 of 2,200. A quarry would reach 1,870.* | *Runs out in 275 turns at this rate.* |
 
 ⛔ **A CHARTED RENEWING JOB CARRIES NO VERDICT SENTENCE** (issue #650): the overdraw note says the
 over-cut and the chart draws the reach. `HudDepositVocab.deposit_verdict`'s renewing arm is reached by
@@ -263,7 +263,7 @@ and the pair does not.
 ### The over-cut predicate IS `actual > sustainable` AND a dig that can reach below the peak
 
 `HudDepositVocab.overdraws(deposit, row_floor)` is the ONE predicate every deposit surface asks (the
-land's `deposit_land_value`, `supply_clause`, the Work row's qualifiers and stripe, the panel column's
+land's `deposit_land_value`, `supply_clause`, the list's row's qualifiers and stripe, the panel column's
 warning, the job's overdraw note): the deposit renews, `actual_take >
 sustainable_take`, **and the lowest stock the dig can reach is below the stock where regrowth peaks**.
 Lowest reachable = `capacity * max(rung_floor_fraction, the row's floor when stated)` (the same max
@@ -290,7 +290,7 @@ idiom — so the deposit row and the food row's hover cannot drift into two word
 more than a source renews is one idea.
 
 **IN TWO REGISTERS, AND THE JOB TAKES THE ONE ITS NEIGHBOURS TAKE.** A one-line clause on the land's
-row or the Work row states the bare adjective (`over_cut_word`, *overdrawing*); a job's note states
+row or the list's row states the bare adjective (`over_cut_word`, *overdrawing*); a job's note states
 the consequence in the source's own noun (`HudComposeVocab.LOCAL_OVERDRAW_NOTES` — *overdraws the
 patch* / *the herd* / *the seam*). The deposit job wears the other jobs' register; `LOCAL_EXTRACT_OVERDRAW_NOTE` is a third ROW of that table rather than a
 word this vocabulary spells for itself.
@@ -330,14 +330,14 @@ construction** — that arm is entered only where `regrowth_rate == 0` — so a 
 bug rather than a state, and `runway_clause` / `runway_aside` state nothing rather than rendering a
 reading for it.
 
-`-2` (`RUNWAY_NO_TAKE`) means *nobody is cutting it*, and renders **`not being worked`** on the Work row
+`-2` (`RUNWAY_NO_TAKE`) means *nobody is cutting it*, and renders **`not being worked`** on the list's row
 and `DEPOSIT_RUNWAY_ASIDE_IDLE` in the job, **never `0 turns left` and never `Runs out in 0 turns`**.
 The working WILL run out, just not while it stands idle; a zero there announces an exhaustion that has
 not happened.
 
 **It is also the sentinel `stated_runway` forks on**, and the two readings it now covers are the top
 two rows of the table above: a `-2` beside a crewed assignment is the FORECAST's cue, and a `-2` beside
-no assignment at all is the only place the idle sentence still renders. **The Work row and the land's row
+no assignment at all is the only place the idle sentence still renders. **The list's row and the land's row
 keep the wire's own reading** — `runway_clause` / `supply_clause` take no assignment — so a working a
 band has just crewed still reads *not being worked* there for one frame.
 
@@ -367,7 +367,7 @@ material has no row at all.
 
 The panel's working column states the hands on the hex's material across **every player band**,
 pending-aware, plus its builders (`SubjectDrawerController.deposit_crew`), so it answers *is this
-ground being worked* whichever subject is picked. The band-specific reading is the Work tab's row,
+ground being worked* whichever subject is picked. The band-specific reading is the list's row,
 which takes the panel band's own `cutters` and adds its bill, its runway and its countdown
 (`deposit_row_value` / `deposit_roster_tooltip`).
 
@@ -389,7 +389,7 @@ never `[hint=…]`, which this Godot build does not parse):
 - `deposit_card_tooltip` — `supply_tooltip`'s §7 pair (or the runway), plus `Holding it: <bill>` where
   the working owes one.
 - `deposit_roster_tooltip` — the same, **plus the neglect COUNTDOWN**, and it is built ON TOP of the
-  card's so the two cannot drift. The countdown lives on the Work tab's hover.
+  card's so the two cannot drift. The countdown lives on the list row's hover.
 
 ### THE RUNG'S REACH IS STATED BY THE PAYOFF ROW AND THE VERDICT
 
@@ -449,7 +449,7 @@ functions.
   the material, never food. The substitution is the forage job's own, parameterised on the account it
   lands in.
 
-**THE WORKINGS ROSTER ROW STATES THE PARTY ON ITS HOVER**, through the work board's own composer
+**THE WORKINGS ROSTER ROW STATES THE PARTY ON ITS HOVER**, through the work row's composer
 (`HudWorkVocab.party_block_lines`) plus `WORK_ROW_PARTY_RATE_HOME_FORMAT` — *Arriving home: +0.90 stone
 a turn* off the row's `netRateHome`, in the row's material. The roster row is one fixed-height line
 whose height the Work zone reserves, so the multi-line block rides the hover rather than the row
@@ -565,7 +565,7 @@ raises a seeded 0 to one (`raise_deposit_max_to`). `ui_preview` chapter `working
 
 A slow dig fills a whole pack before its first stone lands home, so the stone sits at the site. An extract
 row with a caravan (`pack_units > 0`) states it through `HudWorkVocab.dig_load_line`:
-`8 of 13 stone in the load · home in 6 turns`, drawn as a line of its own on the Work tab's workings row
+`8 of 13 stone in the load · home in 6 turns`, drawn as a line of its own in the working's job
 (`DIG_LOAD_LINE_META`, one party line of extra height) and among the notes of a worked deposit job.
 The load is floored and the pack rounded to whole units. `load_home_in` 0 (no landing within the sim's
 horizon) drops the `· home in N turns` clause, and so does a pack already on the road (`next_load_home_in > 0`),
@@ -652,7 +652,7 @@ row, so the sim publishes the plateau on every committed `extract` row as `Labor
 usefulCutters` (decoded as `useful_cutters`): the smallest crew in `1..=pool` whose geared take reaches
 the curve's best, at the row's own kit and floor — `curve_useful_cutters`' rule, with the job's own
 pool. `HudDepositVocab.published_useful_cutters` reads it for the roster row
-(`BandPanelController._workings_roster_max_useful`, through the band's own `extract_assignment_of`) and
+(through the band's own `extract_assignment_of`) and
 for the overlay's overstaffed flag (`BandOverlayRenderer`). The pool while the take is still rising
 needs no mapping — no hand on the row can exceed it — `CUTTERS_BARREN` arrives as `1`, and `0` (*does
 not apply*) reads as `CUTTERS_UNCAPPED`. **There is no client quotient over the bare
@@ -689,18 +689,10 @@ rung up.
 crew targets are read against a CREW, and reading them against a count the stepper is
 about to clamp away makes the job draw a chart for a crew it then refuses to show.
 
-## THE LADDER — the deposit branches' two tracks, on the Work tab
+## THE LADDER — the deposit branches' two tracks, in the job
 
-⛔ **HOSTED ON THE WORKING'S OWN WORK-TAB ROW** (the Groundwork section), where the plant and animal
-ladders are opened from a work row's `⌃`. So the row carries the identical mark — the chevron plus the next rung's own policy glyph —
-and it opens the identical `RungCardController` card through the identical `RungLadder.build_track`.
-
-⛔ **THIS IS NOT roads.md's ROSTER RULE BEING BROKEN.** That rule forbids **a stepper, a crew count
-and a kit picker** on a ROW, because a per-row worker count would re-introduce the per-tile work row
-`docs/plan_standing_upkeep.md` §4.13b retired. A declaring mark is none of the three: it names no
-crew, staffs nobody, and opens the card `cultivate` and `sow` are ordered from. **The per-row
-prohibition is asserted** — `band_panel_preview` scans the ROWS for the stepper's own `−`/`+` faces
-and for the road roster's `✕`.
+The working's job offers its next rung; `RungCardController.declare_deposit` sends it. A declaring control
+names no crew, staffs nobody and carries no kit.
 
 `RungLadder.deposit_track` is `route_track`'s SIBLING, not a widening of `track`: that producer takes
 a labor `kind` and a prefixed forecast source dict, and a working has neither. It emits `track`'s own
@@ -820,56 +812,19 @@ the `deposits` row itself (`tile_of` / `material_of`) and returns on `MATERIAL_N
 `band_panel_preview`'s: it finds the rock's `⌃` by its own `(tile, material)` handle, presses the
 ladder row it opens, and asserts the emitted line by EQUALITY.
 
-**THE PRESS CLOSES THE CARD AND NAVIGATES NOWHERE**, which is the road ladder's press with its second
-half dropped rather than a departure from it. That press ends on the acting band's Work tab because
-the card it is made from floats over the map and the queue it joins is a panel away; this card
-is anchored to a row of the Work tab's own Groundwork section, so the board the declaration lands on is
-already the surface under the card and a `show_work_tab` would re-render the zone the player is looking
-at to put them where they already are.
+⛔ **NO `assign_labor` RIDES WITH IT.** This band demonstrably works this working, which is the whole of the
+sim's *an improvement command reaches only bands already working the source* rule. The one state where that is
+not enough is a working held at ZERO cutters, and the CREW gate is what states it (above).
 
-⛔ **NO `assign_labor` RIDES WITH IT.** This band demonstrably works this working — that is why the
-Work tab lists it — which is the whole of the sim's *an improvement command reaches only bands already
-working the source* rule. The one state where that is not enough is a working held at ZERO cutters,
-and the CREW gate is what states it (above).
+## A working on the list
 
-## ⛔ A WORKING IS A SITE ROW
-
-`docs/plan_site_crews.md`. A working is kept by its own `extract` crew before it cuts.
-
-**Membership is the band's own `extract` row** (`extract_assignment_of`), the `deposits` row supplying
-the state, because a working publishes no keeper: it is held by the band that WORKS it. **A row held at
-ZERO cutters still counts.** Untouched ground is never listed. Rows sort by distance ascending,
-tie-broken by TILE and then by MATERIAL, so a wooded highland's two rows cannot swap frame to frame.
-
-The Work tab's GROUNDWORK section draws one row per held working
-(`BandPanelController._build_extract_row`), after the section head `GROUNDWORK`:
-
-It is a harvest row's shape on the same frame (`_site_row_shell`), so its icon, title and strip sit
-in the site rows' columns:
-
-- **Line one**: the material's mark (`FoodIcons.for_material`), the name `Wood · 2 tiles SE` in one
-  INK (`WORKINGS_ROW_NAME_META` — no longer a jump link, and never followed by the rung), the site's
-  keeping mark (`⚠` kept < owed, `ⓘ` tools short) and the `⌃` that opens the ladder track. The row's hover is `_workings_roster_tooltip`.
-- **Line two**: the rung the working stands on — `Coppice`, `Gathering` — and nothing else; covered
-  keeping says nothing and no head count is stated (`band-city-panel.md` → "A site row is four lines").
-  The keeping mark's hover is the whole-worker tending line.
-- **Line three, the YIELD** (`_working_yield_text`, meta `WORK_ROW_ACCOUNTS_META`): what this band's
-  crew took — its own `extract` row through `SourceForecast.source_yield_readout`, `+0.30 wood /turn`,
-  only where the row `has_yield` — then `HudDepositVocab.deposit_row_qualifiers` (everything
-  `deposit_row_value` says AFTER the rung: the build in flight, idle, over-cut or runway, the hazard),
-  then the floor where the ground renews. Its ink is `deposit_value_color`, WARN on a hazard, and the
-  row's stripe goes WARN with it.
-- **Line four**: the `Priority` and `Build` pills, on a line of their own; a leader's row drops them. `EXTRACT_ROW_HEIGHT` is a
-  site row's height with no party block; a far working's party block stays on the row's hover.
-- **A click on the row opens the working's job** (`_open_source_sheet`). The row carries no `✕`.
-- **The `Priority` mark, like a harvest or hunt row**: `work_priority <f> <band> <x> <y> <material>
-  <level>`. A working is always addressed `<x> <y> <material>` — the bare tile is the PATCH on that
-  hex (`band-city-panel.md` → "EVERY SITE VERB SPELLS ITS SOURCE ONE WAY").
-- **A declared working build is the work strip's ladder chip** on its row (`HudDepositVocab.is_queued`);
-  its hover is the build crew sentence off the `deposits` row's own `builders_staffed` /
-  `builders_cap`, and the rung card the chip opens carries the in-flight row whose press stops the
-  build with `unqueue` in the material form (`band-city-panel.md` → "THE BUILD CREW CHIP").
-- **A crew of zero keeps nothing**, and the row's hover says so (`DEPOSIT_IDLE_TIP`).
+A working is kept by its own `extract` crew before it cuts (`docs/plan_site_crews.md`). **Membership is the
+band's own `extract` row** (`extract_assignment_of`), the `deposits` row supplying the state, because a working
+publishes no keeper: it is held by the band that WORKS it. A row held at ZERO cutters still counts and
+untouched ground is never listed. The list sums them into `Wood` and `Stone` rows (`band-city-panel.md` ->
+"The work list"); a press opens one working's job or the list of them. A working is addressed `<x> <y>
+<material>` on `work_priority` and `unqueue`: the bare tile is the PATCH on that hex. A crew of zero keeps
+nothing (`DEPOSIT_IDLE_TIP`).
 
 ## PUTTING A WORKING DOWN — `stop_labor`
 
@@ -907,8 +862,8 @@ a number the sim already owns, which is this file's standing prohibition.
 `HudDepositVocab.OVERSTAFFED_WORD` is `overstaffed` and `overstaffed_clause(workers, useful)` composes
 `⚠ overstaffed` from it. **It carries no `DEPOSIT_` prefix, and the omission is the point**: `going
 back` and `unopened` describe things only a working does, where a crew standing on a job with nothing
-left for it is the same condition on a patch, a herd and a seam. The work board's row hover, the map
-work overlay's `ATTENTION_OVERSTAFFED` row and the Groundwork row's value all come through
+left for it is the same condition on a patch, a herd and a seam. The list row's hover, the map
+work overlay's `ATTENTION_OVERSTAFFED` row and the job all come through
 this one producer — two spellings would teach the player two marks for one state, the standing rule
 `GATE_SHORT_NO_CREW` follows one section down.
 
@@ -934,17 +889,11 @@ asks the two questions separately and lets the ladder order them (`overlay-chann
 `cutters` they already take, and for the identical reason: a `deposits` row publishes neither this
 band's crew nor this band's floor, so both arrive from the caller or not at all.
 
-⛔ **THE ROSTER ROW DOES NOT GATE ON `workers_needed`, and the work board does.** The sim publishes
-that field on all three webs now, and a work-board row's FACE states it in figures
-(`SourceForecast.OVERSTAFF_NOTE_FORMAT`) — so the board suppresses the clause wherever the wire
-answered, one condition getting one spelling. A working row's value states no such figures; the clause
-is its only voice for the condition, so gating it here would delete the reading rather than de-dup it.
-
 ### ⛔ THE CLAUSE IS THE CREW GATE'S OWN WORD, AND `GATE_SHORT_NO_CREW` READS IT FROM THERE
 
 `HudDepositVocab.DEPOSIT_IDLE_WORD` is `no crew`, and the gate's short form is now
 `const GATE_SHORT_NO_CREW := DEPOSIT_IDLE_WORD`. A working with nobody on it is ONE condition — the
-ladder refuses every rung on it and the Work row states it — so it gets ONE word; two spellings
+ladder refuses every rung on it and the list's row states it — so it gets ONE word; two spellings
 would let one working read `nobody on it` on the row and `no crew` on the card it opens. It is also
 SHORT for a measured reason: the value cell `clip_text`s against a control column holding two marks
 now, and the clause that must survive is the HAZARD.
@@ -962,8 +911,7 @@ keeps the reading the player can act on from this roster.
 ⛔ **`CUTTERS_UNSTATED` (-1) IS NOT A CREW OF ZERO.** It is the default on `deposit_row_value`,
 `deposit_value_color` and `deposit_roster_tooltip`, and it is what the land's lines and every other
 reader with no band in hand gets: a surface that cannot say whose hands are on a working must not
-announce that nobody's are. The WORKINGS ROSTER is the one surface that can state the count, and it
-passes `_workings_roster_cutters` — the same pending-aware reader the CREW gate takes.
+announce that nobody's are. The job states the count, through the same pending-aware reader the CREW gate takes.
 
 **The hover's idle line is composed only where the working OWES a bill** (`owes_keeping`). On either
 free floor there is nothing being spent, so there is nothing to say — the *no row for the absence of a
@@ -1043,15 +991,6 @@ CRAFT gate, the CREW gate as an A/B over one working, the free floor as a FACT, 
 turns, and a row mid-build quoting the sim's countdown. Every other ladder claim states
 `LADDER_CUTTERS`, since the crew gate refuses every ordered rung on a working nobody holds.
 
-`band_panel_preview` (`_assert_the_workings_roster_names_its_workings` and the frames
-`band_panel_workings_roster` / `_track` / `_track_no_crew` / `_walked_away` / `_overstaffed` /
-`_craft_gated`) covers the Work tab rows and the track opened from them: membership, sort, the name and
-value cells, no stepper on any row, the gates, and the emitted `build quarry …` line by equality.
-
-⛔ **THE CARD IS A `PopupPanel`, i.e. a `Window`, so a `Control`-rooted finder walks straight past
-it.** Its rows are read through the `_rung_track_states` / `_rung_track_faces` pair, which recurse
-through the Window.
-
 ⛔ **THE HOVERS ARE ASSERTED AS TEXT AND CANNOT BE RENDERED HERE.** Godot's tooltip delay runs on the
 scaled clock and the harness holds `Engine.time_scale` at 0.
 
@@ -1070,21 +1009,20 @@ cost and gate is read off its rows.
 |---|---|
 | the land's rows and the panel's columns (`DrawerComposeController.tile_branch_models`, read by `SubjectDrawerController._append_tile_branch_rows` and `LandPanelController`) | one row per OFFERED tile branch, and **the column opens the store's job** (`land-panel.md` → "A store's job"). A branch whose site term is belief is stated by the `Sacred site` row; any other branch gets a row keyed by its catalog display name (`Food stores`) valued by the rung the tile stands at (`No store` / `Storage pit`, `HudTileVocab.standing_rung_name`); both carry the hex's crew. A branch is offered when its first buildable rung's unlock lesson is known **or** the tile already holds an improvement or crew of it (`HudTileVocab.is_offered`), so a fresh hex carries neither. The column opens where a band can staff it and the tile meets the site term (`_tile_build_available`); a tile failing the site term keeps the row as a **plain readout** whose hover carries the reason (`HudTileVocab.refusal_hover`: `No dead are buried here` / `Too few dead are buried here`, then the long sentence, worded by the TERM `min_belief`, never by the branch). A tile that is no own band's sacred site has no `Sacred site` row at all |
 | the store's job (`open_tile_job`, `JobModelStore`) | `Build` on bare ground, or what stands; no crew count, since the game sends the workers. Commands and rules: `land-panel.md` → "A store's job" |
-| the step card (`RungCardController.open_tile_track` → `RungLadder.tile_track`, gated by `RungGates.tile_gates`), opened from the Work tab's tile row chip (the same `strip_handlers` call) | the shared rung card. Gates in `HudTileVocab.GATE_ROW_PRIORITY` order: the **site** (`min_belief` against `tile_info.belief`), the **crew** (`No crew works this tile. Adding one starts the build…` — met by a band HOLDING a tile row on the hex, confirmed or pending, at any Max: `HudBandLaborState.tile_rows_held` is the gate's one input at every caller — the Work-tab chip, the store job, the land's `holds` test. A tile row's `workers` is the sim's STAFFED count and a tile improvement has no take, so it stays 0 until a build is declared; gating on it deadlocks the press that declares one. The sim admits a held `LaborTarget::Tile` row. `tile_crew_total` is that staffed count and feeds only the crew figure shown, never a gate), the **lesson** (named from the knowledge roster), the **rung beneath**. **The stone pile is an amber stall aside beside the cost, never a refusal** (the sim stalls a dry store). A press emits `build <verb> <f> <x> <y>` through `Main.format_improvement` (the catalog's `tile` source kind), with no `pending_entity` |
-| the Work tab's tile row (`BandPanelController._build_tile_row` / `_put_tile_ladder_chip`) | the strip's ladder chip, off `RungGates.tile_rung_ready` (the crew refusal forgiven, as on a working) or the declared build. **The row IS the order**: adding a tile crew row on a bare tile declares the branch's first rung itself (`dig` / `raise`), so a held row at the root rung is already building and the rung card's press is a valid no-op. The queued chip's percent is the improvement's wire `build_fraction` (`HudDepositVocab.build_fraction_of`, read off the row's `site_of` duplicate). **The row's marks are the built rung's art**: the icon slot is `HudSprites.for_mark(HudTileVocab.branch_mark(ladder, branch))` (stamped `HudWorkVocab.TILE_ROW_MARK_META`) and the chip face is the same art beside the percent (`building_sprite` / `ready_sprite` on the strip row → `WorkStrip.M_LADDER_MARK`; a `TextureRect` in the chip's face, since the chip is a `PanelContainer`, not a `Button`). `HudTileVocab.RUNG_MARKS` keys the art by the catalog's rung wire key (`food_stores:storage_pit` → `storage_pit`, `belief:monument` → `monument`); a rung with no entry keeps the verb glyph (`▼` / `▲`) in the chip and an empty icon slot. **The strip's STANDING-RUNG mark** (the harvest rows' rung-held slot, left of the chip) is filled by `BandPanelController._put_tile_standing_mark`: when the held rung (`current_rung`) is above the branch root and has a `RUNG_MARKS` entry, the row carries `rung_glyph` (the verb glyph, the fallback), `rung_sprite` (→ `WorkStrip.M_RUNG_ART`) and `rung_tooltip` (`HudWorkVocab.WORK_ROW_RUNG_TILE_TOOLTIP_FORMAT`, `Storage pit — built on this ground.`). `WorkStrip._add_rung_mark` then draws a `TextureRect` (`WORK_ROW_RUNG_WIDTH` square, hover on it, `WORK_ROW_RUNG_META` stamped on it) instead of the glyph `Label`; at the root rung there is no mark, only the blank stamp on the marks run. The mark stays while a later rung is queued, the chip carrying the build.**A built store states its contents on line three** (the yield line's slot, under the rung line; a tile row draws no pill line, so the fixed `EXTRACT_ROW_HEIGHT` has the room): `HudWorkVocab.stored_line(improvement)` reads `14 / 400 stored` (whole numbers, `stored_food` truncated, off the improvement's `stored_food` / `store_capacity`), drawn by `_build_working_yield_line` in `INK_DIM` with `WORK_ROW_STORED_META` on the label and `WORK_ROW_STORED_TOOLTIP` as its hover. It draws only where `store_capacity > 0` (never `0 / 0`: a bare tile, a monument, or a pit whose contents the sim does not publish to this player has no line). A loss this turn (`store_spoiled > 0`) appends ` · N spoiled` and turns the whole line `WARN`, the yield line's own loss pattern. |
+| the tile ladder (`RungLadder.tile_track`, gated by `RungGates.tile_gates`, sent by `RungCardController.declare_tile`), offered in the store's job | Gates in `HudTileVocab.GATE_ROW_PRIORITY` order: the **site** (`min_belief` against `tile_info.belief`), the **crew** (`No crew works this tile. Adding one starts the build…`, met by a band HOLDING a tile row on the hex, confirmed or pending, at any Max: `HudBandLaborState.tile_rows_held`; a tile row's `workers` is the sim's STAFFED count, 0 until a build is declared, so gating on it would deadlock the press), the **lesson** (named from the knowledge roster), the **rung beneath**. **The stone pile is an amber stall aside beside the cost, never a refusal**. A press emits `build <verb> <f> <x> <y>` through `Main.format_improvement`, with no `pending_entity` |
+| the work list (`WorkListReads.building_kind`) | a row per store or monument kind the bands hold or are raising, with its stored weight on a single one and its build offers beside it; **the tile row IS the order**: a crew row on a bare tile declares the branch's first rung itself (`dig` / `raise`) |
 
 **A store's contents and reach ride ONE composer.** `HudWorkVocab.stored_line` produces the line for both
-the Work tab's third line and the land's store row: `14 / 400 stored`, then ` · N spoiled`, then
+the job and the land's store row: `14 / 400 stored`, then ` · N spoiled`, then
 ` · out of reach` where `has_store_owner` and not `store_in_reach`. `stored_line_is_warn` says whether the
-line inks WARN (a loss or out of reach); the Work tab reads it directly and the land's row hands it to
+line inks WARN (a loss or out of reach); the job reads it directly and the land's row hands it to
 `DetailFormat.Context.warn_rows`. There, a tile-branch improvement
 with `store_capacity > 0` whose owner is one of the player's bands reads `<rung> · <stored line>`
 (`SubjectDrawerController._own_store_at`); any other row reads as before. The row's hover appends
 `HudWorkVocab.store_card_hover`: `Dug by <band>.`, the in-reach or too-far sentence, and
-`Dry food keeps N turns here.` only where the owner's `held_stores` row carries `shelf_life_turns`. The
-Work tab line's hover leads with the reach sentence when out of reach.
+`Dry food keeps N turns here.` only where the owner's `held_stores` row carries `shelf_life_turns`.
 
-**BELIEF IS NOT ON A WORK ROW'S `tile_info`.** The Work row carries no tile info of the land's, so `HudBandLaborState.tile_belief_at`
+**BELIEF IS NOT ON A WORK ROW'S `tile_info`.** The list's row carries no tile info of the land's, so `HudBandLaborState.tile_belief_at`
 reads the map's `tile_belief` lookup (pushed beside the temperatures by `Main`; absent = zero), and
 `RungCardController.tile_track_rows` fills `belief` from it where the dict carries none.
 
@@ -1093,7 +1031,7 @@ reads the map's `tile_belief` lookup (pushed beside the temperatures by `Main`; 
 Gates: `cargo xtask command-guard` drives both crew lines (one per shipped branch) and both build verbs
 through the real server parser; `chapters/tile_branches.gd` (ui_preview) asserts the land's rows (hidden
 before the lesson / shown / greyed with the belief reason), the exact emitted strings, each gate per
-branch at the producer, the amber stone aside, and the Work tab's chip.
+branch at the producer and the amber stone aside.
 
 ## See Also
 
@@ -1104,11 +1042,10 @@ branch at the producer, the amber stone aside, and the Work tab's chip.
 - `.claude/rules/client/land-panel.md` — the bottom panel, the big view and "One job"
 - `.claude/rules/client/selection-card.md` — what is picked on a hex and the lines the big view reads
 - `.claude/rules/client/land-readouts.md` — why the keeping figures live on a hover
-- `.claude/rules/client/band-city-panel.md` — the Work zone the Groundwork rows and the track share
+- `.claude/rules/client/band-city-panel.md` — the work list
 - `docs/plan_extraction.md` §7 — which readout a working publishes, and why the rate decides it
 
-## A leader's order changes the Stone and Wood jobs and the Work tab (#860)
+## A leader's order changes the Stone and Wood jobs (#860)
 
-With a leader and an order for the material, the working's job says who sends the crew and offers to
-take the stand back or hand it over, and the Work tab lists the leader's extract rows under the orders
-group. `band-orders.md` owns both.
+With a leader and an order for the material, the working's job says who sends the crew and offers to take the
+stand back or hand it over, and the list shows the order as its own row. `band-orders.md` owns both.

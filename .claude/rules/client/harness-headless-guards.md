@@ -488,7 +488,7 @@ its stuck-on-materials sentence FROM the pile so it can name the good that ran o
 `BUILD_BLOCKED_MATERIALS_UNNAMED` — the client's own *"we cannot say which good"*, shipped on a patch
 where the wire had said exactly which. `DetailFormat.rung_material_is_short` answered `false` on every
 patch in the game for the same reason, so a tended rung whose goods had run out wore no `⚠` and no
-state word while the work board's row said in DANGER ink that the source was being lost.
+state word while the row said in DANGER ink that the source was being lost.
 
 **All seven are crossed; five are redacted and two are exempt.** The redacted five are live state — a
 bill struck this turn, a store drawn down this turn, a kit resolved onto a work site this turn, and
