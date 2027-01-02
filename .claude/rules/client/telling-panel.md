@@ -67,7 +67,10 @@ The position never goes backwards.
 **Placement.** `FRAME_SIZE` is the layout unit; the picture is drawn at `FULL_SCALE` of it at most, less where it is a
 smaller share of `HudLayer.floating_room`, which includes the event dock's overlay strip as well as docked panels, and
 sits left of any card showing in the right dock and below the stage's strip (which moves it and never resizes it). It
-is a child of the HUD just below the stage root, so an open surface covers it. The node takes no mouse; only the
+is a child of the HUD just below the stage root, so an open surface covers it. In the small layout it stands in the
+room's top right corner, left of the turn corner where they would meet. It is hidden under the map view and the
+big views, and in the small layout under a stage screen too (`Hud._place_telling`); writing and voice go on, and a
+telling that arrives meanwhile waits to be seen. The node takes no mouse; only the
 picture, its arrows and the small roll do, and nothing waits on it.
 
 **The arrows have a row of their own.** Every medium's writing box ends above `ARROW_PREV_RECT` / `ARROW_NEXT_RECT`,

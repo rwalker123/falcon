@@ -26,27 +26,33 @@ The press does what the one word says (`TurnController`):
 | Word | When | The press |
 |---|---|---|
 | `Answer` | a need blocks the turn | opens it |
-| `Fight` | ending the turn starts a battle at a camp | shows the battle's card first, once a turn; then ends the turn |
+| `Fight` | ending the turn starts a battle at a camp | shows that battle's card; one press a fight, once a turn |
+| `Look` | a NEW danger | shows the first; once it is drawn every danger counts as seen |
 | `Outfit` | an opening kit window is open and not looked at this turn | opens it |
-| `Look` | a NEW danger | shows the first; every danger then counts as looked at |
 | `End turn` | otherwise | ends the turn, closing the panel and the view |
 | `Waiting` | until the next turn's number re-forms | nothing |
 
-- **Offers and warnings never stop the turn**; only a blocking need, a fight, an unopened kit and a new danger
-  each take one press first.
-- **A danger is new by its key** (kind plus the band, hex, herd or subject it is about). Looked-at keys last while
-  the danger does: gone and back is new. Looking at a need in the panel or the view counts.
+- **Offers and warnings never stop the turn**; only a blocking need, each fight, a new danger and an unopened
+  kit take a press first, in that order.
+- **A danger is new by its sightings** (its key: kind plus the band, hex, herd or subject it is about; a folded
+  need has one per member). A sighting counts only once drawn in front of the player, and is forgotten after a
+  whole turn without it, so gone and back is new.
 - **Presses are ignored for `PRESS_PAUSE_SEC`** after the word or what it does changes (a snapshot, an answer, a
-  pending order), so a double press cannot end a turn.
+  pending order), so a double press cannot end a turn. Playing alone, no state ignores presses for longer than
+  `RESOLVE_TIMEOUT_SEC`.
 - **A turn never answered frees the orb after `RESOLVE_TIMEOUT_SEC`** when playing alone. With other seats
   played it says `Waiting for the others` and does not send again.
+- **A turn order refused or never sent** frees the orb at once and says `Your turn was not sent`. Anything
+  held back (a resting focus, a held stepper, a typed count) is sent ahead of the order (`flush`).
 - **Embers** follow the state (lit, cold while waiting, red for danger); the word says it too.
 - **The number breaks apart, circles and re-forms** while a turn resolves. The re-form is entered only from the
   ring (an answer during the scatter is held), the animation takes a clamped step so a hitch cannot skip it,
   and `advance_animation` is public so a harness with frozen time can step it.
-- **Three forms** (`TurnOrb.Form`): full; compact while another bottom panel is up (arrows put away, the line
-  one line above the disc, with a short form per kind when the sentence would not clear the panel); bare disc
-  under a stage screen. On an ultrawide the arrows stand in the need's panel.
+- **Three forms** (`TurnOrb.Form`): full; compact while another bottom panel is up (the line one line
+  above the disc, with a short form per kind when the sentence would not clear the panel); bare disc
+  under a stage screen. Compact puts the arrows away, except in the small layout, where they flank
+  the need line and the corner stays compact beside the need's own panel too. On an ultrawide the arrows stand
+  in the need's panel.
 - No press on the orb, a need's panel, `Needs you`, All events or All wards reaches the map.
 
 ## Beside the orb and in the bottom panel
@@ -64,15 +70,22 @@ Groups in order: `Before the turn can end`, `In danger`, `When you like`, then `
 - **Danger** is `DANGER_KINDS`, and a supply row of critical severity. Said in red.
 - **News is not a need** (`NEWS_KINDS`: a finished build's crew, a gathering, a leader emerged or risen or grown
   old, knowledge learned). All events tells them (`event-dock.md`).
-- **Like folds with like.** Two or more chiefs' proposals are one need (`N hands free in M wards`), grouped
-  inside by verb and rung, never by sentence; two or more bands low on morale are one.
-- **`Approve all`** sends at most one approval a band a turn (a band's chief and its tribe's leader are counted
-  apart, `Offer.sent_key`), none that is advice or a city join, and none into a place promised to another people:
+- **Like folds with like.** All free hands are one line (`N hands free in M bands`, or `N hands free, <band>`),
+  with the chiefs' proposals inside grouped by verb and rung, never by sentence; two or more bands low on morale
+  are one; asks for goods that last over `LATER_ASK_TURNS` are one (`N bands will want goods later`).
+- **An answer is remembered by who asks, the band, and the thing offered** (`Offer.sent_key`).
+  **`Approve all`** sends at most one approval a band a press, none that is advice or a city join, and none into a place promised to another people:
   that one stays listed with `Promised to the …` and its own `Approve`.
-- `Needs you`, All wards, All events and the map view close one another. It is a `ListingView`-style big view
-  held under `HOLDER`; `ScreenLayoutController.listing_open()` is true and the detail card is not drawn.
+- `Needs you`, All wards and All events close one another; the map view only puts them aside, and they come back
+  when it closes. It is a `ListingView`-style big view held under `HOLDER`; `ScreenLayoutController.listing_open()` is true and the detail card is not drawn.
+
+- **An offer says where its place is** from the band (`2 hexes NE`), never coordinates; pressing that shows it
+  on the map.
 
 ## What a need's press does
+
+A press first puts a stage screen and the map view aside (`make_way`). Putting down a question reopened with
+`Change` from `Needs you` returns there. Where a card fills the window, the panel's place is taken by the view.
 
 | Need | Press |
 |---|---|
@@ -118,6 +131,9 @@ with `x < 0` has no place. `x >= 0` or a kind with a panel gets a link (`Open` u
     people are dying / the herd is dying), two subjects, two jumps, two remedies — but only **one gets
     to shout**: the band's row stays critical, this one rides below at WARN. 
   - The detail line is terse.
+  - **`place_lost`** (warn) — every place `WorkTrouble.lost_places` names (the read the work list, All wards and
+    the city page use), except one an under-kept or falling-store line already names. It jumps to its place on
+    the band's Work page.
   - **`store_falling`** (warn; `AttentionController._falling_store_attention`) - a store of our own people (`own_people`, owner or
     nobody) that holds something of its own (`SupplyPlan.held_goods`: goods merely sheltered do not count) and is falling in THIS turn
     (`turns_until_lost` >= 0; a queued repair nobody works is still falling). Its `store_life_left` (the sim's share 0..1 of the store's

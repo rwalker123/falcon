@@ -93,7 +93,7 @@ A band with a chief keeps its own stores. Its chief sets a **goal** for each goo
 - **When his bench can't keep up.** If his people would still be short in 5 turns, the closest bench with room and materials makes the kit and sends it to him. That can be another chief's bench, or a bench of one of your own bands. Your bands with no chief never give anything away unless you say so: when a chief wants kit one of their benches could make, it waits under **Make next**, marked for that chief's band, for you to pick, even with **Auto** on. Once you make it, it is sent to him by itself. Crafters there do this only when they have nothing else to do, unless you raise the order's priority.
 - **What a chief gives.** He gives depending on how badly the other band needs it. To a band going hungry, he gives everything above a small safety margin. Otherwise, he gives only what is above his goal. He never gives away kit his workers are carrying.
 
-When no chief can cover an ask, it comes to you in **Needs you** (*Mara asks for 9 food*):
+When no chief can cover an ask, it comes to you in **Needs you** (*Mara is short of 9 food*):
 
 | Button | Does |
 |---|---|

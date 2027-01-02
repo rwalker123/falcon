@@ -255,6 +255,12 @@ A row carries no icon. Its message is in the danger ink at Alert, plain ink at N
 at Routine; the turn follows it, quiet. The rung is the whole of the mark, so a `status=` token that
 changes the rung changes the ink with it.
 
+## Herds short of hands, and the hunt's report
+
+`herd_under_herded` is Alert (a loss under way); a slipping rung stays Routine. A `hunt_report` the sim names
+without a verb (`The Wild Boar hunt`) is composed from its figures: `Hunters killed 2 <species>`, that the
+animal got away, or that none was found (`EventWords`, `HudEventVocab.HUNT_*`).
+
 ## The `status=` token sets the rung, and it is the only thing above the kind
 
 `_resolve_rung` asks `DETAIL_STATUS_RUNG` first and `RUNG_BY_KIND` second. The table is

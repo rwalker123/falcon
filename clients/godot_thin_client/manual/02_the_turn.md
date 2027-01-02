@@ -10,28 +10,31 @@ The orb in the bottom-right corner shows **Turn** and its number, and one word: 
 |---|---|
 | **End turn** | Ends the turn |
 | **Answer** | Opens a question that has to be answered first |
-| **Fight** | Shows the battle that ending the turn would start; press again to end the turn |
+| **Fight** | Shows a battle that ending the turn would start, one press for each |
+| **Look** | Shows a new danger |
 | **Outfit** | Opens the outfitting card, once a turn while it is open |
-| **Look** | Shows a new danger; the next press ends the turn |
 | **Waiting** | Nothing: the turn is being worked out |
 
-Warnings and offers do not stop the turn. A press just after the word changes does nothing, so a double press cannot end a turn by accident. With others playing, the orb can read **Waiting for the others**.
+When more than one applies, they come in that order. Warnings and offers do not stop the turn. A press just after the word changes does nothing, so a double press cannot end a turn by accident. With others playing, the orb can read **Waiting for the others**.
 
 Beside the orb is a line about one thing that needs you, in red when it is a danger, with **‹ 1 of 6 ›**. Press the arrows or the line to see each one in the panel at the foot of the map, with what you can do about it: **Approve** or **Not now** for a chief's proposal, or a link that goes where the trouble is.
 
 ## Needs you
 
-Press the **1 of 6** to open **Needs you**: everything that wants your attention, under **Before the turn can end**, **In danger** and **When you like**, then **Answered**, where **Change** lets you answer again. Pick a line at the left to see it in full. Proposals from several bands stand together, with **Approve all**; a place you have promised to another people is left out and says so.
+Press the **1 of 6** to open **Needs you**: everything that wants your attention, under **Before the turn can end**, **In danger** and **When you like**, then **Answered**, where **Change** lets you answer again. Pick a line at the left to see it in full. All the free hands are one line (*1,105 hands free in 10 bands*), with the chiefs' proposals in it and **Approve all**; a proposal says how far its place is and which way (*2 hexes NE*), and pressing that shows it on the map. A place you have promised to another people is left out and says so.
 
 It covers such things as:
 
 - a band that is starving, losing people or low on morale (old age and people you sent out yourself never raise it)
 - hands free, or a party waiting for orders
+- a place being lost, or short of hands
 - a starving pen, a thinning herd, or land and herds that are not being kept up
 - a store falling in, or a band short of goods
 - a question from the Telling, or a dealing from another people
 - a chief's proposal to build something, or an offer for a band to join a city
 - a leader post that is empty
+
+A band short of goods says so (*Rushford is short of 10 hoes*); asks for goods that will last a long while yet share one line (*3 bands will want goods later*). Opening **Needs you**, **All events** or **All wards** leaves a question waiting and shuts an open screen; the map view (**M**) only hides them until you close it.
 
 News is not listed there: finished builds, new knowledge and new leaders are in **All events**.
 

@@ -55,9 +55,9 @@ The Faction, city and tribe pages list the same work added up across their bands
 
 Press the name at the top of the list (**‹ Rushford ›**) to see every ward of a city, every band of a tribe, or, from the Faction page, all of them, one line each. The line under the name, with the hands free, still takes you to the map.
 
-- Each line shows the ward's picture, what is most wrong with it, its turns of food and its work. Press its name to go to its page.
-- **Sort ‹ Needs most ›** can also order by hands free, morale, food, working or people.
-- Press a line elsewhere to select it. At the foot, set a city ward's **Focus** or press **Unassign all work**.
+- Each line shows the ward's picture, what is most wrong with it, its turns of food and what its hands are working. Press its name to go to its page.
+- **Sort ‹ Needs most ›** can also order by hands free, morale, food, working or people, and each line then starts with that figure. Under **Needs most** the lines are grouped, with headings such as **Short of hands or kit** and **Nobody building**.
+- Press a line elsewhere to select it. At the foot, set a city ward's **Focus** or press **Unassign all work**, which asks first, naming the ward, the hands and the places.
 - **Rename** renames a tribe or city.
 
 ## Carrying

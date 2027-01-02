@@ -288,13 +288,15 @@ city, `All bands` for a tribe, and on the faction each city and tribe as a group
 bands. It is a `ListingView` big view (`WardsReads` / `WardsModel` / `WardsView` / `WardsController`).
 
 - **One line a ward:** its stage's picture, its name (goes to its page and closes the view), the one thing
-  that leads it (by `WorkTrouble`'s rules, so it agrees with the ward's own page), food turns, its work as
-  small pictures with hands, and a ward's focus as a quiet word (`nobody free to teach` / `nobody free for
+  that leads it (by `WorkTrouble`'s rules, so it agrees with the ward's own page), food (a small picture and
+  turns), its work as small pictures with hands (the rows of its own page that have hands, most first), and a ward's focus as a quiet word (`nobody free to teach` / `nobody free for
   rites` beside it). Pointing at a line lights the ward on the map.
-- **`Sort`:** `Needs most` (grouped under headings), `Hands free`, `Morale`, `Food`, `Working`, `People`;
-  saved. By People, Working or Morale the leading column says that figure. The order holds within a turn and
+- **`Sort`:** `Needs most` (grouped under headings, among them `Losing places`, `Short of hands or
+  kit` and `Nobody building`), `Hands free`, `Morale`, `Food`, `Working`, `People`;
+  saved. By any other sort the line leads with that figure (by Food, the food column is then left empty). The order holds within a turn and
   is grouped afresh on a new one; the picked line stays picked.
-- **The foot** shows what can be set for the picked line: `Focus` (city wards) and `Unassign all work`. A
+- **The foot** shows what can be set for the picked line: `Focus` (city wards) and `Unassign all work`, whose
+  confirm names the ward, its gathering and hunting hands and the places. A
   stepped focus shows at once and is sent once, after `FOCUS_REST_SECONDS` or on leaving the line or view.
 - **`Rename`** (a tribe or city; a ward has no command) is also on the list's head. The field
   (`ui/RenameField.gd`) ends on any press outside it, keeping nothing.

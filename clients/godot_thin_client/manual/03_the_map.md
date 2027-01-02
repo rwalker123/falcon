@@ -13,7 +13,7 @@
 
 The small map sits in the bottom-right corner, above the turn orb. It shows only the land you know: your own people as round marks (a diamond when in danger), other people as squares, and a ring round what you have selected. **−** and **＋** zoom the view; point at one to read the zoom.
 
-**Map** opens all the land you know at once. Click a hex there to go to it. **Esc**, **✕**, **M** or zooming in also close it, and leave your view as it was. It cannot be opened while you are choosing a target. Pan and zoom speed, and what a swipe does, are set in **Options**.
+**Map** opens all the land you know at once. Click a hex there to go to it. **Esc**, **✕**, **M** or zooming in also close it, and leave your view as it was. It cannot be opened while you are choosing a target. **Needs you**, **All events** and **All wards**, if one was open, come back when you close it. Pan and zoom speed, and what a swipe does, are set in **Options**.
 
 ## What you hear
 

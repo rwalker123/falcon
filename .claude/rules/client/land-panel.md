@@ -122,7 +122,8 @@ and places nothing itself.
   screen is showing (`set_stage_showing`), the canvas and the corner's size.
 - **A stage screen hides the panel** (`panel_allowed()` and `panel_allowed_changed`).
 - **The corner** is the small map (`map-renderers.md`) above the turn orb, bottom right. In the small
-  layout with the panel open the orb stands alone above the panel.
+  layout with the panel open the orb stands alone above the panel, compact, with the need line flanked by its
+  arrows (`turn-orb.md`).
 - **A stage screen keeps off the corner** (`stage_cut`): beside the small map while that leaves
   `HudStageVocab.BESIDE_MAP_MIN_WIDTH`, otherwise above the orb alone, the small map hidden until
   the screen goes.
