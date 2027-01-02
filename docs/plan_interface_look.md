@@ -282,6 +282,16 @@ Two ideas from the turn orb round come after the main build: letting leaders alw
     `PicBigHex`.)
   - **No scroll bars.** What does not fit is pages, `‹ 1 of 2 ›`, so arrows or a controller can turn them.
   - Never two buttons that answer the same question, and never the same figure drawn twice in one crew.
+- **What needs upkeep is a build; what is built is improved** (Ray, second playtest of step 3, boards `PicHexBuilt`,
+  `PicStanding`, `PicBuild`). No exceptions, herds included.
+  - Gathering, hunting, cutting and digging need no upkeep: they are jobs on the wild thing. A tended patch, a tamed
+    herd, a felling, a quarry, a road, a store and a monument are built, from the hex's one `Build`.
+  - Once built, it is a thing on the hex. Pressing it opens its page, and `Improve` there takes it further.
+  - Both are spinners over how far to go, so more steps can be added later without more buttons.
+  - Three or more buildings on a hex stand as one thing, `3 buildings`, which opens the panel with `Standing` and `Build`.
+- **A press changes words, figures and pictures, never a place or a size.** Each opening measures once.
+- **Who goes stands beside the button that sends them**, `From ‹ Rushford ›`, closest band first.
+- **Every − and + is one control:** Shift steps by 10, and holding it down repeats and speeds up.
 - **Built in #1235:** one job in the bottom panel and its big view for gathering, farms, hunting, herds,
   wood, stone, roads, stores, monuments, first builds and a whole order; the big view of what is picked.
   The compose, order and store sheets, the details card's text, chips and list, and the army cards are
