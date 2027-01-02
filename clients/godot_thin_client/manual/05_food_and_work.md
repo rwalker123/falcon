@@ -66,7 +66,7 @@ Other improvements follow the same pattern:
 
 Once a band has a leader, the Work tab shows the chief's orders for food, fodder and materials, each with a target and a priority. The chief crews the work for you. **Crew it yourself** takes an order back.
 
-Click an order to open it at the foot of the screen: who is on it, what they bring in, and **Keep in store**, the goal (**−** and **+** change it, the same goal as on the Stores tab). **Places** counts where it is worked; click it for the list, and click one to open the work there. **Run by** says who crews a place, or a whole stone or wood order: step it to **You** to send the hands yourself, or to the leader's name to hand it back.
+Click an order to open it at the foot of the screen: who is on it, what they bring in, and **Keep in store**, the goal (**−** and **+** change it, the same goal as on the Stores tab). **Places** counts where it is worked; click it for the list, and click one to open the work there. **Run by** says who crews a place, or a whole stone or wood order: step it to **You** to send the hands yourself, or to the leader's name to hand it back. Click the order's name for its **Priority**, every place it is worked, and what eats the food or fodder.
 
 ## Keeping food
 

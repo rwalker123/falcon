@@ -609,6 +609,8 @@ func _job_facts(land: Dictionary, painting: Dictionary) -> Dictionary:
 	JobParts.apply(_model, _gathered, type, land, _compose.run_by_leader(_subject))
 	if [JobParts.TYPE_PATCH, JobParts.TYPE_HERD, JobParts.TYPE_DEPOSIT].has(type):
 		_model["front"] = JobBigFront.front(_model, _gathered, type)
+	else:
+		_model["front"] = JobPlaceFront.front(_model, _gathered, type)
 	var out := {
 		"kind": "job", "heading": _model["title"], "heading_action": JobModel.action(J.OP_BIG),
 		"quiet": _model["panel_quiet"], "names": _herd_names(), "verbs": _model["panel_verbs"],

@@ -815,6 +815,10 @@ func _job_lines() -> String:
 	await h._settle()
 	await h._settle()
 	parts.append_array(JobReadout.lines(h._hud._jobs.view))
+	# The goods a store holds are pictures, named on their hover.
+	var held: Node = h._hud._jobs.view.find_child("Held", true, false)
+	if held != null:
+		parts.append_array(JobReadout.tooltips(held))
 	return " | ".join(parts)
 
 func _meta_node(root: Node, meta: String) -> Control:

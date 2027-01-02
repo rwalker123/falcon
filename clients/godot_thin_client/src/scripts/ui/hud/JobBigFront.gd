@@ -23,7 +23,7 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 		# One pair a line: `3 harvesting`, then `3 building`.
 		"crew_words": "\n".join(String(section_crew.get("words", "")).split(J.ABOUT_JOIN_DOT, false)),
 		"kit": _kit(sections.get(J.S_KIT, {})), "chart": sections.get(J.S_CHART, {}),
-		"left": sections.get(J.S_LEFT, {}), "crop": {}, "settles": ""}
+		"right": [], "below": [], "settles": ""}
 	var lines: Array = []
 	for line: Dictionary in (sections.get(J.S_NOTES, {}) as Dictionary).get("lines", []):
 		if String(out["settles"]) == "" and line.has("settles"):
@@ -32,8 +32,11 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 			lines.append(line)
 	# A new farm takes no start without a crop, so its crops are picked on page one.
 	var crop: Dictionary = sections.get(J.S_CROP, {})
-	if type == JobParts.TYPE_PATCH and JobModelGather.is_new_farm(facts):
-		out["crop"] = crop
+	var picked: bool = type == JobParts.TYPE_PATCH and JobModelGather.is_new_farm(facts)
+	var left: Dictionary = sections.get(J.S_LEFT, {})
+	for data: Dictionary in ([crop] if picked else []) + [left]:
+		if not data.is_empty():
+			(out["right"] as Array).append(data)
 	var losses := _drift_lines(gathered, type, lines)
 	var go := _part(model, JobParts.GO)
 	_one_tending_line(gathered, lines)
@@ -49,7 +52,7 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 	var grid: Array = []
 	for data: Dictionary in model.get("sections", []):
 		var kind := String(data[J.KIND])
-		if ON_PAGE_ONE.has(kind) or (kind == J.S_CROP and not (out["crop"] as Dictionary).is_empty()):
+		if ON_PAGE_ONE.has(kind) or (kind == J.S_CROP and picked):
 			continue
 		var copy := data.duplicate()
 		if kind == J.S_IMPROVE:
@@ -64,12 +67,33 @@ static func front(model: Dictionary, gathered: Dictionary, type: String) -> Dict
 		# The ladder leads with what is known of the source under it; the rest stands beside them.
 		copy[J.SIDE] = 0 if kind == J.S_IMPROVE or kind == J.S_FACTS else 1
 		grid.append(copy)
+	grid = _without_repeats(grid)
+	# With no curve to draw, the herd's own figures stand where it would.
+	var chart: Dictionary = out["chart"]
+	if type == JobParts.TYPE_HERD and not chart.is_empty() \
+			and not bool((chart["model"] as Dictionary).get("known", true)):
+		for id: String in [J.ABOUT_COLUMN_ID % "herd", J.ABOUT_COLUMN_ID % JobModelHunt.PANEL_FEED]:
+			for data: Dictionary in grid.duplicate():
+				if String(data.get(J.ID, "")) == id:
+					(out["below"] as Array).append(data)
+					grid.erase(data)
 	if not lines.is_empty():
 		# Under the ladder, which leaves its column the room.
 		grid.append({J.KIND: J.S_NOTES, J.SIDE: 0, "lines": lines})
 	out["grid"] = grid
 	out["quiet"] = _quiet(model, facts, type)
 	return out
+
+
+## `grid` less a figure of its own that a row of the facts already says.
+static func _without_repeats(grid: Array) -> Array:
+	var said := {}
+	for data: Dictionary in grid:
+		if String(data[J.KIND]) == J.S_FACTS:
+			for row: Dictionary in data["rows"]:
+				said[String(row["name"]).to_lower()] = true
+	return grid.filter(func(data: Dictionary) -> bool:
+		return String(data[J.KIND]) != J.S_COLUMN or not said.has(String(data.get("title", "")).to_lower()))
 
 
 static func _by_kind(model: Dictionary) -> Dictionary:

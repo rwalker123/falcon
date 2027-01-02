@@ -174,10 +174,23 @@ func _big(action: Dictionary) -> void:
 		await h._settle()
 
 
-func _press_priority(word: String) -> void:
-	for choice: Dictionary in _col("priority").get("choices", []):
-		if String(choice["word"]) == word:
-			await _big(choice["meta"])
+## `level` stepped to on the big view's spinner. A spinner cannot send the level it stands at, so the order
+## is first stood at another one.
+func _press_priority(band: Dictionary, kind: String, level: String) -> void:
+	var order := HudOrdersVocab.order_of(band, kind)
+	var was: Variant = order.get("priority", HudOrdersVocab.PRIORITY_NORMAL)
+	if String(was) == level:
+		order["priority"] = HudWorkVocab.WORK_PRIORITY_LOW if level != HudWorkVocab.WORK_PRIORITY_LOW \
+			else HudWorkVocab.WORK_PRIORITY_HIGH
+		await _stand(band)
+		await _open(band, kind)
+	await _big(JobModel.action(Job.OP_PRIORITY, {"level": level}))
+	if String(was) == level:
+		var sent := _lines.duplicate()
+		order["priority"] = was
+		await _stand(band)
+		await _open(band, kind)
+		_lines = sent
 
 
 ## The panel's own `−` or `+` beside `Keep`; the row is laid again first, as the last press moved the goal.
@@ -194,6 +207,13 @@ func _nudge(direction: int, live: bool = true) -> void:
 func _lines_are(expected: Array, label: String) -> void:
 	h._assert_hud("%s (got %s)" % [label, str(_lines)], _lines == Array(expected, TYPE_STRING, "", null))
 	_lines = []
+
+
+func _note_lines() -> Array:
+	for section: Dictionary in _model().get("sections", []):
+		if String(section[Job.KIND]) == Job.S_NOTES:
+			return section["lines"]
+	return []
 
 
 # ---- each kind, led and run by the player -------------------------------------
@@ -228,7 +248,7 @@ func _each_kind() -> void:
 				control != null and control.raise_button.disabled == (led and not released))
 			_lines = []
 			for level: Array in [["Low", "low"], ["Normal", "normal"], ["High", "high"]]:
-				await _press_priority(level[0])
+				await _press_priority(band, kind, level[1])
 				var target := int(HudOrdersVocab.order_of(band, kind)["target"])
 				_lines_are(["band_order 0 %d %s set %d %s" % [bid, kind, target, level[1]]],
 					"%s %s: %s sends the order's set" % [who, kind, level[0]])
@@ -241,8 +261,12 @@ func _each_kind() -> void:
 			_jobs().open_big()
 			await h._settle()
 			await h._save("job_kind_%s_%s_big" % [kind, who])
-			for section: String in [Job.S_PLACES, Job.S_NOTES, Job.S_KEEP, Job.S_ORDER_PRIORITY]:
+			for section: String in [Job.S_PLACES, Job.S_KEEP, Job.S_CREW]:
 				h._assert_hud("%s %s: the big view has %s" % [who, kind, section], _jobs().view.section(section) != null)
+			h._assert_hud("%s %s: priority is a spinner on page one" % [who, kind],
+				_jobs().view.section(Job.S_CREW).find_child(Job.PRIORITY, true, false) != null)
+			h._assert_hud("%s %s: the notes are there when there is something to say" % [who, kind],
+				(_jobs().view.section(Job.S_NOTES) != null) == not _note_lines().is_empty())
 			h._assert_hud("%s %s: what eats it is shown for food and fodder only" % [who, kind],
 				(_jobs().view.section(Job.S_EATS) != null) == (kind in ["food", "fodder"]))
 			var small := 0

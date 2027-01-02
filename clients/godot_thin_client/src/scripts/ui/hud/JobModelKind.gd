@@ -266,9 +266,25 @@ static func _places_section(gathered: Dictionary) -> Dictionary:
 ## The sentences less the order's state, which Hands says above them.
 static func _unsaid(gathered: Dictionary) -> Array:
 	var state_text := String(state(gathered["facts"]).get("text", ""))
+	var sent := _sends_words(gathered)
 	# The state opens its sentence with a capital.
 	return sentences(gathered).filter(func(line: Dictionary) -> bool:
-		return String(line["text"]).to_lower() != state_text.to_lower())
+		return String(line["text"]).to_lower() != state_text.to_lower() and String(line["text"]) != sent)
+
+
+## `Willem sends 26 hands to cut this turn`, `""` unless they are all the hands: page one says the crew
+## and the heading who sends them.
+static func _sends_words(gathered: Dictionary) -> String:
+	var f: Dictionary = gathered["facts"]
+	var kind_id := String(f["kind"])
+	var crew := HudOrdersVocab.crew_of(f["order"])
+	if not _led(f) or crew < 0 or crew != hands(gathered):
+		return ""
+	var verb := HudOrdersVocab.who_verb(f["band"], "sends")
+	if HudOrdersVocab.is_turns_kind(kind_id):
+		return String(JobModel.line(HudOrdersVocab.SENDS_TO_FORMAT % [verb, crew, kind_id])["text"])
+	return String(JobModel.line(HudOrdersVocab.SENDS_FORMAT % [verb, crew,
+		String(HudOrdersVocab.CREW_NOUNS.get(kind_id, "workers"))])["text"])
 
 
 ## The sheet's sentences, each once.

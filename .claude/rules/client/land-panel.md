@@ -54,6 +54,7 @@ The map is the screen: new surfaces lie on it as glass, in their own type. The d
 | `ui/hud/JobModelKind.gd` | The same for a whole order's job |
 | `ui/hud/BigView.gd` | The big view: heading line, the pages and the foot (pager, reason, go button) |
 | `ui/hud/JobBigFront.gd` | What page one of a source's big view says, and what is left for the later pages |
+| `ui/hud/JobPlaceFront.gd` | The same page one for a whole order, a store, a new store and a road |
 | `ui/hud/BigFront.gd` | The view of page one: what the player sets |
 | `ui/hud/BigPages.gd` | Deals the later pages' sections into columns and pages; heights in, indices out |
 | `ui/hud/FormParts.gd` | The parts both the forms and the jobs are built from: picture, spinner, pager, go button, reason |
@@ -271,6 +272,11 @@ A wood or stone working, a herd, a plant patch and a whole order open in this pa
   brings and what it settles to, the kit, the priority and who runs it; beside them `Take`, the share left standing and the
   chart. **The later pages are what there is to know**: the improvements, the plants, the coming turns, the
   herd's facts, the notes. A figure is said once in the whole view.
+- **An order, a store and a road have that first page too** (`JobPlaceFront`): an order's people, good, Priority,
+  `Keep in store` and `Run by`, with its places and what eats it on the next; a store's picture, fill and
+  keepers; a new store's picture, cost and `Who`, whose `Build` is the foot's button alone when there is one
+  rung. A job with no yield curve (`known` false, so every pen in a live game) has the herd's stock and feed
+  where the chart would be.
 - **The foot is the same on every page**: the pager, one reason or warning, the go button. A dim button always
   has its reason there. Notes that do not reach the foot stand at the end of the later pages.
 - **A page not turned to cannot be seen or pressed**, also while it is being measured: `BigView._layout`

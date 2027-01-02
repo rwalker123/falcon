@@ -26,7 +26,7 @@ const CHART_META := &"job_chart"
 var _fit: Dictionary = {}
 var _model: Dictionary = {}
 var _heading: Label = null
-var _quiet: HBoxContainer = null
+var _quiet: HFlowContainer = null
 var _verbs: HBoxContainer = null
 var _close: Button = null
 var _scroll: ScrollContainer = null
@@ -77,7 +77,11 @@ func _init() -> void:
 	_heading.add_theme_font_size_override("font_size", J.HEADING_FONT)
 	_heading.name = "Heading"
 	add_child(_heading)
-	_quiet = _row("Quiet", J.ROW_GAP * 2)
+	_quiet = HFlowContainer.new()
+	_quiet.name = "Quiet"
+	_quiet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quiet.add_theme_constant_override("h_separation", J.ROW_GAP * 2)
+	_quiet.add_theme_constant_override("v_separation", 0)
 	add_child(_quiet)
 	_verbs = _row("Verbs", V.VERB_GAP)
 	add_child(_verbs)
@@ -556,21 +560,26 @@ func _show_page() -> void:
 	_scroll.scroll_vertical = roundi(start)
 	# And again once the container has taken the new height: the bar clamps to the old one until then.
 	_scroll.set_deferred("scroll_vertical", roundi(start))
+	_page_words.text = HudFormVocab.PAGE_OF % [_page + 1, total]
 	var foot := _foot_height()
 	var width := _scroll.size.x - J.SCROLL_GUTTER
 	var foot_top := (_wanted if _wanted > 0.0 else size.y) - J.PAD_FOOT - maxf(foot, J.PAGER_HEIGHT)
 	if foot > 0.0:
+		# The button stands on the bottom of the foot, clear of what is above it.
+		foot_top += foot - J.FOOT_GO.y
+		foot = J.FOOT_GO.y
 		_go.size = J.FOOT_GO
 		_go.position = Vector2(_scroll_x + width - J.FOOT_GO.x, foot_top)
 		var end_of := _go.position.x - J.ROW_GAP * 2 if _go.visible else _scroll_x + width
-		var wide := minf(J.FOOT_REASON_WIDTH, end_of - _scroll_x)
+		# The pager stands at the foot's start, and the reason keeps clear of it.
+		var from := _scroll_x + (_pager.get_combined_minimum_size().x + J.ROW_GAP * 2 if paged else 0.0)
+		var wide := minf(J.FOOT_REASON_WIDTH, end_of - from)
 		_why.custom_minimum_size.x = wide
 		_why.position = Vector2(end_of - wide, foot_top)
 		_why.size = Vector2(wide, J.FOOT_GO.y)
 	_pager.visible = paged
 	if not paged:
 		return
-	_page_words.text = HudFormVocab.PAGE_OF % [_page + 1, total]
 	_previous.disabled = _page == 0
 	_next.disabled = _page == total - 1
 	_pager.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -650,19 +659,23 @@ func _layout() -> void:
 			minf((width - gap) * 0.5, J.COLUMN_WIDTH) if two else width, two)
 		if redrawn and (front["crew_section"] as Dictionary).has(J.RUN_BY_ID):
 			_fill_run_by(_front.left, front["crew_section"])
-		# A crop list and a bare stock bar are written by the same code the later pages use.
-		for extra: Array in ([[front["crop"], J.S_CROP], [front["left"], J.S_LEFT]] if redrawn else []):
-			var data: Dictionary = extra[0]
-			if data.is_empty():
-				continue
-			var root := _make_section(String(extra[1]))
-			_front.extra.add_child(root)
-			_front.roots[extra[1]] = root
-			_fill(root, data, _front.right.custom_minimum_size.x)
+		# Page one's sections are written by the same code the later pages use.
+		if redrawn:
+			_fill_front(front.get("right", []), _front.extra)
+			_fill_front(front.get("below", []), _front.below)
 	_set_sections(two, width, gap)
 	# Placed now, so the frame drawn before the cut shows no other page.
 	_show_page()
 	_queue_repage()
+
+
+func _fill_front(sections: Array, into: Container) -> void:
+	for data: Dictionary in sections:
+		var key := String(data.get(J.ID, data[J.KIND]))
+		var root := _make_section(key)
+		into.add_child(root)
+		_front.roots[key] = root
+		_fill(root, data, _front.right.custom_minimum_size.x)
 
 
 ## Answers the height the quiet words take under the heading, 0 where they fit beside it.
@@ -709,15 +722,30 @@ func _set_heading(pad: float, width: float) -> float:
 		from = pad
 		under += LookStyle.HIT_HEIGHT
 	var room := maxf(_verbs.position.x - from - V.HEADING_GAP, 0.0)
-	var wraps := _quiet.get_combined_minimum_size().x > room
+	var wraps := _quiet_rows(INF) > 0 and _quiet_rows(room) > 1
+	var lines := maxi(_quiet_rows(width), 1) if wraps else 1
 	var row_top := J.PAD_TOP + J.HEADING_ROW + under
 	if wraps:
 		_quiet.position = Vector2(pad, row_top)
-		under += LookStyle.HIT_HEIGHT
+		under += LookStyle.HIT_HEIGHT * lines
 	else:
 		_quiet.position = Vector2(from, second_row if crowded else J.PAD_TOP + J.HEADING_FONT * 0.3)
-	_quiet.size = Vector2(width if wraps else room, LookStyle.HIT_HEIGHT)
+	_quiet.size = Vector2(width if wraps else room, LookStyle.HIT_HEIGHT * lines)
 	return under
+
+
+## The rows the quiet words take in `wide` px, 0 with none.
+func _quiet_rows(wide: float) -> int:
+	var rows := 0
+	var used := 0.0
+	for child: Node in _quiet.get_children():
+		var word := (child as Control).get_combined_minimum_size().x
+		if rows == 0 or used + J.ROW_GAP * 2 + word > wide:
+			rows += 1
+			used = word
+		else:
+			used += J.ROW_GAP * 2 + word
+	return rows
 
 
 ## A row of words, each a link where it carries an action.

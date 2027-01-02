@@ -242,8 +242,10 @@ func _heading(word: String) -> Button:
 	return found[0] if not found.is_empty() else null
 
 
+## Only what the view shows: it pools its sections and hides the ones this job has none of.
 func _metas(meta: String) -> Array:
-	return _fx._find_all_meta(_jobs().view, meta)
+	return _fx._find_all_meta(_jobs().view, meta).filter(
+		func(node: Node) -> bool: return (node as CanvasItem).is_visible_in_tree())
 
 
 func _meta_of(meta: String, good: String) -> Control:
@@ -748,8 +750,9 @@ func _first_builds() -> void:
 	h._hud._drawercompose._compose.reset_tile_source()
 	await _stand([_fx._ashfell([]), _fx._neighbour()], [])
 	await _open_big()
-	var rung := JobReadout.button(_jobs().view.section(Job.S_IMPROVE), Job.BUILD)
-	h._assert_hud("the big view's ladder offers Build (%s)" % str(_section(Job.S_IMPROVE).get("rows", [])), rung != null)
+	# One rung and nothing else to build: the foot's `Build` is its press.
+	var rung := JobReadout.button(_jobs().view, Job.BUILD)
+	h._assert_hud("the big view offers Build (%s)" % str(_section(Job.S_IMPROVE).get("rows", [])), rung != null)
 	if rung != null:
 		await _click(rung)
 	_lines_are(["assign_labor 0 %d tile %s %d %d 0" % [Fx.ASHFELL, Fx.GOODS_BRANCH, Fx.HOUSE_X, Fx.HOUSE_Y],

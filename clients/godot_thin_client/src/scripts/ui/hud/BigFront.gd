@@ -1,10 +1,10 @@
 class_name BigFront
 extends HBoxContainer
 
-## **Page one of a source's big view**: what is set. Left, the crew, what it brings, the kit, the priority
-## and who runs it; right, what is taken and left standing, over the chart. It draws `JobBigFront`'s model
-## and reports presses; it reads no game state. Where there is no room for two columns the two halves are
-## two pages.
+## **Page one of a job's big view**: what is set. Left, the people and what they bring, as pictures, with
+## the kit and the priority; right, what is taken and left standing over the chart, or the sections that
+## stand there instead. It draws the model of `JobBigFront` or `JobPlaceFront` and reports presses; it
+## reads no game state. Where there is no room for two columns the two halves are two pages.
 
 signal reported(action: Dictionary, source: Control)
 
@@ -14,8 +14,9 @@ const V = preload("res://src/scripts/ui/hud/hud_land_panel_vocab.gd")
 ## The left and right halves.
 var left: VBoxContainer = null
 var right: VBoxContainer = null
-## Where `BigView` fills a crop list or a bare stock bar.
+## Where `BigView` fills the right half's sections: over the chart, and under its settings.
 var extra: VBoxContainer = null
+var below: VBoxContainer = null
 ## Section kind to the node that says it here.
 var roots: Dictionary = {}
 ## Over the chart; the chart is kept across snapshots, so a drag on it lives.
@@ -48,6 +49,8 @@ func _init() -> void:
 	_chart_node.floor_changed.connect(func(next: float, committed: bool) -> void:
 		reported.emit(JobModel.action(J.OP_FLOOR, {"value": next, "committed": committed}), _chart_node))
 	_chart_root.add_child(_chart_node)
+	below = FormParts.stack(J.FRONT_GAP)
+	right.add_child(below)
 
 
 ## Draw `data` in columns of `column` px, both at once where `two`. Answers false where nothing changed.
@@ -61,13 +64,21 @@ func show_front(data: Dictionary, column: float, two: bool) -> bool:
 	_clear(left)
 	_clear(_head)
 	_clear(extra)
+	_clear(below)
 	left.custom_minimum_size.x = column
 	right.custom_minimum_size.x = column
-	_crew(data)
-	_good(data)
+	# A store or a road leads with itself, a job with its people.
+	if bool(data.get("good_first", false)):
+		_good(data)
+		_crew(data)
+	else:
+		_crew(data)
+		_good(data)
+	_held(data)
 	_kit(data)
 	var chart: Dictionary = data["chart"]
-	extra.visible = not (data["crop"] as Dictionary).is_empty() or not (data["left"] as Dictionary).is_empty()
+	extra.visible = not (data.get("right", []) as Array).is_empty()
+	below.visible = not (data.get("below", []) as Array).is_empty()
 	_chart_root.visible = not chart.is_empty()
 	if not chart.is_empty():
 		roots[J.S_CHART] = _chart_root
@@ -93,6 +104,7 @@ func clear() -> void:
 	_clear(left)
 	_clear(_head)
 	_clear(extra)
+	_clear(below)
 
 
 ## Show one half (`0` left, `1` right), or both with `-1`.
@@ -160,9 +172,9 @@ func _crew(data: Dictionary) -> void:
 	var root := FormParts.line(J.FRONT_BESIDE)
 	# The whole column answers for the crew: who runs the job stands at its foot.
 	roots[J.S_CREW] = left
-	left.add_child(root)
 	if crew.is_empty():
 		return
+	left.add_child(root)
 	var arts: Array = crew["arts"]
 	var people := FormParts.line(0.0)
 	var drawn := mini(int(crew["count"]), arts.size())
@@ -228,12 +240,15 @@ func _good(data: Dictionary) -> void:
 	if good.is_empty():
 		return
 	var root := FormParts.line(J.FRONT_BESIDE)
+	root.name = "Good"
 	var picture := FormParts.picture(String(good["art"]), J.FRONT_GOOD_ART)
+	picture.name = "Picture"
 	picture.missing = bool(good.get("grey", false))
 	root.add_child(picture)
 	var side := FormParts.stack(2.0)
 	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var said := FormParts.line(J.ROW_GAP)
+	said.name = "Figure"
 	if String(good["figure"]) != "":
 		var figure := LookStyle.figure(String(good["figure"]))
 		said.add_child(figure)
@@ -241,12 +256,51 @@ func _good(data: Dictionary) -> void:
 	word.size_flags_vertical = Control.SIZE_SHRINK_END
 	said.add_child(word)
 	side.add_child(said)
+	var bar: Dictionary = good.get("bar", {})
+	if not bar.is_empty():
+		var shown := LookStyle.bar(float(bar["value"]), float(bar["max"]))
+		shown.custom_minimum_size = Vector2(J.FRONT_BAR_WIDTH, LookStyle.BAR_MARK_SIZE.y)
+		shown.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		side.add_child(shown)
 	if String(data["settles"]) != "":
 		side.add_child(FormParts.words(String(data["settles"])))
+	# How the store fares, or what is wrong with the thing pictured.
+	if String(good.get("note", "")) != "":
+		var note := FormParts.words(String(good["note"]), good.get("note_tone", LookStyle.Tone.INK))
+		note.name = "Note"
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note.custom_minimum_size.x = maxf(left.custom_minimum_size.x - J.FRONT_GOOD_ART * 2.0
+			- J.FRONT_BESIDE, J.FRONT_WARN_WIDTH)
+		side.add_child(note)
 	root.tooltip_text = String(good.get("tooltip", ""))
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(side)
 	left.add_child(root)
+
+
+## The goods a store holds, each a picture over its amount.
+func _held(data: Dictionary) -> void:
+	var held: Array = data.get("held", [])
+	if held.is_empty():
+		return
+	var flow := HFlowContainer.new()
+	flow.name = "Held"
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flow.add_theme_constant_override("h_separation", int(J.FRONT_BESIDE))
+	flow.add_theme_constant_override("v_separation", J.ROW_GAP)
+	for entry: Dictionary in held:
+		var cell := FormParts.stack(0.0)
+		cell.tooltip_text = String(entry["name"])
+		cell.mouse_filter = Control.MOUSE_FILTER_PASS
+		var picture := FormParts.picture(String(entry["art"]), J.FRONT_HELD_ART)
+		picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cell.add_child(picture)
+		var count := FormParts.words(String(entry["count"]))
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.size_flags_horizontal = Control.SIZE_FILL
+		cell.add_child(count)
+		flow.add_child(cell)
+	left.add_child(flow)
 
 
 func _kit(data: Dictionary) -> void:

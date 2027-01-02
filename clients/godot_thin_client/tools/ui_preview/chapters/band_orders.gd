@@ -239,8 +239,6 @@ func _place_names() -> Array:
 func _place_takes() -> Array:
 	return _places().map(func(words: Array) -> String: return words[words.size() - 1])
 
-const HANDS_SECTION := "column:hands"
-
 ## Every word drawn on the job's big view.
 func _view_says(needle: String) -> bool:
 	return JobReadout.has_text(h._hud._jobs.view, needle)
@@ -335,7 +333,9 @@ func _stone_sheets() -> void:
 	h._assert_hud("the stone order's job names him and the material (%s, %s)"
 			% [h._hud._jobs.model().get("title"), _quiet_words()],
 		h._hud._jobs.model().get("title") == "Stone" and _quiet_words().has("Orrin sends them"))
-	h._assert_hud("…and says what he sends (%s)" % [_job_notes()], _job_says("Orrin sends 5 hands to dig this turn"))
+	var view: BigView = h._hud._jobs.view
+	h._assert_hud("…and says what he sends (%d at work, %s)" % [JobReadout.hands(view), _quiet_words()],
+		JobReadout.hands(view) == 5 and _quiet_words().has("Orrin sends them"))
 	h._assert_hud("…and the kitted/bare split", _job_says("2 with sleds · 3 bare-handed"))
 	h._assert_hud("…and the ETA", _job_says("Back to 30 in about 18 turns."))
 	h._assert_hud("…with no commit row", not _view_says("Stop working here"))
@@ -366,14 +366,7 @@ func _stone_sheets() -> void:
 
 ## Press a priority word on the big view.
 func _view_press_priority(level: String) -> bool:
-	var section: Control = h._hud._jobs.view.section(JobVocab.S_ORDER_PRIORITY)
-	if section == null:
-		return false
-	var button: Button = _workings._button_under(section, level.capitalize())
-	if button == null:
-		return false
-	button.pressed.emit()
-	return true
+	return JobReadout.press_action(h._hud._jobs.view, JobModel.action(JobVocab.OP_PRIORITY, {"level": level}))
 
 # ---- Wood -----------------------------------------------------------------------------------------
 
@@ -579,8 +572,9 @@ func _total_tip() -> String:
 
 ## The places' total, said once: beside the hands that bring it. Its split is on the list's heading.
 func _total_label() -> Label:
-	var section: Control = h._hud._jobs.view.section(HANDS_SECTION)
-	return section.find_child("Figure", true, false).get_child(1) as Label
+	var section: Control = h._hud._jobs.view.section(JobVocab.S_CREW)
+	var good := section.find_child("Good", true, false)
+	return good.find_child("Figure", true, false).get_child(0) as Label
 
 func _figure_sum(figures: Array) -> float:
 	var sum := 0.0

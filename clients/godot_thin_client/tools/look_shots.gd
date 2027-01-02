@@ -400,6 +400,19 @@ func _store_tiles(snapshot: Dictionary) -> Dictionary:
 	return tiles
 
 
+func _save(path: String, tile: Vector2i) -> bool:
+	var image := _view.get_texture().get_image()
+	if image == null:
+		_fail("no picture (run windowed, never --headless)")
+		return false
+	var error := image.save_png(path)
+	if error != OK:
+		_fail("could not write %s (%s)" % [path, error_string(error)])
+		return false
+	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
+	return true
+
+
 func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	if tile != NONE:
 		var subject := String(CARD_OF.get(kind, CANNED_ON.get(kind, JOB_ON.get(kind, HERD_JOB_ON.get(kind,
@@ -421,7 +434,7 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	elif kind == ABOUT_LAND or CARD_OF.has(kind):
 		(hud.get("_jobs") as JobController).open_about()
 	elif kind == COLUMN_SHEET:
-		_press_first_door(hud)
+		await _press_first_door(hud)
 	elif JOB_ON.has(kind):
 		await _open_job(hud, kind == JOB_BIG or kind == NEW_JOB_BIG)
 	elif KIND_JOB_OF.has(kind):
@@ -440,16 +453,17 @@ func _shoot(kind: String, tile: Vector2i, pixels: Vector2i) -> void:
 	# A pane that has just appeared fades in by the clock, and frames can run faster than it.
 	await get_tree().create_timer(PANE_FADE_WAIT).timeout
 	await _settle()
-	var image := _view.get_texture().get_image()
-	if image == null:
-		_fail("no picture (run windowed, never --headless)")
-		return
 	var path := _out.path_join("%dx%d_%s.png" % [pixels.x, pixels.y, kind])
-	var error := image.save_png(path)
-	if error != OK:
-		_fail("could not write %s (%s)" % [path, error_string(error)])
+	if not _save(path, tile):
 		return
-	print("%s: %s %s" % [TAG, path, "" if tile == NONE else str(tile)])
+	# A big view says the rest on later pages: each is a picture of its own.
+	var big := (hud.get("_jobs") as JobController).view
+	if kind.ends_with("_big") and big != null and big.is_visible_in_tree():
+		for page in range(1, big.pages()):
+			big.turn(1)
+			await _settle()
+			if not _save(path.replace(".png", "_p%d.png" % (page + 1)), tile):
+				break
 	hud.close_job()
 	hud.close_detail_card()
 	if kind == RIVAL_ARMY or kind == "about_army":
@@ -546,18 +560,12 @@ func _press_verb(hud: HudLayer, verb_id: StringName) -> void:
 	_fail("no '%s' verb to press on this band" % word)
 
 
-## Open the first wood or stone column's job, and its big view when asked.
+## Open the first wood or stone job on the hex, and its big view when asked.
 func _open_job(hud: HudLayer, big: bool) -> void:
-	var view: LandPanel = (hud.get("_landpanel") as LandPanelController).view
 	var jobs := hud.get("_jobs") as JobController
-	for column: Dictionary in view.model().get("columns", []):
-		var meta := String((column.get("name_action", {}) as Dictionary).get("meta", ""))
-		var parts := HudDisclosureVocab.parse_door_meta(meta)
-		if not parts.is_empty() and String(parts[0]) == HudDisclosureVocab.DOOR_KIND_DEPOSIT:
-			view.action_requested.emit(column["name_action"], view.column_control(String(column["id"])))
-			break
+	await _press_door(hud, HudDisclosureVocab.DOOR_KIND_DEPOSIT)
 	if not jobs.is_open():
-		_fail("no wood or stone column on this hex")
+		_fail("no wood or stone to open on this hex")
 		return
 	await _settle()
 	if big:
@@ -635,15 +643,33 @@ func _open_road_job(hud: HudLayer, big: bool) -> void:
 		jobs.open_big()
 
 
-## Press the first column name that opens a job.
-func _press_first_door(hud: HudLayer) -> void:
+## Press the first picture on the hex that opens a job, of `door` kind or any, turning the panel's pages
+## as a player would. A hex with one job is already that job.
+func _press_door(hud: HudLayer, door: String = "") -> void:
 	var view: LandPanel = (hud.get("_landpanel") as LandPanelController).view
-	for column: Dictionary in view.model().get("columns", []):
-		var action: Dictionary = column.get("name_action", {})
-		if not action.is_empty():
-			view.action_requested.emit(action, view.column_control(String(column["id"])))
+	var jobs := hud.get("_jobs") as JobController
+	if jobs.is_open():
+		return
+	while true:
+		for thing: ThingsRow.Thing in view.things_row().things():
+			var action: Dictionary = thing.item.get("action", {})
+			var parts := HudDisclosureVocab.parse_door_meta(String(action.get("meta", "")))
+			if thing.openable and (door == "" or (not parts.is_empty() and String(parts[0]) == door)):
+				thing.pressed.emit()
+				await _settle()
+				return
+		var next := view.find_child("Pager", true, false)
+		var arrow := next.get_child(2) as Button if next != null and (next as Control).visible else null
+		if arrow == null or arrow.disabled:
 			return
-	_fail("no column on this hex opens a job")
+		arrow.pressed.emit()
+		await _settle()
+
+
+func _press_first_door(hud: HudLayer) -> void:
+	await _press_door(hud)
+	if not (hud.get("_jobs") as JobController).is_open():
+		_fail("nothing on this hex opens a job")
 
 
 func _press_escape() -> void:

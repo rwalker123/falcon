@@ -128,6 +128,7 @@ const NEXT_SUM_CUT_THERE := "+%s %s cut there"
 const NEXT_AXIS := "next"
 const GROWS := "grows %s %s a turn at best"
 const TAKE := "+%s %s"
+const TAKE_FIGURE := "+%s"
 ## A good too small for two decimals, a crew that brings nothing, and the end of a rate.
 const HERD_UNDER := "under 0.01 %s"
 const NOTHING_YET := "nothing yet"
@@ -262,6 +263,8 @@ const BEING_BUILT := "being built"
 const BUILDING := "building"
 const NOBODY_BUILDING := "nobody is building"
 const TO_KEEP := "to keep it"
+## How `ROAD_UPKEEP_TIP_FORMAT` opens its count of hands.
+const HANDS_COUNT := "%d hand"
 const TO_KEEP_COUNT := "%d to keep it"
 const CONDITION := "Condition"
 const ROAD_SHORT := "Short"
@@ -523,12 +526,15 @@ const SETTLES_SHORT := "%s once it settles"
 const LEAVE_TITLE := "Leave standing"
 const TAKE_OWN := "Your own"
 const FRONT_GAP := 26.0
+## The bar under a store's holding, and the height of each good it holds.
+const FRONT_BAR_WIDTH := 260.0
+const FRONT_HELD_ART := 64.0
 const FRONT_WARN_WIDTH := 240.0
 ## The crew cap on page one where it is not set.
 const ANY_MAX := "any"
 ## The ladder's rungs as pictures.
 const RUNG_ART := 96.0
-const RUNG_NARROWEST := 130.0
+const RUNG_NARROWEST := 110.0
 const RUNG_WIDEST := 180.0
 const RUNG_DIM_ALPHA := 0.4
 const PLANT_ART := 56.0
@@ -550,7 +556,7 @@ const FRONT_GOOD_ART := 104.0
 const FRONT_KIT_ART := 88.0
 const FRONT_FIGURE_FONT := 46
 ## The foot: the pager, why the button is dim, and the button.
-const FOOT_HEIGHT := 76.0
+const FOOT_HEIGHT := 92.0
 const FOOT_GO := Vector2(200, 72)
 const FOOT_GO_FONT := 32
 const FOOT_REASON_WIDTH := 520.0
