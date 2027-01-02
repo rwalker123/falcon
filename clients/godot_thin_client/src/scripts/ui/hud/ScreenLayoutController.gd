@@ -12,6 +12,14 @@ signal card_opened
 signal card_closed
 ## A stage screen came or went: the bottom panel hides while one is showing.
 signal panel_allowed_changed(allowed: bool)
+## The word `Map` was pressed, in the small layout.
+signal map_wanted
+## Something that needs the screen came up while the map view was open.
+signal map_view_close_wanted
+## The map view opened or closed.
+signal map_view_changed(open: bool)
+## The ✕ beside the overlay's name, in the small layout.
+signal map_overlay_cleared
 
 ## The pane behind the collapsed events.
 const EVENTS_PANE := &"events"
@@ -27,11 +35,14 @@ const CORNER_COVER_MARGIN := 8.0
 var _host: CanvasLayer = null
 var _glass: GlassLayer = null
 var _corner: Control = null
-## The small map and its zoom rail, which the small layout hides while the panel is open.
+## The small map's corner, which the small layout hides while the panel is open.
 var _nav: Control = null
-## `Map`, above the orb, where the small map is put away; pressing it shows the map until pressed again.
+## `Map`, above the orb, where the small map is put away; pressing it opens the map view.
 var _map_link: Button = null
-var _map_asked := false
+## While an overlay is on, `Map` reads as its name and this takes it off.
+var _map_clear: Button = null
+## The map view is up: its panel stands at the list's place and only the orb keeps the corner.
+var _map_view_open := false
 var _turn: Control = null
 ## The stage screen showing has no room beside the small map, which hides until it goes.
 var _map_yields := false
@@ -72,10 +83,14 @@ func setup(host: CanvasLayer, corner: Control, nav: Control, turn: Control) -> v
 	_map_link.name = "MapLink"
 	_map_link.focus_mode = Control.FOCUS_NONE
 	_map_link.visible = false
-	_map_link.pressed.connect(func() -> void:
-		_map_asked = not _map_asked
-		request())
+	_map_link.pressed.connect(func() -> void: map_wanted.emit())
 	_host.add_child(_map_link)
+	_map_clear = LookStyle.close_button(func() -> void: map_overlay_cleared.emit())
+	_map_clear.name = "MapLinkClear"
+	_map_clear.focus_mode = Control.FOCUS_NONE
+	_map_clear.tooltip_text = HudMapViewVocab.CLEAR_TIP
+	_map_clear.visible = false
+	_host.add_child(_map_clear)
 	_corner.minimum_size_changed.connect(request)
 	_corner.visibility_changed.connect(request)
 	_host.get_viewport().size_changed.connect(request)
@@ -135,16 +150,20 @@ func set_panel_columns(columns: bool, job: bool = false, band: bool = false) -> 
 ## The detail card stands at the left of the room.
 ## `shown` is whether it is drawn, `asked` whether the player has it open: `card_opened` / `card_closed`
 ## speak of the second alone.
-## The big view of one job: the panel, the card and the events give way to it.
+## The big view of one job: the panel, the card and the events give way to it. Opening one closes the
+## map view, even where another was already waiting behind it.
 func set_big_open(open: bool) -> void:
+	if open and _map_view_open:
+		map_view_close_wanted.emit()
 	if open == _big_open:
 		return
 	_big_open = open
 	apply_now()
 
 
+## Open and in sight: a stage screen or the map view parks it.
 func big_open() -> bool:
-	return _big_open and not _stage_showing
+	return _big_open and not _stage_showing and not _map_view_open
 
 
 ## The most the big view may take, whatever it asks for.
@@ -171,27 +190,49 @@ func set_card_shown(shown: bool, asked: bool) -> void:
 	_card_shown = shown
 	request()
 
-## The hex or what is picked on it changed: the small map goes away again.
-func close_map() -> void:
-	if not _map_asked:
+func set_map_view_open(open: bool) -> void:
+	if open == _map_view_open:
 		return
-	_map_asked = false
-	request()
+	_map_view_open = open
+	panel_allowed_changed.emit(panel_allowed())
+	map_view_changed.emit(open)
+	apply_now()
+
+
+func map_view_open() -> bool:
+	return _map_view_open
+
+
+## The painted overlay's short name, `""` with none.
+func set_map_overlay(label: String) -> void:
+	var word := label if label != "" else MAP_WORD
+	if word == _map_link.text:
+		return
+	_map_link.text = word
+	apply_now()
+
+
+## While a command is being aimed the map view is not offered.
+func set_aiming(aiming: bool) -> void:
+	LookStyle.set_link_enabled(_map_link, not aiming, HudMapViewVocab.AIMING_REASON)
+
 
 func set_stage_showing(showing: bool) -> void:
 	if showing == _stage_showing:
 		return
 	_stage_showing = showing
-	panel_allowed_changed.emit(not showing)
+	if showing and _map_view_open:
+		map_view_close_wanted.emit()
+	panel_allowed_changed.emit(panel_allowed())
 	request()
 
-## False while a stage screen is showing: the panel, its pane and the detail card hide.
+## False while a stage screen or the map view is showing: the panel, its pane and the detail card hide.
 func panel_allowed() -> bool:
-	return not _stage_showing
+	return not _stage_showing and not _map_view_open
 
 ## The panel is up: asked for, and no stage screen over it.
 func panel_shown() -> bool:
-	return _panel_open and not _stage_showing
+	return _panel_open and panel_allowed()
 
 ## The panel is drawn: up, and not given up to a card that needs the whole room.
 func panel_drawn() -> bool:
@@ -256,6 +297,8 @@ func events_rect() -> Rect2:
 ## The parts that hide a hex from the map: the events with their fading foot, the panel's words and the
 ## open detail card.
 func covered_rects() -> Array[Rect2]:
+	if _map_view_open:
+		return [rect(ScreenLayout.LIST_SOLID), _corner_solid_rect()]
 	var events := events_rect()
 	if events.has_area() and _events_glass:
 		events.size.y += GlassLayer.EVENTS_FOOT
@@ -310,31 +353,33 @@ func apply_now() -> void:
 		var edge := int(reservation["edge"])
 		insets[edge] = float(insets.get(edge, 0.0)) + float(reservation["size"])
 	var nav := Vector2.ZERO
-	if _corner.visible and not (_stage_showing and _map_yields):
+	if _corner.visible and not (_stage_showing and _map_yields) and not _map_view_open:
 		nav = _nav.get_combined_minimum_size()
 	var turn := Vector2.ZERO
 	if _corner.visible:
 		turn = _turn.get_combined_minimum_size()
 	var rects := ScreenLayout.compose(canvas, insets, _events_height, nav, turn,
-		_corner.get_theme_constant("separation"), _map_link.get_combined_minimum_size(), _map_asked,
-		panel_shown(), _card_shown, _panel_columns, GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
-		big_open(), _panel_job, _panel_band, _panel_want, _list_open)
+		_corner.get_theme_constant("separation"), _map_word_size(),
+		panel_shown(), _card_shown and not _map_view_open, _panel_columns,
+		GlassLayer.EVENTS_FOOT if _events_glass else 0.0,
+		big_open(), _panel_job, _panel_band, _panel_want, _list_open or _map_view_open)
 	_big_room = rects[ScreenLayout.BIG]
 	if _big_height > 0.0 and _big_room.size.y > _big_height:
 		rects[ScreenLayout.BIG] = Rect2(_big_room.position.x, _big_room.end.y - _big_height,
 			_big_room.size.x, _big_height)
-	var offered := bool(rects[ScreenLayout.MAP_OFFERED])
-	if not offered:
-		_map_asked = false
+	var offered := bool(rects[ScreenLayout.MAP_OFFERED]) and not _map_view_open
 	_nav.visible = bool(rects[ScreenLayout.NAV_SHOWN])
 	_map_link.visible = offered
+	_map_clear.visible = offered and _map_link.text != MAP_WORD
 	_apply_big(bool(rects[ScreenLayout.SMALL]))
-	var link_size := _map_link.get_combined_minimum_size() if offered else Vector2.ZERO
+	var link_size := _map_word_size() if offered else Vector2.ZERO
 	var stand := rects[ScreenLayout.CORNER] as Rect2
 	_corner.position = stand.position + Vector2(0.0, link_size.y)
 	_corner.size = stand.size - Vector2(0.0, link_size.y)
 	_map_link.position = Vector2(stand.end.x - link_size.x - MAP_LINK_INSET, stand.position.y)
-	_map_link.size = link_size
+	_map_link.size = Vector2(_map_link.get_combined_minimum_size().x, link_size.y)
+	_map_clear.position = _map_link.position + Vector2(_map_link.size.x, 0.0)
+	_map_clear.size = Vector2(_map_clear.get_combined_minimum_size().x, link_size.y)
 	_rects = rects
 	_hold_wheel()
 	_apply_list_pane()
@@ -342,6 +387,15 @@ func apply_now() -> void:
 	_apply_corner_pane()
 	_apply_big_pane()
 	layout_changed.emit()
+
+## The word's room: the word, and the ✕ while it is an overlay's name.
+func _map_word_size() -> Vector2:
+	var word := _map_link.get_combined_minimum_size()
+	if _map_link.text == MAP_WORD:
+		return word
+	var clear := _map_clear.get_combined_minimum_size()
+	return Vector2(word.x + clear.x, maxf(word.y, clear.y))
+
 
 ## A wheel over the small map, its rail or the orb stops there: it does not zoom the map under the corner.
 ## Read at every pass, since the small map is added after `setup`.
@@ -403,7 +457,7 @@ func _apply_big_pane() -> void:
 
 func _apply_events_pane() -> void:
 	var rows := events_rect()
-	if rows.size.y <= 0.0 or not _events_glass or card_over_events() or big_open():
+	if rows.size.y <= 0.0 or not _events_glass or card_over_events() or big_open() or _map_view_open:
 		_glass.clear_pane(EVENTS_PANE)
 		return
 	var pane := Rect2(rows.position, rows.size + Vector2(0.0, GlassLayer.EVENTS_FOOT))

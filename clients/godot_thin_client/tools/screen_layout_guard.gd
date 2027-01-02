@@ -29,9 +29,9 @@ const INSET_CASES: Array = [
 ## Events blocks (two rows and the link; one row in the small layout).
 const EVENTS_NORMAL := 124.0
 const EVENTS_SMALL := 86.0
-## The corner's parts as the game draws them: the small map and its rail, the turn orb, the gap between them
+## The corner's parts as the game draws them: the small map, the turn orb, the gap between them
 ## and the word `Map`.
-const CORNER_NAV := Vector2(296, 164)
+const CORNER_NAV := Vector2(260, 250)
 const CORNER_TURN := Vector2(116, 128)
 const CORNER_GAP := 4.0
 const MAP_WORD_SIZE := Vector2(36, 44)
@@ -69,8 +69,7 @@ func _ready() -> void:
 	for canvas in CANVASES:
 		for insets: Dictionary in INSET_CASES:
 			for state: Dictionary in PANEL_CASES:
-				for map_asked in [false, true]:
-					_check_layout(canvas, insets, state, map_asked)
+				_check_layout(canvas, insets, state)
 				_check_big(canvas, insets, state)
 				_check_list(canvas, insets, state)
 	print("%s: %s (%d checks)" % [TAG, "PASS" if _failures == 0 else "%d failure(s)" % _failures, _checks])
@@ -96,7 +95,7 @@ func _check_factors() -> void:
 func _check_big(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void:
 	var small := ScreenLayout.is_small(canvas)
 	var layout := ScreenLayout.compose(canvas, insets, EVENTS_SMALL if small else EVENTS_NORMAL,
-		CORNER_NAV, CORNER_TURN, CORNER_GAP, MAP_WORD_SIZE, false, state["open"], state["card"],
+		CORNER_NAV, CORNER_TURN, CORNER_GAP, MAP_WORD_SIZE, state["open"], state["card"],
 		state["columns"], 0.0, true)
 	var at := "%s insets %s %s big" % [canvas, insets, state]
 	var screen := Rect2(Vector2.ZERO, canvas)
@@ -137,7 +136,7 @@ func _check_list(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void
 	var screen := Rect2(Vector2.ZERO, canvas)
 	for big_open in [false, true]:
 		var layout := ScreenLayout.compose(canvas, insets, events_height, CORNER_NAV, CORNER_TURN, CORNER_GAP,
-			MAP_WORD_SIZE, false, state["open"], state["card"], state["columns"], 0.0, big_open, false, false,
+			MAP_WORD_SIZE, state["open"], state["card"], state["columns"], 0.0, big_open, false, false,
 			0.0, true)
 		var list: Rect2 = layout[ScreenLayout.LIST]
 		var solid: Rect2 = layout[ScreenLayout.LIST_SOLID]
@@ -161,14 +160,14 @@ func _check_list(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void
 		_expect(clear.has_area() and screen.encloses(clear), "%s: no clear room beside the list (%s)" % [at, clear])
 
 
-func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary, map_asked: bool) -> void:
+func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary) -> void:
 	var open: bool = state["open"]
 	var card: bool = state["card"]
 	var small := ScreenLayout.is_small(canvas)
 	var events_height := EVENTS_SMALL if small else EVENTS_NORMAL
 	var layout := ScreenLayout.compose(canvas, insets, events_height, CORNER_NAV, CORNER_TURN, CORNER_GAP,
-		MAP_WORD_SIZE, map_asked, open, card, state["columns"])
-	var at := "%s insets %s %s map %s" % [canvas, insets, state, map_asked]
+		MAP_WORD_SIZE, open, card, state["columns"])
+	var at := "%s insets %s %s" % [canvas, insets, state]
 	var screen := Rect2(Vector2.ZERO, canvas)
 	for key in [ScreenLayout.ROOM, ScreenLayout.EVENTS, ScreenLayout.PANEL, ScreenLayout.PANEL_TEXT,
 			ScreenLayout.CORNER, ScreenLayout.SHEET, ScreenLayout.CLEAR]:
@@ -191,9 +190,11 @@ func _check_layout(canvas: Vector2, insets: Dictionary, state: Dictionary, map_a
 	if open and not fills:
 		_expect(not text.intersects(corner_rect),
 			"%s: panel text %s meets the corner %s" % [at, text, corner_rect])
-	if layout[ScreenLayout.MAP_OFFERED] and map_asked:
-		_expect(corner_rect.end.y <= text.position.y,
-			"%s: the opened map %s reaches into the panel's words %s" % [at, corner_rect, text])
+	# The word stands in for the small map: only in the small layout, over an open panel.
+	_expect(bool(layout[ScreenLayout.MAP_OFFERED]) == (small and open and not fills),
+		"%s: `Map` offered %s" % [at, layout[ScreenLayout.MAP_OFFERED]])
+	_expect(bool(layout[ScreenLayout.NAV_SHOWN]) != bool(layout[ScreenLayout.MAP_OFFERED]),
+		"%s: the small map and its word stand in for each other" % at)
 	if card:
 		_expect(sheet.size.y >= minf(CARD_USABLE, room.size.y),
 			"%s: the card %s is too low to use in %s" % [at, sheet, room])

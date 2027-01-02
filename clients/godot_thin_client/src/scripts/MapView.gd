@@ -12,8 +12,6 @@ signal hex_selected(col: int, row: int, terrain_id: int)
 signal place_pick_requested(col: int, row: int)
 signal tile_selected(info: Dictionary)
 signal overlay_legend_changed(legend: Dictionary)
-## The player picked a channel in the overlay picker, changed or not (`note_channel_picked`).
-signal overlay_channel_picked(key: String)
 ## A snapshot has been ingested, so the channel ROSTER may have changed and `active_overlay_key` has
 ## just been cleared by `_ingest_overlay_channels`. Distinct from `overlay_legend_changed`, which
 ## also fires on every ordinary channel change — and the distinction is what tells the minimap's
@@ -22,6 +20,8 @@ signal overlay_channel_picked(key: String)
 ## Emitted at the END of `display_snapshot` rather than inside the ingest, so a listener asking
 ## `has_terrain_tag_data()` sees this frame's tags and not the last one's.
 signal overlay_channels_ingested()
+## A command started or stopped being aimed on the map.
+signal aiming_changed(aiming: bool)
 signal unit_selected(unit: Dictionary)
 signal herd_selected(herd: Dictionary)
 ## The select-then-cycle click reached an ARMY stop (one army row of the tile panel, one per people): the
@@ -67,8 +67,7 @@ signal zoom_changed(zoom_factor: float)
 
 ## The two channels this renderer paints WITHOUT consulting `OVERLAY_COLORS` and that own no single
 ## hue of their own: the empty key (terrain art, or the fog tones over it) and the terrain-tag blend
-## (one colour per tag, mixed per tile). Named here because `paints_with_overlay_color` is derived
-## from them, and because `_tile_color` branches on both. `OverlayChannels` declares the same two
+## (one colour per tag, mixed per tile). Named here because `_tile_color` branches on both. `OverlayChannels` declares the same two
 ## keys for the picker's roster; the registry reads this renderer duck-typed and never the other way
 ## round, so each side spells its own.
 const NO_OVERLAY_KEY := ""
@@ -85,9 +84,6 @@ static var CORRUPTION_COLOR := Color(0.92, 0.58, 0.18, 1.0)
 static var CULTURE_COLOR := Color(0.72, 0.36, 0.88, 1.0)
 static var MILITARY_COLOR := Color(0.36, 0.7, 0.43, 1.0)
 static var CRISIS_COLOR := Color(0.92, 0.24, 0.46, 1.0)
-static var ELEVATION_LOW_COLOR := Color(0.16, 0.32, 0.78, 1.0)
-static var ELEVATION_MID_COLOR := Color(0.97, 0.82, 0.32, 1.0)
-static var ELEVATION_HIGH_COLOR := Color(0.78, 0.14, 0.18, 1.0)
 # --- PASTURE (graze) overlay -------------------------------------------------------------------
 # The channel paints the LAND'S GRAZE CAPACITY — "how good a pasture is this ground?" — because that
 # is the question the layer exists to answer (is prairie really pasture; is forest really poor?), and
@@ -101,8 +97,6 @@ static var ELEVATION_HIGH_COLOR := Color(0.78, 0.14, 0.18, 1.0)
 # water in a drowned slate (it is not ground), dead land in a bare rock-violet — while ANY positive
 # capacity starts at PASTURE_POOR_COLOR, a visibly-on-the-ramp straw.
 const PASTURE_OVERLAY_KEY := "pasture"
-static var PASTURE_POOR_COLOR := Color(0.85, 0.78, 0.42, 1.0)    # marginal grazing — dry straw
-static var PASTURE_RICH_COLOR := Color(0.13, 0.62, 0.24, 1.0)    # the reference pasture — deep grass green
 static var PASTURE_DEAD_COLOR := Color(0.34, 0.30, 0.38, 1.0)    # land that carries NO pasture (glacier/lava/rock)
 static var PASTURE_WATER_COLOR := Color(0.10, 0.16, 0.28, 1.0)   # water — no pasture, and not ground at all
 # The Water terrain tag (bit 0 of TileState.terrain_tags — see TERRAIN_TAG_KEYS). Server truth, unlike
@@ -120,8 +114,6 @@ const PASTURE_WATER_TAG := 1 << 0
 # glacier, lava) leave the ramp for the single barren fill; there is no "land but no site" middle
 # category (that was the sparse-patch model, replaced by per-tile potential).
 const FORAGE_OVERLAY_KEY := "forage"
-static var FORAGE_POOR_COLOR := Color(0.88, 0.80, 0.44, 1.0)     # poorest human-food land — pale wheat
-static var FORAGE_RICH_COLOR := Color(0.18, 0.72, 0.38, 1.0)     # richest human-food land — lush leaf green
 static var FORAGE_BARREN_COLOR := Color(0.20, 0.21, 0.24, 1.0)   # NO human food (deep ocean, glacier, lava)
 # --- TEMPERATURE overlay (issue #614) ----------------------------------------------------------
 # The one field that quietly decides whether a camp site is survivable, and the last of the tile's
@@ -147,18 +139,6 @@ const TEMPERATURE_OVERLAY_DESCRIPTION := OverlayChannels.TEMPERATURE_DESCRIPTION
 # habitable middle into a sliver. Min-max is what makes THIS map's actual range legible. The RAW °C
 # array rides alongside so the legend can print real degrees.
 #
-# The ramp is five stops, cold -> warm. `_temperature_ramp_color` walks them and is shared by the map
-# paint and the legend swatches, so the two cannot drift (the `_pasture_ramp_color` rule).
-const TEMPERATURE_STOP_COLDEST := 0.00
-const TEMPERATURE_STOP_COOL := 0.28
-const TEMPERATURE_STOP_TEMPERATE := 0.55
-const TEMPERATURE_STOP_WARM := 0.80
-const TEMPERATURE_STOP_HOTTEST := 1.00
-const TEMPERATURE_COLDEST_COLOR := Color(0.149020, 0.270588, 0.415686, 1.0)  # #26456a deep cold blue
-const TEMPERATURE_COOL_COLOR := Color(0.301961, 0.498039, 0.588235, 1.0)     # #4d7f96 cool slate
-const TEMPERATURE_TEMPERATE_COLOR := Color(0.788235, 0.815686, 0.729412, 1.0) # #c9d0ba pale sage
-const TEMPERATURE_WARM_COLOR := Color(0.847059, 0.639216, 0.333333, 1.0)     # #d8a355 warm ochre
-const TEMPERATURE_HOTTEST_COLOR := Color(0.760784, 0.435294, 0.215686, 1.0)  # #c26f37 hot
 
 # The LETHAL pass. `_tile_color` hands back one Color per hex and can express neither of these marks,
 # so they are drawn rather than tinted. Lethality is `TileSurvivability.is_lethal` — the SAME
@@ -176,10 +156,8 @@ const TEMPERATURE_HATCH_CHORD_COUNT := 3
 const TEMPERATURE_HATCH_CHORD_SPACING := 0.5
 # 45°, as a unit vector — written out rather than trig'd per hex, this running inside `_draw`.
 const TEMPERATURE_HATCH_DIRECTION := Vector2(0.7071067811865476, 0.7071067811865476)
-# **THE ZOOM GATE.** Below this hex radius three chords inside a hex collapse into a smear that reads
-# as a solid tint, which is precisely the "colour carries lethality" confusion this treatment exists
-# to avoid — so the hatch drops out and the contour alone carries the reading at map scale. Sibling
-# of `ICON_MIN_DETAIL_RADIUS`, and set a little lower: a chord is cheaper to read than a glyph.
+# The hex radius the hatch's full width is drawn at and above; under it the width shrinks with the hex,
+# as the chords' spacing does. Also the map's smallest detail gate, which `CampStoryRenderer` reads.
 const TEMPERATURE_HATCH_MIN_RADIUS := 12.0
 # Each hex edge `i` runs from corner `i` to corner `i+1` (`_hex_points`, corners at 30° + 60°i), so
 # its outward normal points at 60° + 60°i. These are the AXIAL steps to the neighbour across each
@@ -187,25 +165,14 @@ const TEMPERATURE_HATCH_MIN_RADIUS := 12.0
 # One decimal, matching the tile card's climate chip: the map legend and the hex readout state the
 # same number to the same precision, or a player comparing them sees a disagreement that is not there.
 const TEMPERATURE_DEGREES_FORMAT := "%.1f °C"
+## Deadly ground on the small map, which is too small for a hatch.
+const DEADLY_TONE := Color("4d1f1a")
 const TEMPERATURE_LETHAL_RANGE_FORMAT := "outside %.1f – %.1f °C"
 const TEMPERATURE_EDGE_NEIGHBORS: Array[Vector2i] = [
 	Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0),
 	Vector2i(0, -1), Vector2i(1, -1), Vector2i(1, 0),
 ]
 
-## Every channel `_tile_color` paints through a path of ITS OWN rather than the generic
-## `GRID_COLOR.lerp(OVERLAY_COLORS[key], value)`. Two of them still have an `OVERLAY_COLORS` row that
-## describes what they paint (the pasture and forage ramps climb to it); the other two have none and
-## can have none, having no single hue. `paints_with_overlay_color` is this list, and it is what a
-## caller wearing a channel's colour as a READOUT asks before trusting `overlay_color_for`.
-const SPECIAL_PAINT_OVERLAY_KEYS: Array[String] = [
-	NO_OVERLAY_KEY,
-	TERRAIN_TAGS_OVERLAY_KEY,
-	PASTURE_OVERLAY_KEY,
-	FORAGE_OVERLAY_KEY,
-	TEMPERATURE_OVERLAY_KEY,
-	SACRED_GROUND_OVERLAY_KEY,
-]
 # --- SACRED SITE overlay (issue #703) --------------------------------------------------------
 # Where the player's dead and gatherings have made the ground hold belief, painted by the sim's own
 # sacred-ground strength (`tile_belief_weight`, [0,1), 0 below its adoption line -- the client restates
@@ -221,6 +188,8 @@ const SACRED_GROUND_FAINT_BLEND := 0.28
 const SACRED_GROUND_STRONG_BLEND := 0.95
 ## The legend's sample strengths (a fraction of the ramp), low -> high, and their words.
 const SACRED_GROUND_LEGEND_SAMPLES: Array[float] = [0.1, 0.5, 1.0]
+const MOISTURE_OVERLAY_KEY := OverlaySteps.MOISTURE
+const ELEVATION_OVERLAY_KEY := OverlaySteps.ELEVATION
 const SACRED_GROUND_LEGEND_LABELS: Array[String] = ["Faint", "Hallowed", "Strong"]
 const SACRED_GROUND_NONE_LABEL := "Not a sacred site"
 # --- DANGER overlays (Predators Phase 0) -------------------------------------------------------
@@ -649,7 +618,7 @@ const MIN_ZOOM_FACTOR := 1.0
 # (`map_preview`'s `map_max_zoom` state, which asserts it is sitting at this const).
 const MAX_ZOOM_FACTOR := 7.0
 const MOUSE_ZOOM_STEP := 0.2
-# One click of the on-screen zoom rail — also the RUNG SPACING of the ladder
+# One press of the small map's − or + — also the RUNG SPACING of the ladder
 # `zoom_step` snaps to (see it for why the rail is a ladder). Deliberately larger
 # than MOUSE_ZOOM_STEP (0.2) so a button press feels like a deliberate step, not a
 # nudge; promote to a config lever if it ever wants tuning.
@@ -825,15 +794,8 @@ static func apply_palette(p: Dictionary) -> void:
 	MILITARY_COLOR = p["MILITARY_COLOR"]
 	CRISIS_COLOR = p["CRISIS_COLOR"]
 	OVERLAY_FALLBACK_COLOR = p["OVERLAY_FALLBACK_COLOR"]
-	ELEVATION_LOW_COLOR = p["ELEVATION_LOW_COLOR"]
-	ELEVATION_MID_COLOR = p["ELEVATION_MID_COLOR"]
-	ELEVATION_HIGH_COLOR = p["ELEVATION_HIGH_COLOR"]
-	PASTURE_POOR_COLOR = p["PASTURE_POOR_COLOR"]
-	PASTURE_RICH_COLOR = p["PASTURE_RICH_COLOR"]
 	PASTURE_DEAD_COLOR = p["PASTURE_DEAD_COLOR"]
 	PASTURE_WATER_COLOR = p["PASTURE_WATER_COLOR"]
-	FORAGE_POOR_COLOR = p["FORAGE_POOR_COLOR"]
-	FORAGE_RICH_COLOR = p["FORAGE_RICH_COLOR"]
 	FORAGE_BARREN_COLOR = p["FORAGE_BARREN_COLOR"]
 	# --- derived ---
 	THREAT_OVERLAY_COLOR = HudStyle.THREAT_ACCENT
@@ -848,17 +810,11 @@ static func apply_palette(p: Dictionary) -> void:
 		"culture": CULTURE_COLOR,
 		"military": MILITARY_COLOR,
 		"crisis": CRISIS_COLOR,
-		"elevation": ELEVATION_HIGH_COLOR,
+		"elevation": OverlaySteps.DEFINITIONS[OverlaySteps.ELEVATION]["colors"].back(),
 		"moisture": Color(0.2, 0.65, 0.95, 1.0),
 		"province": Color(0.52, 0.64, 0.78, 1.0),
-		# The pasture channel paints through `_pasture_color` (a two-tone ramp plus two off-ramp barren
-		# tones), not a single-hue tint; this is the swatch any generic fallback path shows for it.
-		PASTURE_OVERLAY_KEY: PASTURE_RICH_COLOR,
-		# And the forage channel paints through `_forage_color` (a wheat→green ramp plus one barren
-		# tone) for the same reason; this is the swatch any generic fallback path shows for it. Without
-		# a row it fell to `OVERLAY_FALLBACK_COLOR`, so the minimap's legend button wore a blue that
-		# appears nowhere on the forage map.
-		FORAGE_OVERLAY_KEY: FORAGE_RICH_COLOR,
+		PASTURE_OVERLAY_KEY: OverlaySteps.DEFINITIONS[OverlaySteps.PASTURE]["colors"].back(),
+		FORAGE_OVERLAY_KEY: OverlaySteps.DEFINITIONS[OverlaySteps.FORAGE]["colors"].back(),
 		# Both danger channels ride the generic lerp path — empty tiles stay grid-colored, a qualifying
 		# herd glows (hunt-danger orange, threat red, so the two read apart).
 		HUNT_DANGER_OVERLAY_KEY: HUNT_DANGER_OVERLAY_COLOR,
@@ -1309,6 +1265,12 @@ var _fow_noise_amount: float = FOW_DEFAULT_NOISE_AMOUNT
 
 # 2D Minimap (owned by MinimapController — see ui/MinimapController.gd)
 var _minimap: MinimapController = null
+## The map view's own zoom and place, and what it writes over the land.
+var _map_camera: MapViewCamera = null
+var _map_marks: MapViewMarks = null
+var _overlay_steps := OverlaySteps.new()
+## A snapshot is re-asserting the painted channel, and publishes the legend itself.
+var _legend_held := false
 ## The selected band's animated trails layer (a child `Node2D` with its own `_draw`/`_process`, see
 ## `WorkTrailsLayer`). Created in `_ready`.
 var _work_trails: WorkTrailsLayer = null
@@ -1318,8 +1280,9 @@ var _living_land: LivingLandLayer = null
 var _living_marks: LivingLandMarks = null
 ## The selected band's kinds of work, for its panel: `{band, kinds, pinned}`, sent when any of them moves.
 signal work_groups_changed(data: Dictionary)
+## The map view (every known hex at once) opened or shut.
+signal map_view_toggled(open: bool)
 var _work_groups_sent := 0
-var _work_has_kinds := false
 ## The work overlay's highlight: the kind a panel group is looked at and the kind a press PINNED, and the
 ## eye's held state, which hides the whole overlay (arcs, trails, dots, marks, ring).
 var _work_hover_kind: String = HudWorkTrailsVocab.KIND_NONE
@@ -1327,7 +1290,9 @@ var _work_hover_kind: String = HudWorkTrailsVocab.KIND_NONE
 var _listed_places: Array = []
 const LISTED_PLACE_LINE := 3.0
 var _work_pinned_kind: String = HudWorkTrailsVocab.KIND_NONE
-var work_overlay_hidden: bool = false
+var work_overlay_hidden: bool:
+	get:
+		return not ClientSettings.is_map_toggle_on(MapToggles.WORK_OVERLAY) or map_view_open()
 # Primary player-band markers (owned by BandMarkerRenderer — see ui/BandMarkerRenderer.gd)
 var _band_markers: BandMarkerRenderer = null
 # Secondary markers — herds/food/sites (owned by SecondaryMarkerRenderer — see ui/SecondaryMarkerRenderer.gd)
@@ -1445,14 +1410,6 @@ const SHADER_INPUT_SECTIONS := [
 	SECTION_ROUTES,
 ]
 
-## Everything `MinimapController._rebuild_image` reads: the terrain id grid and the visibility
-## raster (the FoW *toggle* it tracks itself). Verified against that function rather than assumed —
-## the minimap image is a full-grid pixel loop, and a stale one is a visibly frozen map.
-const MINIMAP_INPUT_SECTIONS := [
-	SECTION_OVERLAY_TERRAIN,
-	SECTION_OVERLAY_VISIBILITY,
-]
-
 ## Cost breakdown of the LAST `display_snapshot`, published for `Main` to fold into its per-turn
 ## `[TurnProfile]` line. Inert (records nothing) unless profiling is on.
 var last_display_profile: TurnProfile = null
@@ -1504,13 +1461,19 @@ func _ready() -> void:
 	_places = PlacesLayer.new()
 	_places.setup(self)
 	add_child(_places)
+	_map_camera = MapViewCamera.new(self)
+	_map_camera.hex_picked.connect(_on_view_hex_picked)
+	_map_camera.close_asked.connect(close_map_view)
+	_map_marks = MapViewMarks.new()
+	_map_marks.setup(self, _minimap.model())
+	add_child(_map_marks)
 	_apply_ui_scale()
 	ClientSettings.changed.connect(_apply_ui_scale)
 	UiScaler.factor_changed.connect(_apply_ui_scale)
 	# A map-layer toggle (`MapToggles`) lives in the same store and is read live by its renderer, so
 	# any settings change just asks for a frame — a redraw, never a cache invalidation.
 	ClientSettings.changed.connect(queue_redraw)
-	# Note: the MinimapPanel node is created lazily from _minimap.update()
+	# Note: the small map is created lazily from _minimap.update()
 	# This allows Main.gd to set_hud_reference() before the minimap is created
 
 
@@ -1704,10 +1667,6 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 		terrain_overlay = PackedInt32Array(overlays.get("terrain", []))
 		_terrain.set_grid_terrain(terrain_overlay, grid_width, grid_height)
 		_update_biome_color_buffer()
-	# The minimap image is a full-grid pixel loop over exactly terrain + visibility, so bumping the
-	# version on a turn that moved neither only buys a redundant rebuild.
-	if dimensions_changed or SnapshotSections.any_changed(snapshot, MINIMAP_INPUT_SECTIONS):
-		_minimap.bump_data_version()
 	# Deliberately NOT gated, unlike the minimap beside it — and MEASURED, because "it is only a
 	# flag write" is true of this line and says nothing about what the flag costs.
 	#
@@ -1905,7 +1864,13 @@ func display_snapshot(snapshot: Dictionary) -> Dictionary:
 	_reset_deferred_overlays()
 	# BEFORE the legend: a listener that re-asserts a channel here wants the legend that follows to
 	# describe the channel it just re-asserted, not the cleared one.
+	# Steps cut from too few values are cut again from what this snapshot brought.
+	if not _overlay_steps.settled:
+		_overlay_steps.clear()
+	# One legend for the pair: the re-assert's own would be thrown away by the one that follows.
+	_legend_held = true
 	overlay_channels_ingested.emit()
+	_legend_held = false
 	_emit_overlay_legend()
 	_minimap.update()
 
@@ -2280,6 +2245,11 @@ func _draw() -> void:
 	var viewport_size := _get_adjusted_viewport_size()
 	_apply_view_clip(viewport_size)
 
+	if map_view_open():
+		_draw_map_view()
+		return
+	_map_marks.sync()
+
 	# Pre-compute hex point offsets for this radius (eliminates per-hex trig)
 	_update_hex_offset_cache(radius)
 
@@ -2460,6 +2430,7 @@ func _draw() -> void:
 	_band_overlays.flush_yield_labels()
 	# The places view follows this layout; it is a child, so it draws above everything above.
 	_places.sync()
+	_minimap.sync_view()
 
 	# Profiling output — same `[TurnProfile]` prefix and `label=ms` shape as the per-snapshot line,
 	# so one grep collects the whole client-side turn picture.
@@ -2544,10 +2515,6 @@ func set_culture_layer_highlight(layer_ids: PackedInt32Array, context_label: Str
 	queue_redraw()
 	_emit_overlay_legend()
 
-## The overlay picker's row was pressed. Only the pick is relayed; the channel itself is `set_overlay_channel`'s.
-func note_channel_picked(key: String) -> void:
-	overlay_channel_picked.emit(key)
-
 func set_overlay_channel(key: String) -> void:
 	# **BUILD A DEFERRED CHANNEL BEFORE ANYTHING ELSE LOOKS AT IT**, including the `overlay_channels`
 	# test below, which would otherwise refuse a channel this renderer has simply not built yet. It is
@@ -2563,6 +2530,7 @@ func set_overlay_channel(key: String) -> void:
 		_emit_overlay_legend()
 		return
 	if key == "":
+		_overlay_steps.clear()
 		active_overlay_key = ""
 		_invalidate_map_cache()  # Overlay changes require fresh cache render
 		queue_redraw()
@@ -2594,6 +2562,8 @@ func set_fow_enabled(enabled: bool) -> void:
 	# When enabling FoW, ensure we're in terrain view (no overlay)
 	if _fow_enabled and active_overlay_key != "" and OverlayChannels.paints(active_overlay_key):
 		active_overlay_key = ""
+	_overlay_steps.clear()
+	close_map_view()
 	_terrain.rebuild_shader_maps()  # refresh the blend-shader vis-map for the new FoW state
 	_living_land.refresh()
 	_invalidate_map_cache()  # FoW changes require fresh cache render
@@ -2675,7 +2645,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	# focused Control did not consume — a `LineEdit` uses printable keys and lets the rest fall
 	# through — so focus alone never starved these; and `event.keycode == KEY_C` was true for
 	# `Ctrl+C`, which re-centred the map while the player copied a save's name.
-	if event is InputEventKey and KeyboardArbiter.allows(_keyboard_owner(), KeyboardArbiter.CLASS_MAP_VIEW):
+	var view_keys := KeyboardArbiter.allows(_keyboard_owner(), KeyboardArbiter.CLASS_MAP_VIEW)
+	if view_keys and KeyboardArbiter.is_bare_key(event, KEY_M):
+		toggle_map_view()
+		_mark_input_handled()
+		return
+	if map_view_open():
+		if view_keys and (KeyboardArbiter.is_bare_key(event, KEY_EQUAL) or KeyboardArbiter.is_bare_key(event, KEY_KP_ADD)):
+			close_map_view()
+			_mark_input_handled()
+			return
+		if _map_camera.handle_input(event):
+			_mark_input_handled()
+			return
+	if event is InputEventKey and view_keys:
 		if KeyboardArbiter.is_bare_key(event, KEY_C):
 			_fit_map_to_view()
 			_mark_input_handled()
@@ -2852,8 +2835,10 @@ func reset_world_state() -> void:
 	_band_overlays.reset_world_state()
 	# The groups describe a band of the world we are leaving.
 	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
+	_overlay_steps.clear()
+	close_map_view()
+	_minimap.forget()
 	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE
-	work_overlay_hidden = false
 	_send_work_groups(HudConst.NO_BAND_ID, [])
 	if _work_trails != null:
 		_work_trails.set_trade({})
@@ -3016,10 +3001,9 @@ func _outline_hex_at(center: Vector2, radius: float, color: Color, width: float)
 ## will put it in the wrong place.
 ##
 ## Two marks, doing different jobs:
-##   * the HATCH says *this hex kills*, per hex, and needs room to be read as lines rather than tint —
-##     so it is gated on `TEMPERATURE_HATCH_MIN_RADIUS` and simply drops out at map scale;
+##   * the HATCH says *this hex kills*, per hex, and is drawn at every size, scaled with the hex;
 ##   * the CONTOUR says *the survival line runs HERE*, along every edge where a lethal hex meets a
-##     survivable one, and is what still carries the reading once the hatch is gone.
+##     survivable one.
 ##
 ## Lethality comes from `TileSurvivability`, the same authority the tile card's ⚠ climate chip
 ## reads — so the map and the card can never disagree — and the pass is silent until the sim has
@@ -3032,7 +3016,6 @@ func _draw_temperature_lethality(radius: float, origin: Vector2,
 		col_start: int, col_end: int, row_start: int, row_end: int) -> void:
 	if active_overlay_key != TEMPERATURE_OVERLAY_KEY or not TileSurvivability.has_model():
 		return
-	var draw_hatch: bool = radius >= TEMPERATURE_HATCH_MIN_RADIUS
 	for y in range(row_start, row_end):
 		for logical_x in range(col_start, col_end):
 			if not _wrap_horizontal and (logical_x < 0 or logical_x >= grid_width):
@@ -3041,15 +3024,14 @@ func _draw_temperature_lethality(radius: float, origin: Vector2,
 			if not _is_lethal_tile(data_x, y):
 				continue
 			var center: Vector2 = _hex_center(logical_x, y, radius, origin)
-			if draw_hatch:
-				_draw_lethal_hatch(center, radius)
+			_draw_lethal_hatch(center, radius)
 			_draw_lethal_contour(logical_x, y, center, radius)
 
 ## Does this tile's temperature fall outside the sim's survivable range? Absent readings are NOT
 ## lethal — a tile the world said nothing about is unknown, not deadly.
 func _is_lethal_tile(x: int, y: int) -> bool:
 	var key := Vector2i(x, y)
-	if not tile_temperature.has(key):
+	if not tile_temperature.has(key) or _is_unknown(x, y):
 		return false
 	return TileSurvivability.is_lethal(float(tile_temperature[key]))
 
@@ -3067,7 +3049,8 @@ func _draw_lethal_hatch(center: Vector2, radius: float) -> void:
 		var anchor: Vector2 = center + normal * offset
 		draw_line(anchor - TEMPERATURE_HATCH_DIRECTION * half_chord,
 			anchor + TEMPERATURE_HATCH_DIRECTION * half_chord,
-			TEMPERATURE_HATCH_COLOR, TEMPERATURE_HATCH_WIDTH)
+			TEMPERATURE_HATCH_COLOR,
+			TEMPERATURE_HATCH_WIDTH * minf(radius / TEMPERATURE_HATCH_MIN_RADIUS, 1.0))
 
 ## The survival LINE across one lethal hex: its own edge, wherever the neighbour across that edge is
 ## not lethal. Drawn per hex rather than traced as a path, so it needs no ordering and no join logic —
@@ -3298,7 +3281,7 @@ func _apply_visibility_to_info(info: Dictionary, x: int, y: int) -> Dictionary:
 
 ## Outside the map is the same dark as land never seen.
 func backdrop_color() -> Color:
-	return _fow_fog_fill_color
+	return unknown_fill()
 
 ## What remembered ground is multiplied by.
 func mist_tint() -> Color:
@@ -4628,12 +4611,6 @@ func _is_culture_layer_highlighted(layer_id: int) -> bool:
 		return true
 	return highlighted_culture_layer_set.has(layer_id)
 
-func _elevation_color(value: float) -> Color:
-	var t: float = clampf(value, 0.0, 1.0)
-	if t <= 0.5:
-		return ELEVATION_LOW_COLOR.lerp(ELEVATION_MID_COLOR, t * 2.0)
-	return ELEVATION_MID_COLOR.lerp(ELEVATION_HIGH_COLOR, (t - 0.5) * 2.0)
-
 func _desaturate_color(c: Color, factor: float) -> Color:
 	# Convert to grayscale luminance and blend back
 	var gray: float = c.r * 0.299 + c.g * 0.587 + c.b * 0.114
@@ -4660,8 +4637,13 @@ func _tile_color(x: int, y: int) -> Color:
 				# Light mist effect that preserves terrain recognition
 				return base_color.lerp(_fow_mist_color, _fow_mist_blend)
 			else:  # Unexplored - dark fog
-				return _fow_fog_fill_color
+				return unknown_fill()
 		return base_color
+	# An overlay says nothing about land nobody has seen.
+	if _is_unknown(x, y):
+		return unknown_fill()
+	if _overlay_steps.key == active_overlay_key or OverlaySteps.has(active_overlay_key):
+		return _stepped_color(x, y)
 	if active_overlay_key == TERRAIN_TAGS_OVERLAY_KEY:
 		var mask := _tag_mask_at(x, y)
 		if mask == 0:
@@ -4678,61 +4660,64 @@ func _tile_color(x: int, y: int) -> Color:
 			return muted.darkened(0.35)
 		var highlighted := GRID_COLOR.lerp(overlay_color, overlay_value)
 		return highlighted.lightened(0.12)
-	if active_overlay_key == "elevation":
-		var gradient_color: Color = _elevation_color(overlay_value)
-		var blend: float = clampf(overlay_value * 0.85 + 0.15, 0.0, 1.0)
-		return GRID_COLOR.lerp(gradient_color, blend)
-	if active_overlay_key == PASTURE_OVERLAY_KEY:
-		return _pasture_color(x, y, overlay_value)
-	if active_overlay_key == FORAGE_OVERLAY_KEY:
-		return _forage_color(x, y, overlay_value)
 	if active_overlay_key == SACRED_GROUND_OVERLAY_KEY:
 		return _sacred_ground_color(overlay_value)
-	if active_overlay_key == TEMPERATURE_OVERLAY_KEY:
-		# The FILL carries temperature alone. Whether this hex kills is drawn on top of it, by
-		# `_draw_temperature_lethality` — see the constants block.
-		return _temperature_ramp_color(overlay_value)
 	return GRID_COLOR.lerp(overlay_color, overlay_value)
 
-## Pasture overlay color for one tile. `normalized` is the tile's graze capacity as a fraction of the
-## map's RICHEST pasture (the native decoder scales it against the max, not min-max — see
-## `snapshot_dict`), so 1.0 is the best pasture on this map and 0.0 means NO pasture at all.
-##
-## Zero leaves the ramp: a tile that carries no pasture is a categorically different fact from a poor
-## one, and painting both dark would let the overlay lie about exactly the thing it exists to show.
-## Water is split out from dead land (Water terrain tag) because "the sea has no grass" is not a
-## finding — burying it in the same tone as a glacier would drown the real dead ground.
-func _pasture_color(x: int, y: int, normalized: float) -> Color:
-	if normalized <= 0.0:
-		if (_tag_mask_at(x, y) & PASTURE_WATER_TAG) != 0:
-			return PASTURE_WATER_COLOR
-		return PASTURE_DEAD_COLOR
-	return _pasture_ramp_color(normalized)
+## A hex as the small pictures paint it: the map's own colour, but deadly ground one dark tone.
+func _small_color(x: int, y: int) -> Color:
+	if active_overlay_key == TEMPERATURE_OVERLAY_KEY and TileSurvivability.has_model() \
+			and not _is_unknown(x, y) and _is_lethal_tile(x, y):
+		return DEADLY_TONE
+	return _tile_color(x, y)
 
-## The pasture ramp itself: the HUE carries the capacity (straw → grass). The barren tones sit OFF
-## this ramp entirely, so the map's poorest real pasture still reads unmistakably AS pasture without
-## any floor fudge. Shared by the map paint and the legend swatches, so they cannot drift apart.
-func _pasture_ramp_color(normalized_capacity: float) -> Color:
-	return PASTURE_POOR_COLOR.lerp(PASTURE_RICH_COLOR, clampf(normalized_capacity, 0.0, 1.0))
+## Is this hex unexplored? Never, with fog off.
+func _is_unknown(x: int, y: int) -> bool:
+	return _fow_enabled and _visibility_value_at(x, y) <= 0.0
 
-## Forage overlay color for one tile. `normalized` is the tile's human-food capacity as a fraction
-## of the map's RICHEST forage tile (the native decoder scales it against the max — see
-## `snapshot_dict`), so 1.0 is the best human-food land on this map and 0.0 means genuinely none.
-##
-## Twin of `_pasture_color`, but WATER is not an off-category: a coastal shelf with fishing
-## potential is a positive value and rides the ramp, so it lights up here where it is barren on the
-## pasture map. Only genuinely-zero tiles (deep ocean, glacier, lava) leave the ramp for the single
-## barren fill — the `x`/`y` are unused (no water/dead split), kept for the overlay-color signature.
-func _forage_color(_x: int, _y: int, normalized: float) -> Color:
-	if normalized <= 0.0:
-		return FORAGE_BARREN_COLOR
-	return _forage_ramp_color(normalized)
+## A hex of a stepped overlay (`OverlaySteps`). Pasture and forage have keys off the steps: ground
+## that carries none, and for pasture the sea. The temperature's deadly mark is drawn on top, by
+## `_draw_temperature_lethality`.
+func _stepped_color(x: int, y: int) -> Color:
+	# Asked once a hex a frame, so the common hex is answered with no further call.
+	if _overlay_steps.key != active_overlay_key:
+		_ensure_steps()
+	# The raw reading, in its own units: `_value_at` clamps to a fraction.
+	var raw: PackedFloat32Array = overlay_raw_channels.get(active_overlay_key, PackedFloat32Array())
+	var index := y * grid_width + x
+	var value := raw[index] if index < raw.size() else 0.0
+	if value <= 0.0:
+		if active_overlay_key == PASTURE_OVERLAY_KEY:
+			return PASTURE_WATER_COLOR if _is_water(x, y) else PASTURE_DEAD_COLOR
+		if active_overlay_key == FORAGE_OVERLAY_KEY:
+			return FORAGE_BARREN_COLOR
+	if active_overlay_key == ELEVATION_OVERLAY_KEY and _is_water(x, y):
+		return PASTURE_WATER_COLOR
+	return _overlay_steps.color_of(value) if _overlay_steps.slots else unknown_fill()
 
-## The forage ramp: HUE carries the capacity (wheat → leaf green). Kept a distinct green from the
-## pasture ramp so the two food webs read as different layers. Shared by the map paint and the
-## legend swatches, so they cannot drift apart.
-func _forage_ramp_color(normalized_capacity: float) -> Color:
-	return FORAGE_POOR_COLOR.lerp(FORAGE_RICH_COLOR, clampf(normalized_capacity, 0.0, 1.0))
+func _is_water(x: int, y: int) -> bool:
+	return (_tag_mask_at(x, y) & PASTURE_WATER_TAG) != 0
+
+## Cut the steps for the painted channel, once for as long as it stays on.
+func _ensure_steps() -> void:
+	if _overlay_steps.key == active_overlay_key or not OverlaySteps.has(active_overlay_key):
+		return
+	var raw := _overlay_raw_array(active_overlay_key)
+	var known := PackedFloat32Array()
+	for y in grid_height:
+		for x in grid_width:
+			var index := y * grid_width + x
+			if index >= raw.size() or _is_unknown(x, y):
+				continue
+			# The sea keeps the water colour, so it has no say in the height of the land.
+			if active_overlay_key == ELEVATION_OVERLAY_KEY and _is_water(x, y):
+				continue
+			known.append(raw[index])
+	_overlay_steps.build(active_overlay_key, known)
+
+func overlay_steps() -> OverlaySteps:
+	_ensure_steps()
+	return _overlay_steps
 
 ## Sacred-ground overlay colour for one tile: no tint at zero strength, else a violet wash from faint to
 ## strong. Shared by the map paint and the legend swatches so they cannot drift apart.
@@ -4741,24 +4726,6 @@ func _sacred_ground_color(weight: float) -> Color:
 		return GRID_COLOR
 	var blend := lerpf(SACRED_GROUND_FAINT_BLEND, SACRED_GROUND_STRONG_BLEND, clampf(weight, 0.0, 1.0))
 	return GRID_COLOR.lerp(HudStyle.BELIEF, blend)
-
-## The temperature ramp: five stops walked cold -> warm, `normalized` being the tile's reading placed
-## MIN-MAX within this map's own range (see the constants block for why min-max and not max-relative).
-## Shared by the map paint and the legend swatches, so a swatch can never name a colour the map does
-## not paint — the same contract `_pasture_ramp_color` holds.
-func _temperature_ramp_color(normalized: float) -> Color:
-	var value := clampf(normalized, TEMPERATURE_STOP_COLDEST, TEMPERATURE_STOP_HOTTEST)
-	if value <= TEMPERATURE_STOP_COOL:
-		return TEMPERATURE_COLDEST_COLOR.lerp(TEMPERATURE_COOL_COLOR,
-			inverse_lerp(TEMPERATURE_STOP_COLDEST, TEMPERATURE_STOP_COOL, value))
-	if value <= TEMPERATURE_STOP_TEMPERATE:
-		return TEMPERATURE_COOL_COLOR.lerp(TEMPERATURE_TEMPERATE_COLOR,
-			inverse_lerp(TEMPERATURE_STOP_COOL, TEMPERATURE_STOP_TEMPERATE, value))
-	if value <= TEMPERATURE_STOP_WARM:
-		return TEMPERATURE_TEMPERATE_COLOR.lerp(TEMPERATURE_WARM_COLOR,
-			inverse_lerp(TEMPERATURE_STOP_TEMPERATE, TEMPERATURE_STOP_WARM, value))
-	return TEMPERATURE_WARM_COLOR.lerp(TEMPERATURE_HOTTEST_COLOR,
-		inverse_lerp(TEMPERATURE_STOP_WARM, TEMPERATURE_STOP_HOTTEST, value))
 
 func _terrain_color_for_id(terrain_id: int) -> Color:
 	var colors := _get_terrain_colors()
@@ -4821,12 +4788,14 @@ func _tag_coverage_rows() -> Array:
 	var rows: Array = []
 	if terrain_tags_overlay.is_empty() or grid_width <= 0 or grid_height <= 0:
 		return rows
-	var total_tiles: int = grid_width * grid_height
+	var known := _known_indices()
+	var total_tiles: int = known.size()
 	if total_tiles <= 0:
 		return rows
 	var counts: Dictionary = {}
-	var limit: int = min(terrain_tags_overlay.size(), total_tiles)
-	for idx in range(limit):
+	for idx in known:
+		if idx >= terrain_tags_overlay.size():
+			continue
 		var mask: int = int(terrain_tags_overlay[idx])
 		if mask == 0:
 			continue
@@ -4885,7 +4854,7 @@ func _build_tag_legend() -> Dictionary:
 	return {
 		"key": "terrain_tags",
 		"title": "Terrain Tags",
-		"description": "Tiles blend colors for all active environmental tags.",
+		"description": "A hex with several features blends their colours.",
 		"rows": rows,
 		"stats": {
 			"tile_total": grid_width * grid_height,
@@ -4929,14 +4898,16 @@ func present_terrain_ids() -> PackedInt32Array:
 	return PackedInt32Array(ids)
 
 func _emit_overlay_legend() -> void:
+	if _legend_held:
+		return
 	emit_signal("overlay_legend_changed", _legend_for_current_view())
 
 func refresh_overlay_legend() -> void:
 	_emit_overlay_legend()
 
 ## The legend for whatever channel is active — the PULL side of `overlay_legend_changed`, which
-## carries the identical dict. The minimap's overlay picker renders its own copy of it and can open
-## long after the last push, so it needs to be able to ask.
+## carries the identical dict. The small map and the map view draw their own keys from it, long after
+## the last push at times.
 func current_overlay_legend() -> Dictionary:
 	return _legend_for_current_view()
 
@@ -4966,25 +4937,10 @@ func has_production_data() -> bool:
 func has_sacred_ground_data() -> bool:
 	return not tile_belief_weight.is_empty()
 
-## The tint a channel paints the map in — what the minimap's legend button wears as its face when the
-## channel has no icon of its own. A channel with no row takes `OVERLAY_FALLBACK_COLOR`, which is a
-## RAMP TARGET for an unknown wire channel and NOT a description of anything: a caller wearing this
-## as a readout must ask `has_overlay_color` / `paints_with_overlay_color` first, or it will state a
-## colour the map paints nowhere.
+## The tint a channel paints the map in. A channel with no row takes `OVERLAY_FALLBACK_COLOR`, a ramp
+## target for an unknown wire channel rather than a colour the map paints anywhere.
 func overlay_color_for(key: String) -> Color:
 	return OVERLAY_COLORS.get(key, OVERLAY_FALLBACK_COLOR)
-
-## Does this channel have a row of its OWN in `OVERLAY_COLORS` — i.e. is `overlay_color_for` handing
-## back that channel's real tint rather than the fallback? The channels painted through a path of
-## their own still answer `true` when their ramp climbs to a named colour (pasture, forage).
-func has_overlay_color(key: String) -> bool:
-	return OVERLAY_COLORS.has(key)
-
-## Does `_tile_color` paint this channel with its `OVERLAY_COLORS` value — the generic
-## `GRID_COLOR.lerp(overlay_color, value)`? False for exactly `SPECIAL_PAINT_OVERLAY_KEYS`, each of
-## which paints through a ramp or a blend of its own.
-func paints_with_overlay_color(key: String) -> bool:
-	return not SPECIAL_PAINT_OVERLAY_KEYS.has(key) and OverlayChannels.paints(key)
 
 func overlay_stats_for_key(key: String) -> Dictionary:
 	if key == "terrain_tags":
@@ -5016,6 +4972,10 @@ func _legend_for_current_view() -> Dictionary:
 		return _build_sacred_ground_legend()
 	if active_overlay_key == TEMPERATURE_OVERLAY_KEY:
 		return _build_temperature_legend()
+	if active_overlay_key == MOISTURE_OVERLAY_KEY:
+		return _build_moisture_legend()
+	if active_overlay_key == ELEVATION_OVERLAY_KEY:
+		return _build_elevation_legend()
 	if active_overlay_key == "culture" and not highlighted_culture_layer_set.is_empty():
 		var selection := _culture_selection_data()
 		if bool(selection.get("valid", false)):
@@ -5029,298 +4989,149 @@ func _legend_for_current_view() -> Dictionary:
 			return _build_scalar_overlay_legend("culture", normalized, raw, stats, context_label)
 	return _build_scalar_overlay_legend(active_overlay_key)
 
-## Legend for the PASTURE channel. It cannot use `_build_scalar_overlay_legend`, because that one
-## reports min/avg/max over EVERY tile — and here the map-wide minimum is 0 (the sea), which would
-## report the world's poorest pasture as "0" and say nothing about the ground that has none. So the
-## rows are: the barren tones (off-ramp, counted), then Poor/Average/Rich measured over the tiles
-## that ACTUALLY carry pasture. The map-wide standing stock (biomass ÷ capacity) rides in the
-## description — the "how eaten-down is it?" question the capacity ramp deliberately does not answer.
-func _build_pasture_legend() -> Dictionary:
-	var raw: PackedFloat32Array = _overlay_raw_array(PASTURE_OVERLAY_KEY)
-	var max_capacity: float = 0.0
-	for value in raw:
-		var capacity := float(value)
-		if is_finite(capacity):
-			max_capacity = maxf(max_capacity, capacity)
-
-	var pasture_min: float = INF
-	var pasture_max: float = 0.0
-	var pasture_sum: float = 0.0
-	var pasture_tiles: int = 0
-	var biomass_sum: float = 0.0
-	for entry in tile_graze.values():
-		var patch: Dictionary = entry
-		var capacity: float = float(patch.get("capacity", 0.0))
-		if capacity <= 0.0:
-			continue
-		pasture_tiles += 1
-		pasture_min = minf(pasture_min, capacity)
-		pasture_max = maxf(pasture_max, capacity)
-		pasture_sum += capacity
-		biomass_sum += float(patch.get("biomass", 0.0))
-
-	# Every land tile the map knows about, minus the ones carrying pasture = the DEAD ground. Water is
-	# excluded (its emptiness is not a finding), and it is counted off the Water terrain tag, which is
-	# server truth — the same test `_pasture_color` paints with, so the legend can't disagree with the map.
-	var water_tiles: int = 0
-	var land_tiles: int = 0
-	for y in grid_height:
-		for x in grid_width:
-			if (_tag_mask_at(x, y) & PASTURE_WATER_TAG) != 0:
-				water_tiles += 1
-			else:
-				land_tiles += 1
-	var dead_tiles: int = maxi(land_tiles - pasture_tiles, 0)
-
-	var description := "Graze capacity — the ANIMAL-edible stock (grass and browse; humans cannot digest it)."
-	if pasture_sum > 0.0:
-		description += "\nStanding stock %d%% of capacity across %d pasture tiles." % [
-			int(round(biomass_sum / pasture_sum * 100.0)), pasture_tiles
-		]
-
-	var rows: Array = []
-	if pasture_tiles == 0:
-		rows.append({
-			"color": PASTURE_DEAD_COLOR,
-			"label": "No pasture anywhere",
-			"value_text": "Awaiting graze telemetry",
-		})
-	else:
-		var avg_capacity: float = pasture_sum / float(pasture_tiles)
-		rows.append({
-			"color": _pasture_color_for_capacity(pasture_min, max_capacity),
-			"label": "Poorest pasture",
-			"value_text": _format_pasture_capacity(pasture_min),
-		})
-		rows.append({
-			"color": _pasture_color_for_capacity(avg_capacity, max_capacity),
-			"label": "Average pasture",
-			"value_text": _format_pasture_capacity(avg_capacity),
-		})
-		rows.append({
-			"color": _pasture_color_for_capacity(pasture_max, max_capacity),
-			"label": "Richest pasture",
-			"value_text": _format_pasture_capacity(pasture_max),
-		})
-	# Kept SHORT: the legend panel clips a long row label, and "the ground here carries no pasture at
-	# all" is the one row that must never be half-read.
-	rows.append({
-		"color": PASTURE_DEAD_COLOR,
-		"label": "Barren ground",
-		"value_text": "%d tiles" % dead_tiles,
-	})
-	rows.append({
-		"color": PASTURE_WATER_COLOR,
-		"label": "Water",
-		"value_text": "%d tiles" % water_tiles,
-	})
+## **The legend of a stepped overlay**: the colours on the map and what each covers (`OverlaySteps`, the
+## table the map paints from), and `rows`, the keys that stand off the steps. `ends` are the words for
+## the two ends of a channel whose figures mean little alone; without them the ends are the figures.
+func _stepped_legend(title: String, description: String, ends: Array, rows: Array) -> Dictionary:
+	var steps := overlay_steps()
+	var figures := steps.figures()
+	var unit := String(OverlaySteps.DEFINITIONS[steps.key]["unit"]) if not steps.is_empty() else ""
+	var lo := ""
+	var hi := ""
+	# A channel whose mark is short (`°`) wears it on both ends; the others name their unit once.
+	var mark := String(OverlaySteps.DEFINITIONS[steps.key].get("end_format", "")) if not steps.is_empty() else ""
+	var last := ""
+	if not figures.is_empty():
+		last = mark % figures.back() if mark != "" else "%s %s" % [figures.back(), unit]
+	if figures.size() > 1:
+		lo = mark % figures.front() if mark != "" else String(figures.front())
+		if not ends.is_empty():
+			lo = String(ends[0])
+			last = String(ends[1])
+	hi = last
 	return {
-		"key": PASTURE_OVERLAY_KEY,
-		"title": String(overlay_channel_labels.get(PASTURE_OVERLAY_KEY, "Pasture")),
+		"key": active_overlay_key,
+		"title": title,
 		"description": description,
+		"ramp": steps.used_colors(),
+		"ranges": steps.range_words(),
+		"figures": figures,
+		"unit": unit,
+		"ends": ends,
+		"lo": lo,
+		"hi": hi,
 		"rows": rows,
-		"stats": {
-			"min": (0.0 if pasture_tiles == 0 else pasture_min),
-			"max": pasture_max,
-			"avg": (0.0 if pasture_tiles == 0 else pasture_sum / float(pasture_tiles)),
-		},
+		"keys": rows,
 	}
 
-## The legend swatch for a given capacity: re-normalizes against the map's richest pasture exactly as
-## the decoder does for the map, then paints through the SAME ramp (`_pasture_ramp_color`).
-func _pasture_color_for_capacity(capacity: float, max_capacity: float) -> Color:
-	if max_capacity <= 0.0:
-		return PASTURE_DEAD_COLOR
-	return _pasture_ramp_color(capacity / max_capacity)
+## The known hexes as indices into the per-hex rasters.
+func _known_indices() -> PackedInt32Array:
+	var known := PackedInt32Array()
+	# The raster read straight: a call a hex costs milliseconds on a large world.
+	var seen := _visibility_array() if _fow_enabled else PackedFloat32Array()
+	for index in grid_width * grid_height:
+		if not _fow_enabled or (index < seen.size() and seen[index] > 0.0):
+			known.append(index)
+	return known
 
-func _format_pasture_capacity(capacity: float) -> String:
-	return "%.0f graze" % capacity
 
-## Legend for the TEMPERATURE channel (issue #614). It cannot use `_build_scalar_overlay_legend` for
-## the same reason pasture and forage cannot: that one reports Low/Average/High of a NORMALIZED
-## fraction, which here would name neither a degree nor — far worse — the THRESHOLD. The rows are the
-## map's real Coldest/Average/Warmest in °C, plus one row for the survivable range the sim enforces.
-##
-## **THE LETHAL ROW'S RANGE IS READ OFF `TileSurvivability`, NEVER WRITTEN HERE.** It is the sim's
-## published model, the same numbers the tile card's ⚠ climate chip is struck from; a legend
-## that transcribed them would be a second opinion able to drift from the map it is describing. Until
-## the model is published there is no row rather than an invented range.
-##
-## **THE LETHAL ROW'S SWATCH IS HATCHED, NOT A SOLID BLOCK.** It shipped solid on the reasoning that a
-## swatch is a flat `Color` and the description could carry the shape; on screen that read as *this
-## ground is painted solid red*, which the map paints nowhere. `OverlayLegend` grew a row-declared
-## swatch KIND for it (no channel is named there, and solid stays every other row's default), and this
-## row hands over the map pass's own colour and angle rather than restating them.
-func _build_temperature_legend() -> Dictionary:
-	var raw: PackedFloat32Array = _overlay_raw_array(TEMPERATURE_OVERLAY_KEY)
-	var coldest: float = INF
-	var warmest: float = -INF
-	var total: float = 0.0
-	var counted: int = 0
-	for value in raw:
-		var reading := float(value)
-		if not is_finite(reading):
+func _mean_of(raw: PackedFloat32Array, positive_only: bool) -> float:
+	var total := 0.0
+	var counted := 0
+	for index in _known_indices():
+		if index < raw.size() and is_finite(raw[index]) and (not positive_only or raw[index] > 0.0):
+			total += raw[index]
+			counted += 1
+	return total / float(counted) if counted > 0 else 0.0
+
+## Legend for the PASTURE channel: the steps, then the ground with none of it and the water, counted.
+## The standing stock (biomass over capacity) rides in the description.
+func _build_pasture_legend() -> Dictionary:
+	var capacity_sum := 0.0
+	var biomass_sum := 0.0
+	var pasture_hexes := 0
+	for tile: Vector2i in tile_graze:
+		var patch: Dictionary = tile_graze[tile]
+		var capacity := float(patch.get("capacity", 0.0))
+		if capacity <= 0.0 or _is_unknown(tile.x, tile.y):
 			continue
-		coldest = minf(coldest, reading)
-		warmest = maxf(warmest, reading)
-		total += reading
-		counted += 1
+		pasture_hexes += 1
+		capacity_sum += capacity
+		biomass_sum += float(patch.get("biomass", 0.0))
+	var water := 0
+	var land := 0
+	for index in _known_indices():
+		if (_tag_mask_at(index % grid_width, index / grid_width) & PASTURE_WATER_TAG) != 0:
+			water += 1
+		else:
+			land += 1
+	var description := "Graze capacity, the food animals can eat from the land."
+	if capacity_sum > 0.0:
+		description += "\nAverage %.0f graze. Standing stock %d%% of capacity across %d pasture hexes." % [
+			capacity_sum / float(pasture_hexes), int(round(biomass_sum / capacity_sum * 100.0)), pasture_hexes]
+	return _stepped_legend(String(overlay_channel_labels.get(PASTURE_OVERLAY_KEY, "Pasture")), description, [], [
+			{"color": PASTURE_DEAD_COLOR, "label": "Barren", "value_text": "",
+				"tip": "Barren ground: %s" % _counted(maxi(land - pasture_hexes, 0), "hex", "hexes")},
+			{"color": PASTURE_WATER_COLOR, "label": "Water", "value_text": "", "tip": "Water: %s" % _counted(water, "hex", "hexes")},
+		])
 
+## Legend for the TEMPERATURE channel: the steps in degrees, and the deadly ground's hatched key,
+## whose range is the sim's own (`TileSurvivability`) and absent until it is published.
+func _build_temperature_legend() -> Dictionary:
+	var steps := overlay_steps()
 	var rows: Array = []
-	if counted == 0:
-		rows.append({
-			"color": TEMPERATURE_COLDEST_COLOR,
-			"label": "No readings",
-			"value_text": "Awaiting tile telemetry",
-		})
-	else:
-		var average: float = total / float(counted)
-		var span: float = warmest - coldest
-		rows.append({
-			"color": _temperature_ramp_color(TEMPERATURE_STOP_COLDEST),
-			"label": "Coldest",
-			"value_text": _format_temperature(coldest),
-		})
-		rows.append({
-			"color": _temperature_color_for_reading(average, coldest, span),
-			"label": "Average",
-			"value_text": _format_temperature(average),
-		})
-		rows.append({
-			"color": _temperature_ramp_color(TEMPERATURE_STOP_HOTTEST),
-			"label": "Warmest",
-			"value_text": _format_temperature(warmest),
-		})
 	if TileSurvivability.has_model():
-		# **THE SWATCH IS HATCHED, BECAUSE THE MAP'S MARK IS.** It wore a solid crimson block first,
-		# which made the legend name a fill the map never paints — a row that is individually
-		# defensible and misleading in composite, i.e. the same defect class as a `Temperate` chip on
-		# ground that kills. The colour and the ANGLE handed over here are the very constants
-		# `_draw_lethal_hatch` and `_draw_lethal_contour` draw with, never transcriptions, so the
-		# swatch cannot drift into a second red or a second angle (the `_pasture_ramp_color` rule).
 		rows.append({
-			"color": TEMPERATURE_HATCH_COLOR,
+			"color": steps.colors()[0] if steps.key != "" else unknown_fill(),
+			"small_color": DEADLY_TONE,
 			"swatch_kind": OverlayLegend.SWATCH_KIND_HATCHED,
 			"hatch_color": TEMPERATURE_HATCH_COLOR,
 			"hatch_direction": TEMPERATURE_HATCH_DIRECTION,
 			"edge_color": TEMPERATURE_CONTOUR_COLOR,
-			"label": "Lethal",
-			"value_text": TEMPERATURE_LETHAL_RANGE_FORMAT % [
+			"label": "Deadly",
+			"value_text": "",
+			"tip": TEMPERATURE_LETHAL_RANGE_FORMAT % [
 				TileSurvivability.survivable_min(), TileSurvivability.survivable_max()],
 		})
-	return {
-		"key": TEMPERATURE_OVERLAY_KEY,
-		"title": String(overlay_channel_labels.get(TEMPERATURE_OVERLAY_KEY, TEMPERATURE_OVERLAY_LABEL)),
-		"description": TEMPERATURE_OVERLAY_DESCRIPTION,
-		"rows": rows,
-		"stats": {
-			"min": (0.0 if counted == 0 else coldest),
-			"max": (0.0 if counted == 0 else warmest),
-			"avg": (0.0 if counted == 0 else total / float(counted)),
-		},
-	}
-
-## The legend swatch for a real reading: places it MIN-MAX within the map's range exactly as
-## `_build_temperature_channel` does for the map, then paints it through the SAME ramp — so a swatch
-## can never name a colour the map paints nowhere.
-func _temperature_color_for_reading(reading: float, coldest: float, span: float) -> Color:
-	if span <= 0.0:
-		return _temperature_ramp_color(TEMPERATURE_STOP_COLDEST)
-	return _temperature_ramp_color((reading - coldest) / span)
+	var description := "%s\nAverage %s." % [TEMPERATURE_OVERLAY_DESCRIPTION,
+		_format_temperature(_mean_of(_overlay_raw_array(TEMPERATURE_OVERLAY_KEY), false))]
+	return _stepped_legend(String(overlay_channel_labels.get(TEMPERATURE_OVERLAY_KEY, TEMPERATURE_OVERLAY_LABEL)),
+		description, [], rows)
 
 func _format_temperature(reading: float) -> String:
 	return TEMPERATURE_DEGREES_FORMAT % reading
 
-## Legend for the FORAGE channel — the human-food twin of `_build_pasture_legend`. It cannot use
-## `_build_scalar_overlay_legend` for the same reason pasture can't: the map-wide minimum is 0 (every
-## barren tile — deep ocean/glacier/lava), which would report the world's poorest forage as "0". So
-## the rows are Poorest/Average/Richest measured over the tiles that ACTUALLY carry human food, then
-## the barren "No forage" count. The description carries the honest gathering-sites sub-count — the
-## tiles you can actually work today, a subset of the potential — so the ramp reads as POTENTIAL
-## without pretending the rest of the land is worthless.
+## Legend for the FORAGE channel. Gathering sites, the hexes that can be worked today, ride in the
+## description.
 func _build_forage_legend() -> Dictionary:
-	var raw: PackedFloat32Array = _overlay_raw_array(FORAGE_OVERLAY_KEY)
-	var max_capacity: float = 0.0
-	for value in raw:
-		var capacity := float(value)
-		if is_finite(capacity):
-			max_capacity = maxf(max_capacity, capacity)
+	var forage_hexes := 0
+	for tile: Vector2i in tile_forage:
+		if float(tile_forage[tile]) > 0.0 and not _is_unknown(tile.x, tile.y):
+			forage_hexes += 1
+	var sites := 0
+	for site: Dictionary in food_sites:
+		if not _is_unknown(int(site.get("x", -1)), int(site.get("y", -1))):
+			sites += 1
+	var barren := maxi(_known_indices().size() - forage_hexes, 0)
+	var description := "The food people can gather here: seeds, nuts, tubers, fruit and fish."
+	description += "\nAverage %.0f food. Gathering sites: %d hexes." % [
+		_mean_of(_overlay_raw_array(FORAGE_OVERLAY_KEY), true), sites]
+	return _stepped_legend(String(overlay_channel_labels.get(FORAGE_OVERLAY_KEY, "Forage")), description,
+		[], [
+			{"color": FORAGE_BARREN_COLOR, "label": "Barren", "value_text": "",
+				"tip": "No forage: %s" % _counted(barren, "hex", "hexes")},
+		])
 
-	var forage_min: float = INF
-	var forage_max: float = 0.0
-	var forage_sum: float = 0.0
-	var forage_tiles: int = 0
-	for entry in tile_forage.values():
-		var capacity: float = float(entry)
-		if capacity <= 0.0:
-			continue
-		forage_tiles += 1
-		forage_min = minf(forage_min, capacity)
-		forage_max = maxf(forage_max, capacity)
-		forage_sum += capacity
+## Moisture and elevation are only ever shares of the world, so their ends are words.
+func _build_moisture_legend() -> Dictionary:
+	return _stepped_legend("Moisture", String(overlay_channel_descriptions.get(MOISTURE_OVERLAY_KEY, "")),
+		["Dry", "Wet"], [])
 
-	# Every tile the map knows about, minus the ones carrying human food = the barren ground (deep
-	# ocean, glacier, lava). Unlike pasture there is no water/land split here — coastal shelves carry
-	# forage and ride the ramp, so "water" is not an off-category; only genuinely-zero tiles are.
-	var total_tiles: int = maxi(grid_width, 0) * maxi(grid_height, 0)
-	var barren_tiles: int = maxi(total_tiles - forage_tiles, 0)
-
-	var description := "The HUMAN-edible potential of this land — seeds, nuts, tubers, fruit, and fish."
-	# Gathering sites = the tiles you can actually forage today (a subset of the potential above).
-	description += "\nGathering sites: %d tiles." % food_sites.size()
-
-	var rows: Array = []
-	if forage_tiles == 0:
-		rows.append({
-			"color": FORAGE_BARREN_COLOR,
-			"label": "No forage anywhere",
-			"value_text": "Awaiting forage telemetry",
-		})
-	else:
-		var avg_capacity: float = forage_sum / float(forage_tiles)
-		rows.append({
-			"color": _forage_color_for_capacity(forage_min, max_capacity),
-			"label": "Poorest forage",
-			"value_text": _format_forage_capacity(forage_min),
-		})
-		rows.append({
-			"color": _forage_color_for_capacity(avg_capacity, max_capacity),
-			"label": "Average forage",
-			"value_text": _format_forage_capacity(avg_capacity),
-		})
-		rows.append({
-			"color": _forage_color_for_capacity(forage_max, max_capacity),
-			"label": "Richest forage",
-			"value_text": _format_forage_capacity(forage_max),
-		})
-	# Kept SHORT (the legend panel clips). Deep ocean, glacier and lava — the only ground that truly
-	# yields no human food.
-	rows.append({
-		"color": FORAGE_BARREN_COLOR,
-		"label": "No forage",
-		"value_text": "%d tiles" % barren_tiles,
-	})
-	return {
-		"key": FORAGE_OVERLAY_KEY,
-		"title": String(overlay_channel_labels.get(FORAGE_OVERLAY_KEY, "Forage")),
-		"description": description,
-		"rows": rows,
-		"stats": {
-			"min": (0.0 if forage_tiles == 0 else forage_min),
-			"max": forage_max,
-			"avg": (0.0 if forage_tiles == 0 else forage_sum / float(forage_tiles)),
-		},
-	}
-
-## Legend swatch for a given forage capacity: re-normalizes against the map's richest patch exactly
-## as the decoder does for the map, then paints through the SAME ramp (`_forage_ramp_color`).
-func _forage_color_for_capacity(capacity: float, max_capacity: float) -> Color:
-	if max_capacity <= 0.0:
-		return FORAGE_BARREN_COLOR
-	return _forage_ramp_color(capacity / max_capacity)
-
-func _format_forage_capacity(capacity: float) -> String:
-	return "%.0f food" % capacity
+func _build_elevation_legend() -> Dictionary:
+	return _stepped_legend("Elevation", String(overlay_channel_descriptions.get(ELEVATION_OVERLAY_KEY, "")),
+		["Coast", "Peaks"], [
+			{"color": PASTURE_WATER_COLOR, "label": "Water", "value_text": ""},
+		])
 
 func _build_terrain_legend() -> Dictionary:
 	var present_ids: PackedInt32Array = present_terrain_ids()
@@ -5342,15 +5153,19 @@ func _build_terrain_legend() -> Dictionary:
 		return {
 			"key": "terrain",
 			"title": "Terrain Types",
-			"description": "Biome palette applied directly to tiles.",
+			"description": "Biome palette applied directly to hexes.",
 			"rows": fallback_rows,
 			"stats": {},
 		}
 	# Count tiles per present biome in a single pass over the cached terrain ids.
 	var counts: Dictionary = {}
-	for raw_id in _terrain.cached_terrain_ids():
-		var counted_id := int(raw_id)
-		counts[counted_id] = int(counts.get(counted_id, 0)) + 1
+	var ids := _terrain.cached_terrain_ids()
+	for index in _known_indices():
+		if index < ids.size():
+			var counted_id := int(ids[index])
+			counts[counted_id] = int(counts.get(counted_id, 0)) + 1
+	var known_ids: Array = counts.keys()
+	known_ids.sort()
 	var labels := _get_terrain_labels()
 	# **THE KEY SHOWS WHAT THE MAP IS ACTUALLY DRAWN WITH.** With terrain textures on, a flat colour
 	# swatch names a biome the player cannot match to anything on screen — the hexes are painted art,
@@ -5360,7 +5175,7 @@ func _build_terrain_legend() -> Dictionary:
 	# answers `null` for any id the atlas has no layer for, which `OverlayLegend` falls back from.
 	var textured: bool = _terrain.get_terrain_textures_enabled()
 	var rows: Array = []
-	for id in present_ids:
+	for id in known_ids:
 		var label := ""
 		if terrain_palette.has(id):
 			label = str(terrain_palette[id])
@@ -5371,17 +5186,26 @@ func _build_terrain_legend() -> Dictionary:
 			"color": _terrain_color_for_id(id),
 			"texture": _terrain.hex_texture_for(id) if textured else null,
 			"label": label,
-			"value_text": "%d tiles" % tile_count,
+			"value_text": _counted(tile_count, "hex", "hexes"),
 			# Numeric tile count so a consumer can sort by count without parsing value_text.
 			"count": tile_count,
 		})
 	return {
 		"key": "terrain",
 		"title": "Terrain Types",
-		"description": "Biomes present on this map (%d)." % present_ids.size(),
+		"description": "Land you know (%d kinds)." % known_ids.size(),
 		"rows": rows,
 		"stats": {},
 	}
+
+func _known_only(values: PackedFloat32Array) -> PackedFloat32Array:
+	if not _fow_enabled:
+		return values
+	var out := PackedFloat32Array()
+	for index in _known_indices():
+		if index < values.size():
+			out.append(values[index])
+	return out
 
 func _build_scalar_overlay_legend(
 		key: String,
@@ -5402,7 +5226,7 @@ func _build_scalar_overlay_legend(
 		raw = _overlay_raw_array(key)
 	var stats: Dictionary = stats_override
 	if stats_override.is_empty():
-		stats = _overlay_stats(normalized, raw)
+		stats = _overlay_stats(_known_only(normalized), _known_only(raw))
 	var overlay_color: Color = OVERLAY_COLORS.get(key, OVERLAY_FALLBACK_COLOR)
 	var label: String = String(overlay_channel_labels.get(key, key.capitalize()))
 	var description: String = String(overlay_channel_descriptions.get(key, ""))
@@ -5721,10 +5545,17 @@ func _build_sacred_ground_channel() -> void:
 	_add_overlay_channel(SACRED_GROUND_OVERLAY_KEY, plane, plane,
 		SACRED_GROUND_OVERLAY_LABEL, SACRED_GROUND_OVERLAY_DESCRIPTION)
 
+static func _counted(count: int, one: String, many: String) -> String:
+	return "%d %s" % [count, one if count == 1 else many]
+
 ## Legend for the SACRED SITE channel: ramp samples, each painted through `_sacred_ground_color`, plus
 ## the neutral "no tint" row. No min/avg/max -- the channel's zero is categorical, not "low".
 func _build_sacred_ground_legend() -> Dictionary:
-	var rows: Array = []
+	var places := 0
+	for tile: Vector2i in tile_belief_weight:
+		if float(tile_belief_weight[tile]) > 0.0 and not _is_unknown(tile.x, tile.y):
+			places += 1
+	var rows: Array = [{"color": HudStyle.BELIEF, "label": _counted(places, "place", "places"), "value_text": ""}]
 	for i in SACRED_GROUND_LEGEND_SAMPLES.size():
 		rows.append({
 			"color": _sacred_ground_color(SACRED_GROUND_LEGEND_SAMPLES[i]),
@@ -5959,6 +5790,9 @@ func _update_layout_metrics() -> void:
 	var radius_from_width: float = fitted.x / base_bounds.size.x
 	var radius_from_height: float = fitted.y / base_bounds.size.y
 	base_hex_radius = max(radius_from_width, radius_from_height)
+	if map_view_open():
+		_map_camera.apply_metrics()
+		return
 	last_hex_radius = clamp(base_hex_radius * zoom_factor, base_hex_radius * MIN_ZOOM_FACTOR, base_hex_radius * MAX_ZOOM_FACTOR)
 	var scaled_bounds := Rect2(base_bounds.position * last_hex_radius, base_bounds.size * last_hex_radius)
 	last_map_size = scaled_bounds.size
@@ -5975,11 +5809,13 @@ func _update_layout_metrics() -> void:
 ## wrapped. `_draw` and the living land's frame both read `last_hex_radius` / `last_origin` after it.
 func settle_layout() -> void:
 	_update_layout_metrics()
+	if map_view_open():
+		return
 	_clamp_pan_offset()
 	last_origin = last_base_origin + pan_offset
 
 func _clamp_pan_offset() -> void:
-	if last_map_size.x <= 0.0 or last_map_size.y <= 0.0:
+	if map_view_open() or last_map_size.x <= 0.0 or last_map_size.y <= 0.0:
 		return
 	# When horizontal wrapping is enabled, X pans infinitely (wraps around); this only keeps the value
 	# reasonable. The Y axis still clamps (the poles are boundaries).
@@ -6031,6 +5867,10 @@ func _view_clear() -> Rect2:
 ## units. **The map does not move for it**: only the next centring, zoom or pan uses the new area.
 func set_clear_rect(clear: Rect2, covers: Array[Rect2] = [], frame := Rect2()) -> void:
 	_covers = covers
+	# The map view has its own room; the HUD says the clear area again once it shuts.
+	if map_view_open():
+		queue_redraw()
+		return
 	if clear == _clear_canvas and frame == _frame_canvas:
 		return
 	# The layout for a new window size is still arriving: the held point is put back after the last of it.
@@ -6101,6 +5941,9 @@ func _on_window_resized() -> void:
 	if pixels == _window_pixels:
 		return
 	_window_pixels = pixels
+	# The map view holds the player's own place itself (`MapViewCamera.restore`).
+	if map_view_open():
+		return
 	if grid_width <= 0 or grid_height <= 0 or last_hex_radius <= 0.0:
 		return
 	if _resize_frames == 0:
@@ -6238,7 +6081,8 @@ func _compute_bounds(radius: float) -> Rect2:
 	return Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x, max_y - min_y))
 
 func _point_to_offset(point: Vector2) -> Vector2i:
-	return _offset_at(point, last_hex_radius, last_origin)
+	var hex := _offset_at(point, last_hex_radius, last_origin)
+	return _map_camera.drawn_hex(point, hex) if map_view_open() else hex
 
 ## `_point_to_offset` against an explicit layout, so the playtest report can resolve a stroke against the
 ## layout captured when F1 was pressed rather than whatever the map has done since.
@@ -6280,9 +6124,10 @@ func _process(delta: float) -> void:
 	if mouse_pan_active and mouse_pan_button != -1 and not Input.is_mouse_button_pressed(mouse_pan_button):
 		mouse_pan_active = false
 		mouse_pan_button = -1
-	if _resize_frames == 0:
+	var viewing := map_view_open()
+	if _resize_frames == 0 and not viewing:
 		_see_centre()
-	if _resize_frames > 0:
+	if _resize_frames > 0 and not viewing:
 		_resize_frames -= 1
 		if _resize_frames == 0:
 			_restore_resize_anchor()
@@ -6298,6 +6143,10 @@ func _process(delta: float) -> void:
 			Input.get_action_strength("map_pan_right", true) - Input.get_action_strength("map_pan_left", true),
 			Input.get_action_strength("map_pan_down", true) - Input.get_action_strength("map_pan_up", true)
 		)
+		if viewing:
+			if Input.is_action_pressed("map_zoom_in", true):
+				close_map_view()
+			return
 		if pan_input != Vector2.ZERO:
 			if pan_input.length_squared() > 1.0:
 				pan_input = pan_input.normalized()
@@ -6355,6 +6204,10 @@ func set_modal_menu_open(open: bool) -> void:
 ## Callable(map_view, "set_targeting")), so a rename would silently do nothing rather than error.
 func set_targeting(info: Dictionary) -> void:
 	_annotations.set_targeting(info)
+	var aiming := _annotations.is_targeting_active()
+	if aiming:
+		close_map_view()
+	aiming_changed.emit(aiming)
 	queue_redraw()
 
 ## SECONDARY-SLOT PASS-THROUGHS. `BandOverlayRenderer` docks its worked-source marks to the slot a
@@ -6607,7 +6460,7 @@ func _apply_zoom(delta_zoom: float, pivot: Vector2) -> void:
 	# cases early-returned above), so the readout only updates on a real change.
 	emit_signal("zoom_changed", zoom_factor)
 
-## Public zoom API — the on-screen zoom rail. `direction` is +1 (in) / -1 (out); the
+## Public zoom API — the small map's − and +. `direction` is +1 (in) / -1 (out); the
 ## pivot is the map center so button-zoom doesn't drift the view. It still expresses
 ## its move as a delta through `_apply_zoom`, so there is exactly one map-zoom code
 ## path (the `set_zoom_factor` idiom).
@@ -6632,6 +6485,11 @@ func _apply_zoom(delta_zoom: float, pivot: Vector2) -> void:
 ## a short one. At either limit the delta is 0 and `_apply_zoom`'s `is_zero_approx`
 ## early-out makes the click a clean no-op, with no spurious `zoom_changed`.
 func zoom_step(direction: int) -> void:
+	# From the map view, zooming in only shuts it; there is nothing further out.
+	if map_view_open():
+		if direction > 0:
+			close_map_view()
+		return
 	var rungs: float = (zoom_factor - MIN_ZOOM_FACTOR) / ZOOM_BUTTON_STEP
 	# The epsilon nudges an on-rung value off the floor/ceil boundary in the direction of
 	# travel, so "already on a rung" advances a whole rung instead of returning itself.
@@ -6648,6 +6506,7 @@ func zoom_step(direction: int) -> void:
 ## exactly as they do for a wheel/rail zoom. Used to seat the startup zoom on a new
 ## world reveal; a no-op when already at the target (the delta early-returns).
 func set_zoom_factor(target: float) -> void:
+	close_map_view()
 	var clamped: float = clamp(target, MIN_ZOOM_FACTOR, MAX_ZOOM_FACTOR)
 	_apply_zoom(clamped - zoom_factor, _viewport_center_pivot())
 
@@ -6655,8 +6514,7 @@ func _viewport_center_pivot() -> Vector2:
 	# Local coords (matches _apply_zoom's pivot space): the middle of what the player can see.
 	return _view_clear().get_center()
 
-## Public alias for the fit-to-view action (the `C` hotkey), so the zoom rail's
-## `⊡` button and Main's wiring can call it without reaching a private method.
+## Public alias for the fit-to-view action (the `C` hotkey).
 func fit_to_view() -> void:
 	_fit_map_to_view()
 
@@ -6721,12 +6579,17 @@ func _ensure_input_actions() -> void:
 	KeyboardArbiter.ensure_action_bindings(KeyboardArbiter.CLASS_MAP_MOTION)
 
 func _fit_map_to_view() -> void:
+	close_map_view()
 	_map_moved = true
 	_cancel_glide()
 	_drop_pan_slack()
 	zoom_factor = 1.0
 	pan_offset = Vector2.ZERO
 	_update_layout_metrics()
+	# Round a wrapped world the middle may be land nobody has seen: stand the known land there instead.
+	if _wrap_horizontal and _fow_enabled and _explored_bounds_world.size.x > 0:
+		var middle := _explored_bounds_world.get_center().x * last_hex_radius
+		pan_offset.x = _view_clear().get_center().x - last_base_origin.x - middle
 	_clamp_pan_offset()
 	# Mirror _apply_zoom: the fit changes last_hex_radius, so the cached terrain
 	# render must be dropped too or the map keeps drawing at the pre-fit zoom while
@@ -6810,7 +6673,7 @@ func _draw_hex_grid_overlay(radius: float, origin: Vector2, col_start: int, col_
 
 # --- End Terrain Texture System ---
 
-# --- 2D Minimap System (uses shared MinimapPanel) ---
+# --- The small map and the map view (`MinimapController`) ---
 
 ## Set reference to HUD layer for minimap integration.
 ## Must be called before the minimap is first created (lazily on the first
@@ -6893,12 +6756,9 @@ func _update_work_overlay(_radius: float) -> void:
 	var band: Dictionary = _band_overlays.selected_band()
 	_send_work_groups(int(band.get("entity", HudConst.NO_BAND_ID)), kinds)
 
-## Whether the overlay has any kind of work to show, which is when the eye has something to hide.
-func has_work_overlay() -> bool:
-	return _work_has_kinds
+
 
 func _send_work_groups(band_entity: int, kinds: Array) -> void:
-	_work_has_kinds = not kinds.is_empty()
 	var data := {"band": band_entity, "kinds": kinds, "pinned": _work_pinned_kind}
 	var seen := data.hash()
 	if seen == _work_groups_sent:
@@ -7037,11 +6897,10 @@ func hover_info(tile: Vector2i) -> Dictionary:
 func hovered_tile() -> Vector2i:
 	return _hovered_tile
 
-## Forget the pinned and looked-at kind and the held-hidden state.
+## Forget the pinned and looked-at kind.
 func _clear_work_overlay_choice() -> void:
 	_work_hover_kind = HudWorkTrailsVocab.KIND_NONE
 	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE
-	work_overlay_hidden = false
 
 ## Light `kind_id`'s places while its group is looked at; `KIND_NONE` lets go.
 func hover_work_kind(kind_id: String) -> void:
@@ -7051,11 +6910,6 @@ func hover_work_kind(kind_id: String) -> void:
 ## Hold `kind_id`'s places lit, or let go of them where they are already held.
 func pin_work_kind(kind_id: String) -> void:
 	_work_pinned_kind = HudWorkTrailsVocab.KIND_NONE if _work_pinned_kind == kind_id else kind_id
-	queue_redraw()
-
-## The eye: the whole work overlay is hidden while it is held.
-func hold_work_overlay_hidden(held: bool) -> void:
-	work_overlay_hidden = held
 	queue_redraw()
 
 ## Sum the registered reservations into the four per-edge totals.
@@ -7084,6 +6938,7 @@ const GLIDE_SETTLE_FRAMES := 2
 func focus_on_tile(col: int, row: int, focus_point: Vector2 = NO_FOCUS_POINT) -> void:
 	if grid_width == 0 or grid_height == 0:
 		return
+	close_map_view()
 	if last_hex_radius <= 0:
 		return
 	var target_col := col
@@ -7149,6 +7004,7 @@ func show_belief_place(col: int, row: int, holder_entity: int) -> void:
 ## `note_selection_occupant` then closed the verb the press had just opened: Split, Scout and
 ## Trade all did nothing. The hex is already selected, so there is nothing to select; only centre it.
 func focus_and_select_tile(col: int, row: int) -> void:
+	close_map_view()
 	_map_moved = false
 	if Vector2i(col, row) != selected_tile:
 		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
@@ -7180,6 +7036,7 @@ func _hex_box_inside(centre: Vector2, area: Rect2) -> bool:
 ## Select a tile as a click would, and bring it into the area the player can see only when it is not wholly inside it (a pick
 ## from the "Shared sites" screen must not shove a hex that is already in view). A move centres the hex in that area.
 func select_and_reveal_tile(col: int, row: int, clear: Rect2 = Rect2()) -> void:
+	close_map_view()
 	_map_moved = false
 	if Vector2i(col, row) != selected_tile:
 		handle_hex_click(col, row, MOUSE_BUTTON_LEFT)
@@ -7198,5 +7055,82 @@ func places_view_active() -> bool:
 
 func places_layer() -> PlacesLayer:
 	return _places
+
+## The held overlay, which the small map, the map view and the Inspector share. Null before the first
+## snapshot.
+func overlay_choice() -> OverlayChoice:
+	return _minimap.choice
+
+## **THE MAP VIEW**: the map zoomed out to all the known land (`MapViewCamera`).
+func open_map_view() -> void:
+	# Not while a command is being aimed: the order is chosen on the map itself.
+	if map_view_open() or grid_width <= 0 or grid_height <= 0 or _annotations.is_targeting_active():
+		return
+	_cancel_glide()
+	_end_mouse_pan(mouse_pan_button)
+	_minimap.read()
+	_map_camera.open(_minimap.model().known)
+	if not map_view_open():
+		return
+	# Last: the HUD answers by clearing the room the view then fits into.
+	map_view_toggled.emit(true)
+	queue_redraw()
+
+func close_map_view() -> void:
+	if not map_view_open():
+		return
+	_map_camera.close()
+	_map_marks.sync()
+	map_view_toggled.emit(false)
+	_map_camera.restore()
+	_living_land.refresh()
+	queue_redraw()
+	_minimap.queue_indicator_redraw()
+
+func toggle_map_view() -> void:
+	if map_view_open():
+		close_map_view()
+	else:
+		open_map_view()
+
+func map_view_open() -> bool:
+	return _map_camera != null and _map_camera.is_open()
+
+func map_camera() -> MapViewCamera:
+	return _map_camera
+
+func _on_view_hex_picked(hex: Vector2i) -> void:
+	close_map_view()
+	if targeting_click_captures(hex.x, hex.y):
+		_emit_targeting_click(hex.x, hex.y)
+	else:
+		handle_hex_click(hex.x, hex.y, MOUSE_BUTTON_LEFT)
+	focus_on_tile(hex.x, hex.y)
+
+## What unexplored land is filled with.
+func unknown_fill() -> Color:
+	return HudMapViewVocab.UNKNOWN_COLOR if map_view_open() else _fow_fog_fill_color
+
+## The whole of `_draw` in the map view: the land (the blend shader's, or the known mesh where the
+## shader is not what paints it), the temperature's deadly mark, and the view's own marks.
+func _draw_map_view() -> void:
+	var camera := _map_camera
+	var radius := last_hex_radius
+	var origin := last_origin
+	var viewport_size := _get_adjusted_viewport_size()
+	var columns := camera.columns()
+	var rows := camera.rows()
+	_living_land.sync(radius, origin, viewport_size, false)
+	if _terrain.shader_active():
+		_terrain.update_shader_quad(radius, origin, viewport_size)
+	else:
+		_terrain.hide_shader_quad()
+		draw_rect(Rect2(Vector2.ZERO, viewport_size), backdrop_color())
+		var at := camera.land_rect().position
+		draw_mesh(_minimap.model().mesh(), null, Transform2D(0.0, Vector2(radius, radius), 0.0, at))
+	_update_hex_offset_cache(radius)
+	_draw_temperature_lethality(radius, origin, columns.x, columns.y, rows.x, rows.y)
+	_map_marks.sync()
+	_places.sync()
 
 # --- End 2D Minimap System ---

@@ -290,6 +290,8 @@ uniform bool blend_rugged_land;
 uniform bool fow_enabled;
 uniform vec4 bg_color;        // out-of-map fill (matches the direct path background)
 uniform vec4 fog_color;       // unexplored fill
+// The map view draws one copy of the world: columns [x, x + y) only. y = 0 draws them all.
+uniform ivec2 col_window;
 uniform vec3 mist_color;      // discovered multiply tint (matches _fow_texture_tint_for_state)
 uniform float mist_blend;
 // FoW SOFTENING (see the fow block in fragment()). The vis-map is NEAREST-sampled per hex, so an
@@ -1295,6 +1297,9 @@ void fragment() {
 		col_id = wrap_col(col);
 	} else {
 		in_map = in_map && col >= 0 && col < grid_w;
+	}
+	if (col_window.y > 0) {
+		in_map = in_map && col >= col_window.x && col < col_window.x + col_window.y;
 	}
 
 	// Peak UV + its EXPLICIT screen-space gradients, computed HERE — in fully uniform control flow, before any

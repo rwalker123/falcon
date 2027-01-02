@@ -160,7 +160,7 @@ func _place() -> void:
 	_frame.add_theme_constant_override("margin_right", int(solid.end.x - words.end.x))
 	_header.set_room(words.size.x)
 	# A big view stands over the list, which takes nothing until it goes.
-	_root.visible = _shown and not (_layout != null and _layout.big_open())
+	_root.visible = _shown and not (_layout != null and (_layout.big_open() or _layout.map_view_open()))
 	_rebuild_page_names()
 	_notify_zones_resized()
 

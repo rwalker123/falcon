@@ -1120,6 +1120,9 @@ func badge_rung(entry: Dictionary) -> Dictionary:
 ## Render (and drain) the deferred badge batch — the crew count, and the ⌃ chevron when the source can
 ## climb. Drawn in `flush_yield_labels` alongside the build arcs, i.e. LAST in `_draw`.
 func _draw_source_badge(entry: Dictionary) -> void:
+	# Worker counts step aside while an overlay paints the map.
+	if not _view.terrain_art_showing():
+		return
 	# The marker did not draw (overflowed past the visible cap, or LOD-suppressed) — the entry exists
 	# for the ROW's sake (see `_queue_source_badge`), and there is nothing on the hex to dock a plate
 	# under. The `+N` chip reports what the cap hid.

@@ -173,7 +173,7 @@ const DECODE_NOTE_FORMAT := "x%d discarded %d"
 const HUD_CALL_REPORT_MIN_MSEC := 0.5
 ## The two base chrome layers, named because four other surfaces are placed RELATIVE to them and were
 ## reasoning about bare literals to do it (`BandCityPanel.LAYER_INDEX`, `EventDockPanel.LAYER_INDEX`,
-## `WORKBENCH_LAYER` below, and `OverlayPicker.POPOVER_CANVAS_LAYER`, which has to clear all of them).
+## `WORKBENCH_LAYER` below).
 const HUD_LAYER = 101
 const INSPECTOR_LAYER = 102
 # Loading overlay: a CanvasLayer above HUD (101) and Inspector (102), so it fully covers the blank
@@ -566,20 +566,11 @@ func _ready() -> void:
         if hud != null and hud.has_signal("belief_place_show_requested") and map_view.has_method("show_belief_place"):
             if not hud.is_connected("belief_place_show_requested", Callable(map_view, "show_belief_place")):
                 hud.connect("belief_place_show_requested", Callable(map_view, "show_belief_place"))
-        # Map-zoom rail (bottom-left nav cluster): the ＋/－/⊡ buttons and the live
-        # zoom readout all ride the single MapView._apply_zoom path.
-        if hud != null and hud.has_signal("map_zoom_step") and map_view.has_method("zoom_step"):
-            if not hud.is_connected("map_zoom_step", Callable(map_view, "zoom_step")):
-                hud.connect("map_zoom_step", Callable(map_view, "zoom_step"))
-        if hud != null and hud.has_signal("map_zoom_fit") and map_view.has_method("fit_to_view"):
-            if not hud.is_connected("map_zoom_fit", Callable(map_view, "fit_to_view")):
-                hud.connect("map_zoom_fit", Callable(map_view, "fit_to_view"))
         # The Production overlay: the panels are open exactly while the map's active channel brings them.
         # Closing is the HUD asking and the map clearing, so the picker, the strip's X and Esc are one path.
         if hud != null and hud.has_method("note_overlay_channel") and map_view.has_signal("overlay_legend_changed"):
             if not map_view.is_connected("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production")):
                 map_view.connect("overlay_legend_changed", Callable(self, "_on_overlay_legend_for_production"))
-        wire_overlay_pick(map_view, hud)
         if hud != null and hud.has_signal("production_close_requested") and map_view.has_method("set_overlay_channel"):
             if not hud.is_connected("production_close_requested", Callable(self, "_on_production_close_requested")):
                 hud.connect("production_close_requested", Callable(self, "_on_production_close_requested"))
@@ -599,11 +590,6 @@ func _ready() -> void:
         if hud != null and hud.has_signal("production_focus_changed") and map_view.has_method("set_production_focus"):
             if not hud.is_connected("production_focus_changed", Callable(map_view, "set_production_focus")):
                 hud.connect("production_focus_changed", Callable(map_view, "set_production_focus"))
-        if hud != null and map_view.has_signal("zoom_changed") and hud.has_method("set_zoom_readout"):
-            if not map_view.is_connected("zoom_changed", Callable(hud, "set_zoom_readout")):
-                map_view.connect("zoom_changed", Callable(hud, "set_zoom_readout"))
-            # Seed the readout once from the current factor (no zoom event has fired yet).
-            _hud_invoke("set_zoom_readout", [map_view.zoom_factor])
         if hud != null and hud.has_method("set_terrain_label_lookup") and map_view.has_method("terrain_label_at"):
             hud.call("set_terrain_label_lookup", Callable(map_view, "terrain_label_at"))
         if hud != null and hud.has_method("set_terrain_id_lookup") and map_view.has_method("terrain_id_at"):
@@ -634,15 +620,6 @@ func _ready() -> void:
     _connect_band_city_panel()
     _connect_event_dock()
     _connect_pause_menu()
-
-## A player's pick in the overlay picker reaches the HUD even when the channel did not change.
-static func wire_overlay_pick(view: Node, hud_layer: Node) -> void:
-    if view == null or hud_layer == null:
-        return
-    if view.has_signal("overlay_channel_picked") and hud_layer.has_method("note_overlay_channel_picked"):
-        var picked := Callable(hud_layer, "note_overlay_channel_picked")
-        if not view.is_connected("overlay_channel_picked", picked):
-            view.connect("overlay_channel_picked", picked)
 
 ## **THE SEAT BELONGS TO THE RUN, SO ENDING THE RUN GIVES IT BACK.** The native command link is
 ## process-global and outlives this scene, so nothing about being freed closes the socket the server
@@ -3842,19 +3819,23 @@ const ESC_JOB_BIG := "job_big"
 const ESC_JOB := "job"
 const ESC_LAND_PANEL := "land_panel"
 const ESC_PAUSE := "pause"
+const ESC_MAP_VIEW := "map_view"
 
 static func escape_claimant(pause_open: bool, targeting: bool,
         knowledge_detail_open: bool, verb_form_open: bool = false,
         stage_open: bool = false, order_of_battle_open: bool = false,
         supply_sheet_open: bool = false, leader_sheet_open: bool = false,
         detail_card_open: bool = false, land_panel_open: bool = false,
-        job_big_open: bool = false, job_open: bool = false) -> String:
+        job_big_open: bool = false, job_open: bool = false, map_view_open: bool = false) -> String:
     if pause_open:
         return ESC_RESUME
     if supply_sheet_open:
         return ESC_SUPPLY_SHEET
     if leader_sheet_open:
         return ESC_LEADER_SHEET
+    # The map view is on top of everything it hid.
+    if map_view_open:
+        return ESC_MAP_VIEW
     if targeting:
         return ESC_TARGETING
     if verb_form_open:
@@ -3896,7 +3877,8 @@ func _unhandled_input(event: InputEvent) -> void:
             hud != null and hud.has_method("is_detail_card_open") and bool(hud.call("is_detail_card_open")),
             hud != null and hud.has_method("is_land_panel_open") and bool(hud.call("is_land_panel_open")),
             hud != null and hud.has_method("is_job_big_open") and bool(hud.call("is_job_big_open")),
-            hud != null and hud.has_method("is_job_open") and bool(hud.call("is_job_open")))
+            hud != null and hud.has_method("is_job_open") and bool(hud.call("is_job_open")),
+            map_view != null and map_view.has_method("map_view_open") and bool(map_view.call("map_view_open")))
         match claimant:
             ESC_RESUME:
                 # A nested menu surface (the Manuals reader) closes first; the menu itself only
@@ -3910,6 +3892,9 @@ func _unhandled_input(event: InputEvent) -> void:
                 get_viewport().set_input_as_handled()
             ESC_LEADER_SHEET:
                 hud.call("close_leader_sheet")
+                get_viewport().set_input_as_handled()
+            ESC_MAP_VIEW:
+                map_view.call("close_map_view")
                 get_viewport().set_input_as_handled()
             ESC_TARGETING:
                 return
@@ -3980,8 +3965,7 @@ func _apply_reservation(id: StringName, edge: int, size: float) -> void:
     if hud != null and hud.has_method("set_reserved_inset"):
         hud.call("set_reserved_inset", id, edge, size)
 
-## Wire the map's work overlay to the band's panel. A `static` so a harness wires the same. (The eye
-## among the small map's controls wires itself, in `OverlayPicker`.)
+## Wire the map's work overlay to the band's panel. A `static` so a harness wires the same.
 static func wire_work_groups(hud_node: Node, map: Node) -> void:
     var panel := hud_node.get_node_or_null("LandPanel") as LandPanel
     if panel != null:
@@ -4001,7 +3985,7 @@ static func forward_screen_layout(layout: ScreenLayoutController, map: Node, doc
             layout.rect(ScreenLayout.FRAME))
     if dock != null and dock.has_method("set_layout"):
         dock.call("set_layout", layout.rect(ScreenLayout.EVENTS), layout.is_small(),
-            layout.card_over_events() or layout.big_open(), layout.lead())
+            layout.card_over_events() or layout.big_open() or layout.map_view_open(), layout.lead())
 
 func _on_inspector_reserved_width_changed(width: float) -> void:
     _apply_reservation(&"inspector", SIDE_LEFT, width)

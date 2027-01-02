@@ -369,7 +369,7 @@ static func empty_stylebox() -> StyleBoxEmpty:
 	return StyleBoxEmpty.new()
 
 # ---- nav cluster backing ---------------------------------------------------
-# The bottom-left minimap + zoom rail share one rounded semi-transparent black
+# The small map's corner shares one rounded semi-transparent black
 # panel (matches the nav prototype). Deliberately darker/plainer than a card so it
 # reads as map chrome, not a content surface — hence a bespoke box, not card_stylebox.
 const NAV_BACKING_OPACITY := 0.85

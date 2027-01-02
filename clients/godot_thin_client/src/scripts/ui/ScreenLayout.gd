@@ -268,10 +268,9 @@ static func compute(canvas: Vector2, insets: Dictionary, events_height: float, c
 
 ## `compute` with the corner built from its parts: `turn` (the orb) under `nav` (the small map and its rail),
 ## `separation` apart, either one ZERO when it is not in the corner. In the small layout with the panel drawn the
-## small map is put away behind the word `Map` (`link`), shown only when `map_asked`; the word is offered only
-## where the opened map stands wholly above the panel's words.
+## small map is put away behind the word `Map` (`link`), which opens the map view.
 static func compose(canvas: Vector2, insets: Dictionary, events_height: float, nav: Vector2, turn: Vector2,
-		separation: float, link: Vector2, map_asked: bool, panel_open: bool, card_open: bool = false,
+		separation: float, link: Vector2, panel_open: bool, card_open: bool = false,
 		columns: bool = true, events_foot: float = 0.0, big_open: bool = false,
 		job: bool = false, band: bool = false, want: float = 0.0, list: bool = false) -> Dictionary:
 	if big_open:
@@ -287,11 +286,8 @@ static func compose(canvas: Vector2, insets: Dictionary, events_height: float, n
 	var bare := compute(canvas, insets, events_height, Vector2.ZERO, panel_open, card_open, columns, events_foot,
 		false, job, band, want, list)
 	var covered := is_small(canvas) and panel_open and not bool(bare[CARD_FILLS]) and nav.y > 0.0
-	var offered := false
-	if covered:
-		var full := nav.y + turn.y + separation + link.y
-		offered = full <= (bare[PANEL_TEXT] as Rect2).position.y - (bare[ROOM] as Rect2).position.y
-	var shown := nav.y > 0.0 and (not covered or (offered and map_asked))
+	var offered := covered
+	var shown := nav.y > 0.0 and not covered
 	var corner := turn
 	if shown:
 		corner = Vector2(maxf(nav.x, turn.x), nav.y + turn.y + (separation if turn.y > 0.0 else 0.0))

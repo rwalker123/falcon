@@ -10,7 +10,7 @@ extends RefCounted
 ## every later frame would carry.
 
 ## The checkpoints this chapter owes the walk (see `ui_preview.gd`'s `CHAPTER_EXPECTED_CHECKPOINTS`).
-const EXPECTED_CHECKPOINTS := 301
+const EXPECTED_CHECKPOINTS := 299
 ## A scroll offset past the end of any card; the scroll clamps it.
 const SCROLL_END := 100000
 
@@ -353,14 +353,6 @@ func _escape_claim() -> String:
 	return MAIN_SCRIPT.escape_claimant(false, hud.is_targeting_active(), hud.is_knowledge_detail_open(), hud.is_verb_form_open(), hud.is_stage_open(), hud.order_of_battle_has_escape_step(),
 		hud.is_supply_sheet_open())
 
-func _channel_row(picker: OverlayPicker) -> Button:
-	picker.open_channels()
-	await h._settle()
-	for node in picker._list.get_children():
-		if (node as Button).text.ends_with(HudProductionVocab.PANELS_MARK):
-			return node as Button
-	return null
-
 func _knowledge_under_production(stage: StageController) -> void:
 	_stage_knowledge()
 	h._hud.open_knowledge_panel()
@@ -372,47 +364,40 @@ func _knowledge_under_production(stage: StageController) -> void:
 	stage.set_suspended(false)
 	await h._settle()
 
-	# A real map view and a real picker, joined as `Main` joins them.
+	# A real map view, joined to the HUD as `Main` joins them.
 	var map: MapView = h.MAP_VIEW_SCRIPT.new()
 	h.add_child(map)
 	map.visible = false
-	# The row is offered only while a band of the player's has a bench.
 	var benches := CraftingFixtures.new()
 	benches.h = h
-	map.units = [benches._crafting_band()]
-	var picker := OverlayPicker.new()
-	h.add_child(picker)
-	picker.set_map_view(map)
+	var band: Dictionary = benches._crafting_band()
+	map.units = [band]
 	var told := func(_legend: Dictionary) -> void: h._hud.note_overlay_channel(map.active_overlay_key)
 	map.overlay_legend_changed.connect(told)
-	MAIN_SCRIPT.wire_overlay_pick(map, h._hud)
-	h._assert_hud("pick — the names the relay is probed by exist", picker.has_signal("channel_picked")
-		and map.has_method("note_channel_picked") and map.has_signal("overlay_channel_picked")
-		and h._hud.has_method("note_overlay_channel_picked")
-		and map.is_connected("overlay_channel_picked", Callable(h._hud, "note_overlay_channel_picked")))
+	var opened := func() -> void: map.set_overlay_channel(OverlayChannels.PRODUCTION_KEY)
+	h._hud.production_open_requested.connect(opened)
+	var choice := OverlayChoice.new(map)
 
 	var production := HudStageVocab.ID_PRODUCTION
 	var knowledge := HudStageVocab.ID_KNOWLEDGE
-	var row: Button = await _channel_row(picker)
-	h._assert_hud("pick — the channel menu lists Production", row != null)
-	await _knowledge_kit._click(row)
-	h._assert_hud("pick — a row press that turns the channel on opens the tab once, in front",
+	h._hud._production.launch(band)
+	await h._settle()
+	h._assert_hud("launch — the Production link turns the channel on and opens the tab once, in front",
 		stage.history_ids() == [knowledge, production] and stage.is_showing(production))
 
-	# The open menu's catcher would eat the next click.
-	picker.close_popover()
 	await _knowledge_kit._click(stage.strip().find_child("StageBack", true, false) as Button)
 	await h._settle()
-	h._assert_hud("pick — Back puts Knowledge in front of the open Production tab",
+	h._assert_hud("launch — Back puts Knowledge in front of the open Production tab",
 		stage.is_showing(knowledge) and stage.is_open(production))
 	map.active_overlay_key = ""
 	map.overlay_channels_ingested.emit()
 	await h._settle()
-	h._assert_hud("pick — a snapshot's re-assert leaves Knowledge in front",
+	h._assert_hud("launch — a snapshot's re-assert leaves Knowledge in front",
 		stage.is_showing(knowledge) and stage.is_open(production) and map.active_overlay_key == OverlayChannels.PRODUCTION_KEY)
 
-	await _knowledge_kit._click(await _channel_row(picker))
-	h._assert_hud("pick — pressing the Production row again brings its tab forward, closing nothing",
+	h._hud._production.launch(band)
+	await h._settle()
+	h._assert_hud("launch — the Production link again brings its tab forward, closing nothing",
 		stage.is_showing(production) and stage.history_ids() == [knowledge, production])
 
 	h._assert_hud("narrow/knowledge — Production over a reading: Esc is the stage's Back (%s)" % _escape_claim(),
@@ -426,9 +411,8 @@ func _knowledge_under_production(stage: StageController) -> void:
 	await h._settle()
 	_assert_on_list("and closes it")
 
-	picker.close_popover()
-	picker.queue_free()
 	map.overlay_legend_changed.disconnect(told)
+	h._hud.production_open_requested.disconnect(opened)
 	map.queue_free()
 	h._hud.note_overlay_channel("")
 	h._hud.close_knowledge_panel()

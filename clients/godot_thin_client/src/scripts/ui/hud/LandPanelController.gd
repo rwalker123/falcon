@@ -49,8 +49,6 @@ var refresh_count := 0
 var place_count := 0
 var _queued := false
 var _facts: Dictionary = {}
-## What is picked, so a new pick puts the small screen's map away again.
-var _picked: Array = []
 ## The work groups the map last read (`LandPanel.work_groups_given`).
 var _work: Dictionary = {}
 
@@ -251,12 +249,6 @@ func refresh() -> void:
 			[V.LAYOUT_JOB, V.LAYOUT_CREW].has(String(_facts.get(V.LAYOUT, ""))),
 			String(_facts.get(V.LAYOUT, "")) == V.LAYOUT_CREW)
 		var tile := _selection.tile_info()
-		var picked := [tile.get("x", -1), tile.get("y", -1), _selection.subject(),
-			_selection.unit().get("entity", -1), _selection.herd().get("id", ""),
-			ArmyTree.occupant_key(_selection.army()), _selection.battle().get("id", 0)]
-		if picked != _picked:
-			_picked = picked
-			_layout.close_map()
 		var sender := _bandpanel.verb_band()
 		if _drawer.reading:
 			_card_look.set_heading(String(_facts.get("heading", "")),

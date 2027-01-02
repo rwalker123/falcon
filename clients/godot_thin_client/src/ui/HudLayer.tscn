@@ -1,9 +1,8 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/scripts/Hud.gd" id="1"]
 [ext_resource type="Script" path="res://src/scripts/ui/PanelCard.gd" id="4"]
 [ext_resource type="PackedScene" path="res://src/ui/TurnOrb.tscn" id="5"]
-[ext_resource type="Script" path="res://src/ui/MagnifierButton.gd" id="6"]
 
 [node name="HudLayer" type="CanvasLayer"]
 script = ExtResource("1")
@@ -157,32 +156,6 @@ theme_override_constants/margin_right = 8
 theme_override_constants/margin_top = 4
 theme_override_constants/margin_bottom = 4
 mouse_filter = 2
-
-[node name="ZoomRail" type="VBoxContainer" parent="Corner/NavBacking/NavCluster"]
-size_flags_vertical = 4
-theme_override_constants/separation = 4
-mouse_filter = 2
-
-[node name="ZoomInButton" type="Button" parent="Corner/NavBacking/NavCluster/ZoomRail"]
-custom_minimum_size = Vector2(30, 30)
-tooltip_text = "Zoom in"
-script = ExtResource("6")
-zoom_sign = 1
-
-[node name="ZoomLevelLabel" type="Label" parent="Corner/NavBacking/NavCluster/ZoomRail"]
-horizontal_alignment = 1
-text = "1.0×"
-
-[node name="ZoomOutButton" type="Button" parent="Corner/NavBacking/NavCluster/ZoomRail"]
-custom_minimum_size = Vector2(30, 30)
-tooltip_text = "Zoom out"
-script = ExtResource("6")
-zoom_sign = -1
-
-[node name="ZoomFitButton" type="Button" parent="Corner/NavBacking/NavCluster/ZoomRail"]
-custom_minimum_size = Vector2(30, 30)
-tooltip_text = "Fit map to view (C)"
-text = "▣"
 
 [node name="TurnCluster" parent="Corner" instance=ExtResource("5")]
 size_flags_horizontal = 8

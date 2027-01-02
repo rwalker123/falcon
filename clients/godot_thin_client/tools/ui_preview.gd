@@ -131,6 +131,7 @@ const CHAPTERS := [
 	"res://tools/ui_preview/chapters/work_page.gd",
 	"res://tools/ui_preview/chapters/list_walk.gd",
 	"res://tools/ui_preview/chapters/list_frame.gd",
+	"res://tools/ui_preview/chapters/small_map.gd",
 ]
 
 ## The one method a chapter owes the harness (see the chapter contract in

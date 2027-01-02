@@ -14,10 +14,10 @@ extends Node2D
 
 const MAP_VIEW := preload("res://src/scripts/MapView.gd")
 # For its CanvasLayer roster only (`HUD_LAYER` / `INSPECTOR_LAYER` / `WORKBENCH_LAYER` /
-# `LOADING_OVERLAY_LAYER`) — this harness stands up no `Main`, and the overlay picker's popover has
+# `LOADING_OVERLAY_LAYER`) — this harness stands up no `Main`, and the map view has
 # to be asserted against the layers it must clear rather than against a number written twice.
 const MAIN_SCRIPT := preload("res://src/scripts/Main.gd")
-# `ui_preview`'s real-pointer probe, for the picker's button-swap claim: it owns the canvas→window
+# `ui_preview`'s real-pointer probe, for the map view's presses: it owns the canvas→window
 # conversion `push_input` needs, and a second copy of that arithmetic is a second thing to keep right.
 const INPUT_PROBE := preload("res://tools/ui_preview/input_probe.gd")
 ## The whole test tree's one transcription of the sim's rung derivation — every fixture patch and
@@ -40,7 +40,7 @@ const CANVAS_PIN_MAX_FRAMES := 60
 # At `DEFAULT_CANVAS_SIZE` the scale is `min(1000/1920, 800/1080)` = **0.52**, and every Control in
 # the frame renders at just over half size — a 12px row lands at ~6px, which is not a legible thing to
 # judge colour, type or layout from. Every frame in this harness that carries a Control is subject to
-# the same arithmetic (`map_overlay_picker`'s popover and its legend rows are the other ones); those
+# the same arithmetic (the map view's key rows are the other ones); those
 # states judge measured GAPS rather than legibility, so they stay where they are.
 const SOURCE_LIST_WINDOW_SIZE := Vector2i(1920, 1080)
 # What the stretch scale COMES OUT AT when the canvas is the project's base — asserted rather than
@@ -570,27 +570,15 @@ const LADDER_OFF_RUNG_FRACTION := 0.54
 # and show the short final step, so the whole rail reads in one line of the log.
 const LADDER_WALK_CLICKS := 13
 
-# --- State "overlay picker" (the channel picker on the minimap's border) --------------------------
-# `docs/plan_knowledge_screen.md` §6. The picker is on the MINIMAP, so it renders in EVERY frame this
-# harness saves — but only its `◐` button does, and a closed button says nothing about the list, the
-# stub marker or the legend. This state opens the popover, and the assertions beside it cover the two
-# things no picture can carry: the ROSTER's composition and the fact that a chosen channel SURVIVES
-# the next snapshot.
-#
-# The fixture publishes one channel with real values, one flagged `placeholder`, one painted through
-# a ramp of the RENDERER's own, and terrain-tag data — so the frame carries a ramp legend, the stub
-# marker and the client-side `terrain_tags` row at once, and every shape the legend button's face has
-# to describe is in the roster.
+# --- State "overlay choice" -------------------------------------------------------------------------
+# The roster's composition, and that a held channel SURVIVES the next snapshot. The fixture publishes
+# one channel with real values, one flagged `placeholder`, forage and terrain-tag data.
 const PICKER_CHANNEL_LIVE := "sentiment"
 const PICKER_CHANNEL_LIVE_LABEL := "Sentiment"
 const PICKER_CHANNEL_STUB := "military"
 const PICKER_CHANNEL_STUB_LABEL := "Force Readiness"
 const PICKER_LIVE_RAW_SCALE := 100.0
-# A THIRD channel, published by the wire exactly like the other two, whose only distinction is on the
-# RENDERER's side: `forage` paints through a ramp of its own (`MapView._forage_color`, wheat→green)
-# instead of the generic `OVERLAY_COLORS` lerp. It is in the fixture so the legend-button face claim
-# below has a channel of that shape to ask about — the shape whose face was wrong, and the one a
-# roster of generic channels can never expose.
+# A third channel, painted in steps.
 const PICKER_CHANNEL_OWN_RAMP := MapView.FORAGE_OVERLAY_KEY
 const PICKER_CHANNEL_OWN_RAMP_LABEL := "Forage"
 # Two tag bits with names, so the tag legend has something to count. The masks are per-tile; a tile's
@@ -603,16 +591,6 @@ const PICKER_TAG_LABEL_B := "Upland"
 # follows, and the client-side tag channel is last (`PLACEMENT_LAST`).
 const PICKER_EXPECTED_ORDER := ["", PICKER_CHANNEL_LIVE, PICKER_CHANNEL_STUB,
 	PICKER_CHANNEL_OWN_RAMP, "terrain_tags"]
-# A stand-in for a docked Band/City panel, whose shipped narrow shell is ~495px wide. Reserved on the
-# MapView exactly as `Main` reserves it for the real panel, so the popover has a docked edge to be
-# pushed clear of. It must be WIDER than the popover, or a clamped and an unclamped position land in
-# the same place and the assertion passes on either — which is why the probe is paired with a
-# precondition asserting the UNRESERVED popover really does reach into the strip.
-const PICKER_DOCK_PROBE_ID := &"overlay_picker_probe"
-const PICKER_DOCK_PROBE_WIDTH := 495.0
-# Slack on the "a popover touches its own button" claim. The gap is `POPOVER_GAP` by construction, so
-# this absorbs sub-pixel layout rounding only — wide enough and the claim stops meaning "attached".
-const PICKER_ATTACH_TOLERANCE := 2.0
 # Biome ids the picker fixture paints the map with, so the bare map's legend has several rows to show.
 # Transcribed from the pasture fixture's own table, which is the sim's terrain id space.
 #
@@ -1656,7 +1634,7 @@ func _ready() -> void:
 	await _save("map_pasture")
 	# The legend's numbers are the other half of the readout (min/avg/max + how much ground is dead).
 	# It used to be PRINTED here, this harness having had no surface to draw it into — the minimap's
-	# picker is that surface now, so the reading is a FRAME beside the map it explains. `ui_preview`'s
+	# map view's key is that surface now, so the reading is a FRAME beside the map it explains. `ui_preview`'s
 	# `pasture_legend` state moved here with it, and is better off: it had to transcribe
 	# `_build_pasture_legend`'s output into a fixture and hope the two stayed in step.
 	await _save_overlay_legend("map_pasture_legend")
@@ -1782,7 +1760,7 @@ func _ready() -> void:
 	await _set_canvas(PASTURE_WINDOW_SIZE)
 	await _settle()
 
-	# **THE CHANNEL IS OFFERED ONLY WHERE THERE ARE READINGS**, asked of the roster the picker actually
+	# **THE CHANNEL IS OFFERED ONLY WHERE THERE ARE READINGS**, asked of the roster the choice actually
 	# builds. The pasture snapshot carries no `temperature` on its tiles, so it is the honest negative
 	# — and it is asked FIRST, because a positive alone would pass against a row that is simply always
 	# present, which is the failure this predicate exists to prevent.
@@ -1805,15 +1783,17 @@ func _ready() -> void:
 	# tiles: a second ramp anywhere makes the two disagree, and re-deriving the colour here would only
 	# have tested this harness's arithmetic.
 	var temperature_extremes := _temperature_extreme_tiles(PASTURE_GRID_W, PASTURE_GRID_H)
-	_assert_map("the legend's Coldest swatch is the colour the map paints the coldest tile",
-		_temperature_legend_row_color("Coldest").is_equal_approx(
+	var ramp: Array = _map.current_overlay_legend().get("ramp", [])
+	_assert_map("the key's first step is the colour the map paints the coldest hex",
+		(ramp[0] as Color).is_equal_approx(
 			_map._tile_color(temperature_extremes[0].x, temperature_extremes[0].y)))
-	_assert_map("…and its Warmest swatch is what the map paints the warmest tile",
-		_temperature_legend_row_color("Warmest").is_equal_approx(
+	_assert_map("…and its last step is what the map paints the warmest hex",
+		(ramp[ramp.size() - 1] as Color).is_equal_approx(
 			_map._tile_color(temperature_extremes[1].x, temperature_extremes[1].y)))
-	_assert_map("…and both rows state real degrees, not a normalized fraction",
-		_temperature_legend_row_value("Coldest") == TEMPERATURE_COLDEST_TEXT \
-			and _temperature_legend_row_value("Warmest") == TEMPERATURE_WARMEST_TEXT)
+	_assert_map("…and both ends state degrees, not a normalized fraction (%s, %s)"
+			% [_map.current_overlay_legend()["lo"], _map.current_overlay_legend()["hi"]],
+		_map.current_overlay_legend()["lo"] == TEMPERATURE_COLDEST_TEXT
+			and _map.current_overlay_legend()["hi"] == TEMPERATURE_WARMEST_TEXT)
 	_assert_temperature_legend_follows_model()
 
 	# **THE LETHAL SWATCH LOOKS LIKE THE MARK IT NAMES.** It shipped as a solid crimson block while the
@@ -1821,8 +1801,8 @@ func _ready() -> void:
 	# the swatch but cannot say the lines are struck from the map pass's OWN constants — a transcribed
 	# copy renders identically today and drifts the first time either is retuned — so the parity is
 	# asserted against `MapView`'s constants directly, exactly as the ramp rows are against `_tile_color`.
-	var lethal_row := _legend_row("Lethal")
-	_assert_map("the Lethal row asks for a HATCHED swatch, not a solid block",
+	var lethal_row := _legend_row("Deadly")
+	_assert_map("the Deadly key asks for a HATCHED swatch, not a solid block",
 		StringName(lethal_row.get("swatch_kind", OverlayLegend.SWATCH_KIND_SOLID))
 			== OverlayLegend.SWATCH_KIND_HATCHED)
 	_assert_map("…hatched in the very colour the map's own hatch pass draws with",
@@ -1836,7 +1816,7 @@ func _ready() -> void:
 			MAP_VIEW.TEMPERATURE_CONTOUR_COLOR))
 	# The opt-in must not have leaked: every OTHER row here is still a flat colour.
 	_assert_map("…and every other row on this legend keeps the default solid swatch",
-		_legend_rows_are_all_solid("Lethal"))
+		_legend_rows_are_all_solid("Deadly"))
 
 	# map_temperature_pocket — the cold pocket close up, which is where the contour is legible as a
 	# CLOSED boundary rather than a stripe: killing ground ringed by living ground, hatched inside.
@@ -1853,10 +1833,9 @@ func _ready() -> void:
 		_frame_paints_near_hex(temperature_close_frame, temperature_pocket,
 			MAP_VIEW.TEMPERATURE_CONTOUR_COLOR))
 
-	# map_temperature_farzoom — THE LOD HALF. At map scale three chords inside a hex collapse into a
-	# smear that reads as a solid tint, i.e. colour carrying lethality again, so the hatch drops out
-	# and the CONTOUR alone has to carry the reading. A bigger grid rather than a zoom-out, because the
-	# fit IS the minimum zoom.
+	# map_temperature_farzoom — THE LOD HALF. At map scale the hatch stays, its width and spacing
+	# scaled with the hex, beside the contour. A bigger grid rather than a zoom-out, because the fit IS
+	# the minimum zoom.
 	_display_snapshot(_snapshot_temperature(TEMPERATURE_FAR_GRID_W, TEMPERATURE_FAR_GRID_H))
 	_map.set_overlay_channel(OverlayChannels.TEMPERATURE_KEY)
 	_map._fit_map_to_view()
@@ -1870,10 +1849,10 @@ func _ready() -> void:
 	var temperature_far_pocket := _temperature_pocket_tile(
 		TEMPERATURE_FAR_GRID_W, TEMPERATURE_FAR_GRID_H)
 	var temperature_far_frame: Image = await _capture()
-	_assert_map("far out, the hatch is gone",
-		not _frame_paints_near_hex(temperature_far_frame, temperature_far_pocket,
+	_assert_map("far out, deadly ground keeps its hatch",
+		_frame_paints_near_hex(temperature_far_frame, temperature_far_pocket,
 			MAP_VIEW.TEMPERATURE_HATCH_COLOR))
-	_assert_map("…and the contour is still carrying the reading",
+	_assert_map("…beside the contour",
 		_frame_paints_near_hex(temperature_far_frame, temperature_far_pocket,
 			MAP_VIEW.TEMPERATURE_CONTOUR_COLOR))
 	_map.set_overlay_channel("")   # back to plain terrain for the states after this one
@@ -2255,7 +2234,7 @@ func _ready() -> void:
 	_assert_zoom_ladder()
 	_assert_swipe()
 
-	await _overlay_picker_state()
+	await _overlay_choice_state()
 	await _ready_for_improvement_state()
 	await _production_marks_states()
 	await _worked_working_states()
@@ -2268,6 +2247,7 @@ func _ready() -> void:
 	await _station_badge_states()
 	await _remembered_band_name_states()
 	await _unit_symbol_states()
+	await _map_view_states()
 
 	_finish()
 
@@ -2353,8 +2333,8 @@ func _hue_gap(a: float, b: float) -> float:
 
 ## Click a CANVAS point through the REAL input path — `Viewport.push_input`, so the GUI pass decides
 ## which control is on top exactly as it does for a player. Driving the button's own `pressed` signal
-## instead would route around the very thing under test: the picker's full-screen catcher sits on a
-## layer ABOVE the bar, so with a popover open it is the catcher, not the button, that receives this.
+## instead would route around the very thing under test: a press that reaches the control is
+## the thing under test.
 ##
 ## **THE CONVERSION IS NOT OPTIONAL.** `push_input` takes WINDOW coordinates and a control's rect is in
 ## CANVAS ones; this harness pins a canvas the window does not match, so an unconverted press lands
@@ -2368,35 +2348,6 @@ func _click_canvas(point: Vector2) -> void:
 	INPUT_PROBE.release_left(get_viewport(), window_point)
 	await _settle()
 
-## **CLICKING THE OTHER BUTTON SWAPS THE POPOVER; CLICKING THE OPEN ONE'S BUTTON CLOSES IT.** Reported
-## from play: with the menu up, pressing the legend button just dismissed the menu — the catcher was
-## eating the press. **No frame can carry this**: the failing state renders as a map with nothing open,
-## which is a perfectly ordinary map. Every leg is driven as a real press.
-func _assert_picker_buttons_swap(picker: OverlayPicker) -> void:
-	picker.close_popover()
-	await _settle()
-	var channel_at: Vector2 = picker.channel_button_rect().get_center()
-	var legend_at: Vector2 = picker.legend_button_rect().get_center()
-
-	await _click_canvas(channel_at)
-	_assert_map("overlay picker — pressing ◐ with nothing open opens the MENU (%s)"
-		% str(picker.open_popover_kind()), picker.open_popover_kind() == OverlayPicker.POPOVER_CHANNELS)
-	await _click_canvas(legend_at)
-	_assert_map("overlay picker — …then pressing the legend button SWAPS to the legend, not dismiss (%s)"
-		% str(picker.open_popover_kind()), picker.open_popover_kind() == OverlayPicker.POPOVER_LEGEND)
-	await _click_canvas(channel_at)
-	_assert_map("overlay picker — …and back the other way (%s)"
-		% str(picker.open_popover_kind()), picker.open_popover_kind() == OverlayPicker.POPOVER_CHANNELS)
-	# The toggle half, without which "always open the button's own popover" passes every claim above.
-	await _click_canvas(channel_at)
-	_assert_map("overlay picker — pressing the OPEN one's own button closes it (%s)"
-		% str(picker.open_popover_kind()), picker.open_popover_kind() == OverlayPicker.POPOVER_NONE)
-	# And a press on bare map still dismisses, which is the catcher's whole job.
-	await _click_canvas(legend_at)
-	await _click_canvas(picker.popover_rect().get_center() - Vector2(0.0, picker.popover_rect().size.y))
-	_assert_map("overlay picker — a press outside both still dismisses (%s)"
-		% str(picker.open_popover_kind()), picker.open_popover_kind() == OverlayPicker.POPOVER_NONE)
-
 ## How many of the bare map's legend rows carry terrain art, and how many rows there are — as
 ## `Vector2i(with_art, total)`, so a caller can state BOTH halves and neither claim can go vacuous on
 ## an empty key.
@@ -2408,45 +2359,20 @@ func _terrain_legend_rows_with_art() -> Vector2i:
 			with_art += 1
 	return Vector2i(with_art, rows.size())
 
-## Is `color` a colour the map is ACTUALLY painting on some tile right now? The independent oracle
-## behind the legend-button face claim: it asks `_tile_color`, the renderer's own answer per hex,
-## rather than the colour TABLE the face is read from — so a face and a table that agree with each
-## other and with nothing on screen still fails. A ramp reaches its top colour on its richest tile,
-## so the tint a face states is either painted somewhere or is not that channel's colour at all —
-## `is_equal_approx` rather than `==` only because `Color.lerp` computes `a + (b - a) * 1.0`, which
-## lands within an ULP of `b` rather than on it. That tolerance is orders of magnitude tighter than
-## the distance between any two colours in the palette, so it cannot admit a wrong one.
-func _map_paints_color(color: Color) -> bool:
-	for row in GRID_H:
-		for col in GRID_W:
-			if _map._tile_color(col, row).is_equal_approx(color):
-				return true
-	return false
-
-## Open the minimap picker's LEGEND on whatever channel is painted, save the frame, and close it
-## again — the reading that used to be a `print` here and a transcribed fixture in `ui_preview`.
-##
-## **IT CLOSES AGAIN, and that is not tidiness**: the picker is mounted on a long-lived MapView, so a
-## popover left open renders in every later frame of the run.
+## Open the map view, whose chosen row carries the painted channel's key, save the frame, shut it.
 func _save_overlay_legend(name: String) -> void:
-	var picker: OverlayPicker = _map._minimap._minimap_2d.overlay_picker
-	if picker == null:
-		_fail("%s — the minimap panel built no picker to open the legend on" % name)
-		return
-	picker.open_legend()
+	_map.open_map_view()
 	await _settle()
+	if not _map.map_view_open():
+		_fail("%s — the map view did not open" % name)
+		return
 	await _save(name)
-	picker.close_popover()
+	_map.close_map_view()
 	await _settle()
 
-## State "overlay picker" — the channel picker OPEN on the minimap's top border
-## (`docs/plan_knowledge_screen.md` §6). The `◐` button rides every frame this harness saves; only
-## this one opens the popover, which is where the list, the `stub data` marker and the legend are.
-##
-## **THE POPOVER IS IN THE CAPTURE BECAUSE IT IS A `Control`, NOT A `PopupPanel`.** A `PopupPanel` is
-## a Window and renders to its own surface, so the shipped popover would have been absent from this
-## frame and unjudgeable — the reason `OverlayPicker` follows `TurnOrb`'s catcher shape instead.
-func _overlay_picker_state() -> void:
+## State "overlay choice" — the roster, and that a held channel is painted, survives a snapshot and
+## does not stomp a channel someone else set.
+func _overlay_choice_state() -> void:
 	await _set_canvas(DEFAULT_CANVAS_SIZE)
 	await _settle()
 	_map.set_fow_enabled(false)
@@ -2460,256 +2386,77 @@ func _overlay_picker_state() -> void:
 	_map._fit_map_to_view()
 	await _settle()
 
-	var picker: OverlayPicker = _map._minimap._minimap_2d.overlay_picker
-	if picker == null:
-		_fail("overlay picker — the minimap panel built none; the picker's mount is gone")
+	var choice: OverlayChoice = _map.overlay_choice()
+	if choice == null:
+		_fail("overlay choice — the map built none")
 		return
-
-	# THE ROSTER'S COMPOSITION. No picture can carry it: a list of four plausible names renders
-	# identically whichever order the merge put them in, and the empty key leading / the client-side
-	# tag row trailing are the two placements `OverlayChannels` exists to decide.
-	var keys := PackedStringArray()
-	for descriptor in picker.roster():
-		keys.append(String(descriptor.get("key", "")))
-	_assert_map("overlay picker — the roster merges wire + registry in order (%s)" % ", ".join(keys),
+	var keys := _roster_keys(choice)
+	_assert_map("overlay choice — the roster merges wire + registry in order (%s)" % ", ".join(keys),
 		Array(keys) == PICKER_EXPECTED_ORDER)
-
-	# The wire's `placeholder` flag reaches the descriptor, which is what puts the `stub data` marker
-	# on the row and in the legend without any channel being named in either.
 	var stub_flagged := false
-	for descriptor in picker.roster():
+	for descriptor in choice.roster():
 		if String(descriptor.get("key", "")) == PICKER_CHANNEL_STUB:
 			stub_flagged = bool(descriptor.get("placeholder", false))
-	_assert_map("overlay picker — the wire's placeholder flag reaches the '%s' descriptor" % PICKER_CHANNEL_STUB,
+	_assert_map("overlay choice — the wire's placeholder flag reaches the '%s' descriptor" % PICKER_CHANNEL_STUB,
 		stub_flagged)
+	var listed := PackedStringArray()
+	for row in OverlayChannels.map_rows(_map):
+		listed.append(String(row["key"]))
+	_assert_map("map view rows — the land first, no developer, stand-in or Production row (%s)" % ", ".join(listed),
+		listed.size() > 0 and listed[0] == OverlayChannels.NO_OVERLAY_KEY
+			and not listed.has(PICKER_CHANNEL_LIVE) and not listed.has(PICKER_CHANNEL_STUB)
+			and not listed.has(OverlayChannels.PRODUCTION_KEY) and listed.has(PICKER_CHANNEL_OWN_RAMP))
+	var developer := PackedStringArray()
+	for row in OverlayChannels.developer_rows(_map):
+		developer.append(String(row["key"]))
+	_assert_map("developer rows — the Inspector's picker holds the developer channels (%s)" % ", ".join(developer),
+		developer.has(PICKER_CHANNEL_LIVE) and developer.has(PICKER_CHANNEL_STUB))
 
-	# Choosing a row paints the channel.
-	picker.select_channel(PICKER_CHANNEL_LIVE)
-	_assert_map("overlay picker — choosing '%s' paints it (active_overlay_key = '%s')"
-		% [PICKER_CHANNEL_LIVE, _map.active_overlay_key],
-		_map.active_overlay_key == PICKER_CHANNEL_LIVE)
-
-	# **AND IT SURVIVES THE NEXT SNAPSHOT.** `_ingest_overlay_channels` clears `active_overlay_key` on
-	# every frame it ingests, so without the re-apply a chosen channel is painted for exactly one turn
-	# and then silently reverts to bare terrain — which looks like the player never clicked. The
-	# Inspector panel this replaced did the re-apply from its own ingest; the picker does it off
-	# `overlay_channels_ingested`, and this is the assertion that says so. NOT off
-	# `overlay_legend_changed` — re-asserting on THAT signal is the regression the next block guards.
+	choice.pick(PICKER_CHANNEL_LIVE)
+	_assert_map("overlay choice — choosing '%s' paints it (active_overlay_key = '%s')"
+		% [PICKER_CHANNEL_LIVE, _map.active_overlay_key], _map.active_overlay_key == PICKER_CHANNEL_LIVE)
 	_display_snapshot(_snapshot_overlay_channels())
 	await _settle()
-	_assert_map("overlay picker — the chosen channel survives the next snapshot (active_overlay_key = '%s')"
+	_assert_map("overlay choice — the chosen channel survives the next snapshot (active_overlay_key = '%s')"
 		% _map.active_overlay_key,
-		_map.active_overlay_key == PICKER_CHANNEL_LIVE and picker.selected_key() == PICKER_CHANNEL_LIVE)
-
-	# **AND THE PICKER DOES NOT STOMP A CHANNEL IT DID NOT SET.** `set_overlay_channel` emits
-	# `overlay_legend_changed`, so a picker that re-asserted on THAT signal would overwrite every
-	# other caller of it — `MapView.set_terrain_mode`, `set_fow_enabled`'s deliberate clear, and every
-	# state in this harness that drives a channel directly. It shipped that way for one render:
-	# `map_pasture` / `map_forage` / the two danger frames / the three pasture-selection frames all
-	# came out as bare terrain, each a perfectly plausible picture of a map with no overlay on it.
+		_map.active_overlay_key == PICKER_CHANNEL_LIVE and choice.selected_key == PICKER_CHANNEL_LIVE)
 	_map.set_overlay_channel(PICKER_CHANNEL_STUB)
 	await _settle()
-	_assert_map("overlay picker — a channel set by someone else STANDS, and the picker adopts it (painted '%s', row '%s')"
-		% [_map.active_overlay_key, picker.selected_key()],
-		_map.active_overlay_key == PICKER_CHANNEL_STUB and picker.selected_key() == PICKER_CHANNEL_STUB)
-	picker.select_channel(PICKER_CHANNEL_LIVE)
-
-	picker.open_channels()
+	_assert_map("overlay choice — a channel set by someone else stands, and is adopted (painted '%s', held '%s')"
+		% [_map.active_overlay_key, choice.selected_key],
+		_map.active_overlay_key == PICKER_CHANNEL_STUB and choice.selected_key == PICKER_CHANNEL_STUB)
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
 	await _settle()
-	_assert_map("overlay picker — the channel menu is a Control in this viewport, not a Window",
-		picker.open_popover_kind() == OverlayPicker.POPOVER_CHANNELS)
-
-	# **THE POPOVER MUST CLEAR EVERY DOCKED SURFACE'S LAYER**, and this harness stands up none of
-	# them: it has no HUD, so the shipped defect — the popover drawing UNDER the Band/City dock,
-	# because the embedded minimap put it on the HUD's own layer — renders here as a perfectly
-	# correct frame. So the claim is made against those panels' OWN constants rather than a picture
-	# or a number, which is also what makes it fail if one of them is ever raised.
-	var docked_layers := {
-		"Band/City panel": BandCityPanel.LAYER_INDEX,
-		"event dock": EventDockPanel.LAYER_INDEX,
-		"Workbench": MAIN_SCRIPT.WORKBENCH_LAYER,
-		"Inspector": MAIN_SCRIPT.INSPECTOR_LAYER,
-		"HUD": MAIN_SCRIPT.HUD_LAYER,
-	}
-	var covered := PackedStringArray()
-	for name in docked_layers:
-		if picker.popover_layer_index() <= int(docked_layers[name]):
-			covered.append("%s (%d)" % [name, int(docked_layers[name])])
-	_assert_map("overlay picker — the popover's layer (%d) clears every docked surface%s"
-		% [picker.popover_layer_index(),
-			"" if covered.is_empty() else " — UNDER " + ", ".join(covered)],
-		covered.is_empty())
-	_assert_map("overlay picker — …and stays under the loading overlay (%d)" % MAIN_SCRIPT.LOADING_OVERLAY_LAYER,
-		picker.popover_layer_index() < int(MAIN_SCRIPT.LOADING_OVERLAY_LAYER))
-
-	# **PICKING A ROW MUST NOT GROW THE POPOVER**, and the frame above cannot say so — it is the FIRST
-	# render, where the list is built once and every height is correct. The defect is on the REBUILD:
-	# `queue_free` deletes at the end of the frame, so the outgoing rows were still counted while the
-	# incoming ones went in, the minimum height doubled for that frame, and a `Control` that grows to
-	# satisfy a minimum writes the grown size back into its offsets — so it never shrank again. It
-	# COMPOUNDS, which is what makes two picks the right probe rather than one.
-	var first_height: float = picker.popover_rect().size.y
-	picker.select_channel(PICKER_CHANNEL_STUB)
-	await _settle()
-	picker.select_channel(PICKER_CHANNEL_LIVE)
-	await _settle()
-	_assert_map("overlay picker — two picks leave the popover its own height (%.0f → %.0f)"
-		% [first_height, picker.popover_rect().size.y],
-		is_equal_approx(picker.popover_rect().size.y, first_height))
-
-	# **A POPOVER TOUCHES THE BUTTON THAT OPENED IT.** This is the whole reason the legend is its own
-	# button rather than a standing panel between the menu and the minimap: with the legend in
-	# between, the menu floated a legend's height away from the `◐` it belongs to, which is not what a
-	# menu does. The claim is the GAP, measured — a picture cannot separate "attached" from "close".
-	_assert_map("overlay picker — the menu hangs off its own button (gap %.0fpx)"
-		% (picker.anchor_rect().position.y - picker.popover_rect().end.y),
-		absf(picker.anchor_rect().position.y - picker.popover_rect().end.y)
-			<= OverlayPicker.POPOVER_GAP + PICKER_ATTACH_TOLERANCE)
-
-	await _save("map_overlay_picker")
-
-	# **THE LEGEND IS THE OTHER BUTTON'S POPOVER, and opening it closes the menu.** Two small cards
-	# over one corner of the map would fight for the same space and the same dismiss click.
-	picker.open_legend()
-	await _settle()
-	_assert_map("overlay picker — opening the legend replaces the menu rather than stacking on it",
-		picker.open_popover_kind() == OverlayPicker.POPOVER_LEGEND)
-	_assert_map("overlay picker — the legend hangs off ITS button, not the menu's (gap %.0fpx)"
-		% (picker.anchor_rect().position.y - picker.popover_rect().end.y),
-		picker.anchor_rect() == picker.legend_button_rect()
-			and absf(picker.anchor_rect().position.y - picker.popover_rect().end.y)
-				<= OverlayPicker.POPOVER_GAP + PICKER_ATTACH_TOLERANCE)
-	await _save("map_overlay_legend")
-
-	# **THE LEGEND BUTTON'S FACE IS THE STANDING READOUT OF WHICH CHANNEL IS ON**, and with no icon in
-	# the registry yet it is that channel's own map tint — or, for a channel that HAS no single tint,
-	# the neutral glyph.
-	#
-	# **THE CLAIM IS OVER THE WHOLE ROSTER, AND ITS ORACLE IS THE PAINTED MAP.** The obvious form of
-	# it — `legend_face_color() == overlay_color_for(key)` — is true BY CONSTRUCTION for every key,
-	# `overlay_color_for` being the same table lookup the face itself reads; asked only of a channel
-	# that has a row it can never fail. That is how `forage` came to wear `OVERLAY_FALLBACK_COLOR`, a
-	# blue that appears nowhere on a map painted in the wheat→green ramp `_forage_color` gives it. So
-	# a channel painted through a path of its OWN is held to a colour the map is REALLY PAINTING on
-	# some tile, sampled from `_tile_color`, which no colour table can satisfy by construction.
-	var face_lies := PackedStringArray()
-	var own_ramp_faces := PackedStringArray()
-	for descriptor in picker.roster():
-		picker.select_channel(String(descriptor.get("key", "")))
-		await _settle()
-		# `set_overlay_channel` may refuse a key, so judge whatever the picker ended up showing.
-		var shown := picker.selected_key()
-		var face: Color = picker.legend_face_color()
-		var neutral: bool = picker.legend_face_glyph() == OverlayPicker.LEGEND_NEUTRAL_GLYPH \
-			and face == HudStyle.INK_DIM
-		if _map.paints_with_overlay_color(shown):
-			# The generic lerp climbs to exactly this tint, so the table's answer IS the map's.
-			if face != _map.overlay_color_for(shown):
-				face_lies.append("'%s' wears %s, not its own %s" % [shown, face, _map.overlay_color_for(shown)])
-		elif String(descriptor.get("icon", "")) != "" and picker.legend_face_glyph() == String(descriptor["icon"]):
-			pass  # A channel that wears its icon states no tint; the icon is its readout.
-		elif neutral:
-			pass  # A channel with no colour to state says so, which is the whole point of the glyph.
-		elif _map_paints_color(face):
-			own_ramp_faces.append(shown)
-		else:
-			face_lies.append("'%s' wears %s, which the map paints on no tile%s"
-				% [shown, face, " (the meaningless fallback)" if face == MapView.OVERLAY_FALLBACK_COLOR else ""])
-	_assert_map("overlay picker — every channel's face states a colour the map really paints, else the neutral glyph%s"
-		% ("" if face_lies.is_empty() else " — " + ", ".join(face_lies)),
-		face_lies.is_empty())
-
-	# **THE POSITIVE COMPANION, and it NAMES ITS CHANNEL, because the claim above is satisfied by a
-	# picker that gave up and went neutral on everything.** A channel painted through a ramp of its
-	# own still has a colour to state — the ramp's own top — and losing its `OVERLAY_COLORS` row does
-	# not make the map paint it any differently, only the button lie about it (with the row gone the
-	# face falls to the fallback blue, and the neutral glyph would merely hide that). `forage` is in
-	# the roster precisely so one channel of that shape is asked by name.
-	_assert_map("overlay picker — …and '%s', painted through a ramp of its own, still wears a real one%s"
-		% [PICKER_CHANNEL_OWN_RAMP,
-			"" if own_ramp_faces.has(PICKER_CHANNEL_OWN_RAMP)
-			else " — it states no colour the map paints (faces that do: %s)" % ", ".join(own_ramp_faces)],
-		own_ramp_faces.has(PICKER_CHANNEL_OWN_RAMP))
-
-	picker.select_channel(OverlayChannels.NO_OVERLAY_KEY)
-	await _settle()
-
-	# **NO OVERLAY HAS A LEGEND TOO — the biome key**, which is what the retired `L` card carried and
-	# is NOT the same table as `terrain_tags` (biomes, not environmental tags). Without it the legend
-	# button would have a dead state and that key would have no home in the client at all.
-	_assert_map("overlay picker — the bare map's legend is the biome key, not an empty card (%d rows)"
+	_assert_map("overlay choice — the bare map's key is the biomes, not empty (%d rows)"
 		% _map.current_overlay_legend().get("rows", []).size(),
 		_map.current_overlay_legend().get("rows", []).size() >= PICKER_BIOME_ROWS_MIN)
-
-	# **AND ITS SWATCHES ARE THE TERRAIN ART, NOT THE PALETTE** — with textures on, a flat colour names
-	# a biome the player cannot match to anything on screen, the hexes being painted art. **The claim
-	# is a PAIR and has to be**: a swatch is a small square either way at a glance, so a frame cannot
-	# separate "the art" from "the colour", and a one-sided claim passes on a key that hands out a
-	# texture whether the map is textured or not. Every row is asked, since a key that textured its
-	# first row and gave up would satisfy a spot check.
 	_map.enable_terrain_textures(true)
 	await _settle()
 	var textured := _terrain_legend_rows_with_art()
-	_assert_map("overlay picker — with textures ON the biome key wears the terrain art (%d of %d rows)"
+	_assert_map("overlay choice — with textures ON the biome key wears the terrain art (%d of %d rows)"
 		% [textured.x, textured.y], textured.x == textured.y and textured.y > 0)
 	await _save_overlay_legend("map_overlay_legend_terrain")
 	_map.enable_terrain_textures(false)
 	await _settle()
 	var flat := _terrain_legend_rows_with_art()
-	_assert_map("overlay picker — with textures OFF it falls back to the palette colour (%d of %d rows carry art)"
+	_assert_map("overlay choice — with textures OFF it falls back to the palette colour (%d of %d rows carry art)"
 		% [flat.x, flat.y], flat.x == 0 and flat.y > 0)
+	await _save_overlay_legend("map_view_the_land")
 
-	picker.select_channel(PICKER_CHANNEL_LIVE)
-	# The legend frames above CLOSE the popover on their way out, so the dock probe below re-opens the
-	# menu rather than inheriting whatever the last block left. Its precondition reads the popover's
-	# own rect, which is an empty `Rect2` when nothing is open — i.e. it would fail rather than pass
-	# silently, but it would fail for the wrong reason.
-	picker.open_channels()
-	await _settle()
-
-	# **AND IT OPENS INTO THE PLAY AREA, NOT UNDER THE DOCK.** Right-aligning a ~290px popover to a
-	# button in the nav cluster puts its far edge inside a ~495px docked panel, so clearing the dock's
-	# LAYER alone would only trade an unreadable popover for one covering the panel being read.
-	# Reserving the edge on the MapView is exactly what `BandCityPanel` does through `Main`.
-	#
-	# **THE PROBE RESERVES THE *RIGHT* EDGE, AND THAT IS NOT THE SHIPPED CASE — it is the only one
-	# this harness can ask.** The reported defect was a LEFT-docked panel over an EMBEDDED minimap in
-	# the HUD's nav cluster; here there is no HUD, so the minimap takes its FLOATING mount at the
-	# bottom-right of the viewport, where a left dock is a thousand pixels away and a left-edge
-	# assertion would pass with the clamp deleted. Reserving the near edge instead drives the same
-	# `_play_area()` bound from the other side, which is the half a fixture can actually move.
-	_assert_map("overlay picker — the UNRESERVED popover reaches past where the dock will be (right edge %.0f)"
-		% picker.popover_rect().end.x,
-		picker.popover_rect().end.x > get_viewport_rect().size.x - PICKER_DOCK_PROBE_WIDTH)
-	_map.set_reserved_inset(PICKER_DOCK_PROBE_ID, SIDE_RIGHT, PICKER_DOCK_PROBE_WIDTH)
-	picker.close_popover()
-	picker.open_channels()
-	await _settle()
-	var dock_edge: float = get_viewport_rect().size.x - PICKER_DOCK_PROBE_WIDTH
-	_assert_map("overlay picker — a %.0fpx dock pushes the popover clear of it (right edge %.0f <= %.0f)"
-		% [PICKER_DOCK_PROBE_WIDTH, picker.popover_rect().end.x, dock_edge],
-		picker.popover_rect().end.x <= dock_edge)
-	picker.close_popover()
-	_map.set_reserved_inset(PICKER_DOCK_PROBE_ID, SIDE_RIGHT, 0.0)
-
-	# The `terrain_tags` row's `available` predicate is the registry's one gate, and a world with no
-	# tag data is the case it exists for — the tag channel has no wire raster to fall back on.
-	picker.close_popover()
 	_display_snapshot(_base_snapshot(_band([], 2, 0), []))
 	await _settle()
-	var untagged := PackedStringArray()
-	for descriptor in picker.roster():
-		untagged.append(String(descriptor.get("key", "")))
-	# **PAIRED WITH THE EMPTY KEY'S SURVIVAL, deliberately.** "does not contain `terrain_tags`" is also
-	# true of a roster the merge dropped on the floor, and the empty key is spelled `""` — so a
-	# one-entry roster prints as an empty string and a zero-entry one prints identically. The two
-	# claims together can only be satisfied by the roster this world should actually have.
-	_assert_map("overlay picker — a world with no tag data keeps the empty key and is not offered 'terrain_tags' (%d entries)"
-		% untagged.size(),
-		Array(untagged) == [OverlayChannels.NO_OVERLAY_KEY])
+	var untagged := _roster_keys(choice)
+	_assert_map("overlay choice — a world with no tag data keeps the empty key and is not offered 'terrain_tags' (%d entries)"
+		% untagged.size(), Array(untagged) == [OverlayChannels.NO_OVERLAY_KEY])
 
-	await _assert_picker_buttons_swap(picker)
 
+## Is `color` a colour the map is painting on some hex right now?
+func _map_paints_color(color: Color) -> bool:
+	for row in GRID_H:
+		for col in GRID_W:
+			if _map._tile_color(col, row).is_equal_approx(color):
+				return true
+	return false
 
 ## State "ready for improvement" — THE AGGREGATE ⌃ (`docs/plan_knowledge_screen.md` §7), the channel and its
 ## `facts` legend.
@@ -2742,9 +2489,9 @@ func _ready_for_improvement_state() -> void:
 	_map.selected_unit_id = BAND_ENTITY
 	_map._fit_map_to_view()
 	await _settle()
-	var picker: OverlayPicker = _map._minimap._minimap_2d.overlay_picker
-	if picker == null:
-		_fail("ready for improvement — the minimap panel built no picker")
+	var choice: OverlayChoice = _map.overlay_choice()
+	if choice == null:
+		_fail("ready for improvement — the map built no overlay choice")
 		return
 
 	# **THE INGEST BUILT NOTHING, WHICH IS THE WHOLE POINT OF THE MEASUREMENT.** A `RungGates` pass per
@@ -2761,8 +2508,8 @@ func _ready_for_improvement_state() -> void:
 	# climb nothing, and the channel still exists to say so — it is offered off the WORLD's sources,
 	# never off the count, so it does not appear and disappear as the ladder is learned.
 	_assert_map("ready for improvement — a world with sources offers the channel even before any knowledge (roster: %s)"
-		% ", ".join(_roster_keys(picker)),
-		Array(_roster_keys(picker)).has(ReadyForImprovement.CHANNEL_KEY))
+		% ", ".join(_roster_keys(choice)),
+		Array(_roster_keys(choice)).has(ReadyForImprovement.CHANNEL_KEY))
 	_assert_map("ready for improvement — …and it states the empty answer rather than a count (%s)"
 		% ", ".join(_map.ready_for_improvement_facts()),
 		Array(_map.ready_for_improvement_facts()) == [ReadyForImprovement.FACTS_NONE])
@@ -2863,8 +2610,8 @@ func _ready_for_improvement_state() -> void:
 
 	# The channel is PICKABLE — the `province` property. `set_overlay_channel` silently refuses a key
 	# it holds no raster for, so this is asked of the map's own `active_overlay_key` rather than of the
-	# picker's lit row, which would agree with itself either way.
-	picker.select_channel(ReadyForImprovement.CHANNEL_KEY)
+	# choice's held key, which would agree with itself either way.
+	choice.pick(ReadyForImprovement.CHANNEL_KEY)
 	await _settle()
 	_assert_map("ready for improvement — choosing the row paints it (active_overlay_key = '%s')"
 		% _map.active_overlay_key,
@@ -2892,16 +2639,15 @@ func _ready_for_improvement_state() -> void:
 	# `OVERLAY_COLORS` row deleted the map paints the meaningless fallback blue and the button states
 	# that same blue, honestly. Sabotage-verified: the row can be removed and the whole run still
 	# passes, face guard included. It is out of reach for a second reason as well —
-	# `_overlay_picker_state`'s fixture carries no patches and no herds, so this key is not even in
+	# `_overlay_choice_state`'s fixture carries no patches and no herds, so this key is not even in
 	# that roster. What a dropped row actually costs is the HEALTHY GREEN, so that is what is asserted
 	# here by name, reached through the map, through the button, and through `_tile_color` as the
 	# oracle, so a table that lies to the button and a button that lies about the table both fail.
-	var face: Color = picker.legend_face_color()
 	var expected_wash := MapView.GRID_COLOR.lerp(HudStyle.HEALTHY, ReadyForImprovement.TILE_READY)
-	_assert_map("ready for improvement — the channel declares HudStyle.HEALTHY, the legend button states it undimmed (%s), and the map paints a DIM wash of it (%s) rather than the full hue"
-		% [face, expected_wash],
+	_assert_map("ready for improvement — the channel declares HudStyle.HEALTHY for its key, and the map paints a DIM wash of it (%s) rather than the full hue"
+		% expected_wash,
 		_map.overlay_color_for(ReadyForImprovement.CHANNEL_KEY) == HudStyle.HEALTHY
-			and face == HudStyle.HEALTHY and _map_paints_color(expected_wash)
+			and _map_paints_color(expected_wash)
 			and not _map_paints_color(HudStyle.HEALTHY))
 
 	await _save("map_ready_for_improvement")
@@ -2910,12 +2656,11 @@ func _ready_for_improvement_state() -> void:
 	# **A WORLD WITH NO SOURCES OFFERS NO CHANNEL.** Paired with the roster claim at the top of this
 	# state: "does not contain the key" is also true of a roster the merge dropped, so the empty key
 	# has to survive alongside it.
-	picker.close_popover()
 	_display_snapshot(_base_snapshot(_band([], 2, 0), []))
 	await _settle()
 	_assert_map("ready for improvement — a world with no patches and no herds keeps the empty key and is not offered the channel (%s)"
-		% ", ".join(_roster_keys(picker)),
-		Array(_roster_keys(picker)) == [OverlayChannels.NO_OVERLAY_KEY])
+		% ", ".join(_roster_keys(choice)),
+		Array(_roster_keys(choice)) == [OverlayChannels.NO_OVERLAY_KEY])
 	_map.set_faction_knowledge({})
 
 	_assert_ready_for_improvement_scale()
@@ -2934,18 +2679,16 @@ func _lit_ready_tiles() -> Array[Vector2i]:
 			out.append(Vector2i(idx % _map.grid_width, idx / _map.grid_width))
 	return out
 
-## Does the channel roster the picker is built from offer this key? Asked of `OverlayChannels.roster`
-## rather than of a live picker, because that is the exact call `OverlayPicker._rebuild_roster` makes
-## and it can be asked without opening the popover.
+## Does the world's channel roster offer this key?
 func _roster_has_key(key: String) -> bool:
 	for row in OverlayChannels.roster(_map):
 		if String(row.get("key", "")) == key:
 			return true
 	return false
 
-func _roster_keys(picker: OverlayPicker) -> PackedStringArray:
+func _roster_keys(choice: OverlayChoice) -> PackedStringArray:
 	var keys := PackedStringArray()
-	for descriptor in picker.roster():
+	for descriptor in choice.roster():
 		keys.append(String(descriptor.get("key", "")))
 	return keys
 
@@ -4151,8 +3894,8 @@ const TEMPERATURE_POCKET_CENTER_FRACTION := Vector2(0.32, 0.50)
 const TEMPERATURE_POCKET_RADIUS_HEXES := 3.0
 ## The map's real extremes, which the legend must print. Written out rather than recomputed from the
 ## field: an assertion that re-derived them would pass against a legend that had stopped reading raw °C.
-const TEMPERATURE_COLDEST_TEXT := "-20.0 °C"
-const TEMPERATURE_WARMEST_TEXT := "50.0 °C"
+const TEMPERATURE_COLDEST_TEXT := "-20°"
+const TEMPERATURE_WARMEST_TEXT := "50°"
 ## …and the Lethal row, at the shipped tuning and at the retuned one.
 const TEMPERATURE_LETHAL_TEXT := "outside 0.0 – 40.0 °C"
 const TEMPERATURE_RETUNED_LETHAL_TEXT := "outside 0.0 – 30.0 °C"
@@ -4327,30 +4070,18 @@ func _frame_inks_red_in_box(image: Image, origin: Vector2, size: Vector2, margin
 ## a row that reads `TileSurvivability` moves with it. The shipped tuning is restored afterwards, the
 ## states below being rendered against it.
 func _assert_temperature_legend_follows_model() -> void:
-	_assert_map("the legend's Lethal row names the sim's survivable range",
-		_temperature_legend_row_value("Lethal") == TEMPERATURE_LETHAL_TEXT)
+	_assert_map("the Deadly key names the sim's survivable range",
+		String(_legend_row("Deadly").get("tip", "")) == TEMPERATURE_LETHAL_TEXT)
 	TileSurvivability.set_model(
 		TEMPERATURE_COLD_ONSET_C, TEMPERATURE_COLD_MORTALITY_SCALE, TEMPERATURE_COLD_MAX_MORTALITY,
 		TEMPERATURE_RETUNED_HEAT_ONSET_C, TEMPERATURE_HEAT_MORTALITY_SCALE,
 		TEMPERATURE_HEAT_MAX_MORTALITY)
 	_assert_map("…and follows it when the sim retunes, rather than restating a transcribed range",
-		_temperature_legend_row_value("Lethal") == TEMPERATURE_RETUNED_LETHAL_TEXT)
+		String(_legend_row("Deadly").get("tip", "")) == TEMPERATURE_RETUNED_LETHAL_TEXT)
 	TileSurvivability.set_model(
 		TEMPERATURE_COLD_ONSET_C, TEMPERATURE_COLD_MORTALITY_SCALE, TEMPERATURE_COLD_MAX_MORTALITY,
 		TEMPERATURE_HEAT_ONSET_C, TEMPERATURE_HEAT_MORTALITY_SCALE, TEMPERATURE_HEAT_MAX_MORTALITY)
 
-## The `value_text` of the legend row with this label, or "" when the legend carries no such row.
-func _temperature_legend_row_value(label: String) -> String:
-	for row in _map._legend_for_current_view().get("rows", []):
-		if String(row.get("label", "")) == label:
-			return String(row.get("value_text", ""))
-	return ""
-
-## The swatch `Color` of the legend row with this label.
-func _temperature_legend_row_color(label: String) -> Color:
-	return _legend_row(label).get("color", Color())
-
-## The whole legend row with this label, or `{}` when the legend carries no such row.
 func _legend_row(label: String) -> Dictionary:
 	for row in _map._legend_for_current_view().get("rows", []):
 		if String(row.get("label", "")) == label:
@@ -6046,7 +5777,7 @@ func _snapshot_crisis_annotations() -> Dictionary:
 		"herds": [],
 	}
 
-## The overlay-picker backdrop: flat terrain under a west→east `sentiment` ramp, a SECOND channel
+## The overlay-choice backdrop: flat terrain under a west→east `sentiment` ramp, a SECOND channel
 ## flagged `placeholder` (so the popover renders the stub marker), a THIRD the renderer paints through
 ## a ramp of its own, and per-tile terrain-tag masks with
 ## two named bits (so the client-side `terrain_tags` row is offered at all). One fixture carrying every
@@ -7369,36 +7100,23 @@ func _work_overlay_busy_states() -> void:
 	_map.pin_work_kind(WORKING_MATERIAL_WOOD)
 	_assert_map("map_work_trails_busy — clicking the pinned chip again clears it",
 		_map.work_highlight_kind() == "")
-	# THE EYE, HELD: no outline, trail, dot, mark or ring.
-	_map.hold_work_overlay_hidden(true)
+	# THE WORK SWITCH, OFF: no outline, trail, dot, mark or ring; kept in a scratch prefs file.
+	ClientSettings.config_path_override = EXCHANGE_PREFS_PATH
+	ClientSettings.set_map_toggle(MapToggles.WORK_OVERLAY, false)
 	await _settle()
-	await _save("map_work_trails_eye")
-	_assert_map("map_work_trails_busy — while the eye is held the trails layer is off",
-		not _map._work_trails.visible and not _map._work_trails.is_processing())
-	_map.hold_work_overlay_hidden(false)
+	await _save("map_work_trails_off")
+	_assert_map("map_work_trails_busy — with Work off the trails layer is off",
+		_map.work_overlay_hidden and not _map._work_trails.visible and not _map._work_trails.is_processing())
+	ClientSettings.set_map_toggle(MapToggles.WORK_OVERLAY, true)
 	await _settle()
-	_assert_map("map_work_trails_busy — releasing the eye brings the overlay back",
+	_assert_map("map_work_trails_busy — Work on again brings the overlay back",
 		_map._work_trails.visible and _map._work_trails.is_processing())
-	# The eye among the small map's controls: live while there is work to hide, and held it hides it.
-	var picker := OverlayPicker.new()
-	add_child(picker)
-	picker.set_map_view(_map)
-	var eye := picker.find_child("WorkEyeButton", true, false) as Button
-	_assert_map("map_work_trails_busy — the small map's eye is live while the overlay has work",
-		eye != null and not eye.disabled and eye.tooltip_text == HudWorkTrailsVocab.EYE_TOOLTIP)
-	if eye != null:
-		eye.button_down.emit()
-		var held: bool = _map.work_overlay_hidden
-		eye.button_up.emit()
-		_assert_map("map_work_trails_busy — …held it hides the overlay, and released it brings it back",
-			held and not _map.work_overlay_hidden)
-	picker.queue_free()
-	# A BAND SWITCH forgets the pinned chip and the held-hidden state; they belonged to the old band.
+	ClientSettings.config_path_override = ""
+	# A BAND SWITCH forgets the pinned chip; it belonged to the old band.
 	_map.pin_work_kind("food")
-	_map.hold_work_overlay_hidden(true)
 	_map.selected_unit_id = -1
-	_assert_map("map_work_trails_busy — deselecting the band clears the pinned chip and the hidden state",
-		_map.work_highlight_kind() == "" and not _map.work_overlay_hidden)
+	_assert_map("map_work_trails_busy — deselecting the band clears the pinned chip",
+		_map.work_highlight_kind() == "")
 	_map.selected_unit_id = BAND_ENTITY
 	await _settle()
 	# BUILDERS ARE THE SOURCE'S: two bands on one source with 2 builders read 2 on the card and on the chip.
@@ -8040,54 +7758,27 @@ func _exchange_network_states() -> void:
 	_map.queue_redraw()
 	await _settle()
 
-	# THE MAP LAYERS POPOVER — the third button's own card, attached to it like the other two.
-	var picker: OverlayPicker = _map._minimap._minimap_2d.overlay_picker
-	if picker == null:
-		_fail("map layers — the minimap panel built no picker")
-		return
-	_assert_map("map layers — the third button wears '%s' (got '%s')"
-		% [OverlayPicker.LAYERS_GLYPH, picker.layers_button_glyph()],
-		picker.layers_button_glyph() == OverlayPicker.LAYERS_GLYPH)
-	_assert_map("map layers — the bar lays its three buttons out left to right without overlap",
-		picker.channel_button_rect().end.x <= picker.legend_button_rect().position.x
-			and picker.legend_button_rect().end.x <= picker.layers_button_rect().position.x
-			and picker.layers_button_rect().has_area())
-	picker.open_layers()
-	await _settle()
-	_assert_map("map layers — the popover opened (%s)" % str(picker.open_popover_kind()),
-		picker.open_popover_kind() == OverlayPicker.POPOVER_LAYERS)
-	_assert_map("map layers — the popover hangs off ITS button (gap %.0fpx)"
-		% (picker.anchor_rect().position.y - picker.popover_rect().end.y),
-		picker.anchor_rect() == picker.layers_button_rect()
-			and absf(picker.anchor_rect().position.y - picker.popover_rect().end.y)
-				<= OverlayPicker.POPOVER_GAP + PICKER_ATTACH_TOLERANCE)
-	var boxes: Dictionary = picker.layer_checkboxes()
-	_assert_map("map layers — one checkbox per registry row, each stating its setting (%s)" % str(boxes.keys()),
-		boxes.size() == MapToggles.ROWS.size() and boxes.has(MapToggles.TRADE_NETWORK)
-			and (boxes[MapToggles.TRADE_NETWORK] as CheckBox).button_pressed)
-	await _save("map_layers_popover")
-
-	# UNCHECK IT THE WAY A PLAYER DOES — through the box, so the whole path (checkbox → settings →
-	# `changed` → MapView redraw → renderer gate) is under test, into a scratch prefs file.
+	# THE MAP'S LAYER SWITCHES, pressed in the map view's panel, into a scratch prefs file.
 	ClientSettings.config_path_override = EXCHANGE_PREFS_PATH
-	(boxes[MapToggles.TRADE_NETWORK] as CheckBox).button_pressed = false
+	_map.open_map_view()
 	await _settle()
-	_assert_map("map layers — unchecking the box turns the layer off in the settings",
+	var panel: MapViewPanel = _map._minimap.panel
+	var named := PackedStringArray()
+	for row in MapToggles.ROWS:
+		if panel.find_child("Switch_%s" % row[MapToggles.KEY], true, false) != null:
+			named.append(String(row[MapToggles.KEY]))
+	_assert_map("map layers — one switch per registry row (%s)" % ", ".join(named),
+		named.size() == MapToggles.ROWS.size())
+	await _save("map_layers_switches")
+	var trade := panel.find_child("Switch_%s" % MapToggles.TRADE_NETWORK, true, false) as Button
+	await _click_canvas(trade.get_global_rect().get_center())
+	_assert_map("map layers — pressing the switch turns the layer off in the settings",
 		not ClientSettings.is_map_toggle_on(MapToggles.TRADE_NETWORK))
+	_map.close_map_view()
+	await _settle()
 	_assert_map("map layers — …and the layer draws nothing",
 		_exchange_marks_empty(_map._exchange_network.collect_marks()))
-	picker.close_popover()
-	await _settle()
 	await _save("map_exchange_network_off")
-
-	# The layers button joins the catcher's swap/close rule — driven as real presses, like the other two.
-	await _click_canvas(picker.channel_button_rect().get_center())
-	await _click_canvas(picker.layers_button_rect().get_center())
-	_assert_map("map layers — pressing the layers button with the menu open SWAPS to it (%s)"
-		% str(picker.open_popover_kind()), picker.open_popover_kind() == OverlayPicker.POPOVER_LAYERS)
-	await _click_canvas(picker.layers_button_rect().get_center())
-	_assert_map("map layers — pressing it again closes it (%s)" % str(picker.open_popover_kind()),
-		picker.open_popover_kind() == OverlayPicker.POPOVER_NONE)
 
 	ClientSettings.map_toggles = {MapToggles.LIVING_LAND: false}
 	ClientSettings.config_path_override = ""
@@ -9025,6 +8716,15 @@ func _unit_symbol_shared_hex_state() -> void:
 	_assert_map("shared hex - the city band keeps its name pill on the same hex (its camp is a card of the deck)",
 		_map.band_label_tiles().has(hex))
 	_assert_deck_clear_of_secondaries("shared hex", hex, [urn_slot, herd_slot, wood_slot])
+	var counted: int = _map.source_badge_rects().size()
+	_map.set_overlay_channel("terrain_tags")
+	await _settle()
+	var under_overlay: int = _map.source_badge_rects().size()
+	_map.set_overlay_channel("")
+	await _settle()
+	_assert_map("worker counts step aside while an overlay is on, and come back (%d, %d, %d)"
+		% [counted, under_overlay, _map.source_badge_rects().size()],
+		counted > 0 and under_overlay == 0 and _map.source_badge_rects().size() == counted)
 	_assert_pip_on_deck("shared hex", hex)
 	_assert_pill_inside_hex("shared hex", hex)
 
@@ -10213,14 +9913,10 @@ func _production_marks_states() -> void:
 	_display_snapshot(_snapshot_production())
 	_map._fit_map_to_view()
 	await _settle()
-	var picker: OverlayPicker = _map._minimap._minimap_2d.overlay_picker
+	var choice: OverlayChoice = _map.overlay_choice()
 	_assert_map("production channel — the roster offers it once the player has a bench",
-		Array(_roster_keys(picker)).has(OverlayChannels.PRODUCTION_KEY))
-	picker.open_channels()
-	await _settle()
-	await _save("map_production_picker")
-	picker.close_popover()
-	picker.select_channel(OverlayChannels.PRODUCTION_KEY)
+		Array(_roster_keys(choice)).has(OverlayChannels.PRODUCTION_KEY))
+	choice.pick(OverlayChannels.PRODUCTION_KEY)
 	await _settle()
 	var legend: Dictionary = _map.current_overlay_legend()
 	_assert_map("production channel — active with no raster behind it, the terrain art still showing",
@@ -10239,11 +9935,7 @@ func _production_marks_states() -> void:
 	_display_snapshot(_snapshot_production())
 	_map._fit_map_to_view()
 	await _settle()
-	picker.open_legend()
-	await _settle()
-	await _save("map_production_legend")
-	picker.close_popover()
-	await _settle()
+	await _save("map_production_small_map")
 	# The picked-good pale ring on the working benches and the open bench's gold ring.
 	var making: Array = []
 	for i in range(0, 28, PRODUCTION_MIXES.size()):
@@ -10260,7 +9952,618 @@ func _production_marks_states() -> void:
 	await _settle()
 	await _save("map_production_close_open")
 	_map.set_production_focus([], -1)
-	picker.select_channel("")
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
 	await _settle()
 	_assert_map("production channel — choosing another overlay leaves the terrain art and no marks",
 		_map.active_overlay_key == "")
+
+# ---- THE SMALL MAP AND THE MAP VIEW (issue #1239) ------------------------------------------------------
+const VIEW_GRID_W := 40
+const VIEW_GRID_H := 20
+## The known columns run over the seam: these first, then these.
+const VIEW_KNOWN_WEST := 36
+const VIEW_KNOWN_EAST := 5
+const VIEW_KNOWN_ROWS := Vector2i(4, 15)
+const VIEW_SPAN := 10
+const VIEW_BAND_TILE := Vector2i(38, 8)
+const VIEW_OTHER_TILE := Vector2i(2, 9)
+const VIEW_HIDDEN_TILE := Vector2i(20, 8)
+const VIEW_OTHER_ENTITY := 9100
+const VIEW_HIDDEN_ENTITY := 9101
+const VIEW_JUMP_TILE := Vector2i(1, 10)
+## The west and north ends of the land found while the view is up.
+const VIEW_FOUND := Vector2i(30, 2)
+const VIEW_WIDE_CANVAS := Vector2i(3840, 1050)
+const VIEW_NARROW_CANVAS := Vector2i(1500, 900)
+## Canvas px past the land's right edge that a press misses it by.
+const VIEW_BESIDE := 250.0
+const VIEW_OUTLIER := 333
+const VIEW_KEY_ROWS := 12
+const VIEW_CROWD := 12
+## Builds an empty channel may take: once for the pick and once after its one snapshot.
+const VIEW_EMPTY_BUILDS := 2
+const VIEW_STEPPED: Array[String] = ["pasture", "forage", "moisture", "elevation"]
+## The temperatures of the view's fixture, west to east of the known span: deadly at both ends.
+const VIEW_TEMPERATURE := Vector2(-40.0, 40.0)
+## The column of the known land that is sea.
+const VIEW_SEA_COLUMN := 3
+## The Huge world the opening is timed on, and how often.
+const VIEW_HUGE := Vector2i(128, 80)
+const VIEW_TIMING_REPEATS := 5
+const VIEW_FRAME_SAMPLES := 20
+const VIEW_OPEN_LIMIT_MSEC := 300.0
+
+func _view_known(col: int, row: int) -> bool:
+	return (col >= VIEW_KNOWN_WEST or col <= VIEW_KNOWN_EAST) \
+		and row >= VIEW_KNOWN_ROWS.x and row <= VIEW_KNOWN_ROWS.y
+
+## `known` answers which hexes are explored; every channel rises west to east across the known span.
+func _snapshot_map_view(width: int, height: int, known: Callable) -> Dictionary:
+	var total := width * height
+	var vis := PackedFloat32Array()
+	vis.resize(total)
+	var values := PackedFloat32Array()
+	values.resize(total)
+	var terrain: Array = []
+	terrain.resize(total)
+	for i in total:
+		var col := i % width
+		var row := i / width
+		vis[i] = 1.0 if known.call(col, row) else 0.0
+		values[i] = float((col + width - VIEW_KNOWN_WEST) % width + 1) / float(width)
+		terrain[i] = PICKER_BIOME_IDS[(col / 3 + row / 3) % PICKER_BIOME_IDS.size()]
+	var channels := {"visibility": {"label": "Fog of War", "description": "", "normalized": vis, "raw": vis}}
+	for key in VIEW_STEPPED:
+		channels[key] = {"label": key.capitalize(), "description": "", "normalized": values, "raw": values}
+	var band := _band([], 2, 3)
+	band["current_x"] = VIEW_BAND_TILE.x
+	band["current_y"] = VIEW_BAND_TILE.y
+	var others: Array = [band]
+	for other: Array in [[VIEW_OTHER_ENTITY, VIEW_OTHER_TILE], [VIEW_HIDDEN_ENTITY, VIEW_HIDDEN_TILE]]:
+		var foreign := _band([], 2, 0)
+		foreign["entity"] = other[0]
+		foreign["faction"] = 1
+		foreign["current_x"] = (other[1] as Vector2i).x
+		foreign["current_y"] = (other[1] as Vector2i).y
+		others.append(foreign)
+	var tags := PackedInt32Array()
+	tags.resize(total)
+	var tiles: Array = []
+	for i in total:
+		var col := i % width
+		tags[i] = MAP_VIEW.PASTURE_WATER_TAG if col == VIEW_SEA_COLUMN else 0
+		tiles.append({"entity": i, "x": col, "y": i / width, "terrain": terrain[i],
+			"temperature": lerpf(VIEW_TEMPERATURE.x, VIEW_TEMPERATURE.y, values[i] * float(width) / VIEW_SPAN)})
+	return {
+		"grid": {"width": width, "height": height, "wrap_horizontal": true},
+		"overlays": {"terrain": terrain, "channels": channels, "channel_order": PackedStringArray(channels.keys()),
+			"terrain_tags": tags,
+			"survivability_cold_onset_temp": TEMPERATURE_COLD_ONSET_C,
+			"survivability_cold_mortality_scale": TEMPERATURE_COLD_MORTALITY_SCALE,
+			"survivability_cold_max_mortality": TEMPERATURE_COLD_MAX_MORTALITY,
+			"survivability_heat_onset_temp": TEMPERATURE_HEAT_ONSET_C,
+			"survivability_heat_mortality_scale": TEMPERATURE_HEAT_MORTALITY_SCALE,
+			"survivability_heat_max_mortality": TEMPERATURE_HEAT_MAX_MORTALITY},
+		"tiles": tiles,
+		"populations": others,
+		"herds": [],
+	}
+
+func _view_press(keycode: Key) -> void:
+	var press := InputEventKey.new()
+	press.keycode = keycode
+	press.physical_keycode = keycode
+	press.pressed = true
+	# Straight to the map: this harness's viewport is not where the game reads the key.
+	_map._unhandled_input(press)
+	await _settle()
+
+func _view_mark_kinds() -> Dictionary:
+	var out := {}
+	for mark: Dictionary in _map._minimap.model().marks:
+		out[mark["hex"]] = int(mark["kind"])
+	return out
+
+## Which column and row stands in the middle of the clear area.
+func _view_centre_hex() -> Vector2i:
+	var hex: Vector2i = _map._point_to_offset(_map._view_clear().get_center())
+	return Vector2i(posmod(hex.x, _map.grid_width), hex.y)
+
+func _map_view_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	ClientSettings.config_path_override = EXCHANGE_PREFS_PATH
+	_map.enable_terrain_textures(true)
+	_map.set_overlay_channel("")
+	_map.set_fow_enabled(true)
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, _view_known))
+	_map.selected_unit_id = -1
+	_map.selected_herd_id = ""
+	_map.selected_tile = Vector2i(-1, -1)
+	_map.set_zoom_factor(3.0)
+	_map.focus_on_tile(VIEW_BAND_TILE.x, VIEW_BAND_TILE.y)
+	await _settle()
+	var model: MapModel = _map._minimap.model()
+	var small: SmallMapView = _map._minimap.small
+	var known := model.known
+	_assert_map("known land over the seam is cut at the widest empty run (cut %d, span %d, rows %d..%d)"
+			% [known.cut, known.span, known.row_min, known.row_max],
+		known.cut == VIEW_KNOWN_WEST and known.span == VIEW_SPAN and known.row_min == VIEW_KNOWN_ROWS.x
+			and known.row_max == VIEW_KNOWN_ROWS.y)
+	_assert_map("the small map's view frame is one piece over the seam (%d)" % small.frames().size(),
+		small.frames().size() == 1)
+	await _save("map_small_seam")
+
+	# Press on the far side of the seam, then drag back: the view goes the short way.
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = small.hex_point(VIEW_JUMP_TILE)
+	small._on_map_input(press)
+	await _settle()
+	_assert_map("a press past the seam centres its hex (%s)" % _view_centre_hex(),
+		absi(posmod(_view_centre_hex().x - VIEW_JUMP_TILE.x + VIEW_GRID_W / 2, VIEW_GRID_W) - VIEW_GRID_W / 2) <= 1)
+	var before_x: float = _map.pan_offset.x
+	var drag := InputEventMouseMotion.new()
+	drag.position = small.hex_point(VIEW_BAND_TILE)
+	small._on_map_input(drag)
+	await _settle()
+	var world: float = _map.last_map_size.x
+	var moved := absf(fposmod(_map.pan_offset.x - before_x + world * 0.5, world) - world * 0.5)
+	var short_way: float = 3.0 * MapView.SQRT3 * _map.last_hex_radius
+	_assert_map("…and a drag back over the seam moves the short way (%.0f px of %.0f)" % [moved, short_way],
+		moved <= short_way * 1.5)
+	press.pressed = false
+	small._on_map_input(press)
+
+	# The shapes.
+	model.rebuild_marks([])
+	var kinds := _view_mark_kinds()
+	_assert_map("your ward is a round mark, another people a square, one hidden by fog not listed (%s)" % str(kinds),
+		kinds.get(VIEW_BAND_TILE) == MapModel.Mark.WARD and kinds.get(VIEW_OTHER_TILE) == MapModel.Mark.OTHER
+			and not kinds.has(VIEW_HIDDEN_TILE))
+	model.rebuild_marks([BAND_ENTITY])
+	_assert_map("a ward in danger is a diamond", _view_mark_kinds().get(VIEW_BAND_TILE) == MapModel.Mark.DANGER)
+	_map.selected_unit_id = BAND_ENTITY
+	_assert_map("the ring follows a selected band", model.selected_hex() == VIEW_BAND_TILE)
+	_map.selected_unit_id = -1
+	_map.selected_tile = VIEW_JUMP_TILE
+	_assert_map("…and a selected hex", model.selected_hex() == VIEW_JUMP_TILE)
+	_map.queue_redraw()
+	await _settle()
+	await _save("map_small_marks")
+
+	# The map view, and every way out of it.
+	_map.set_zoom_factor(3.0)
+	_map.focus_on_tile(VIEW_BAND_TILE.x, VIEW_BAND_TILE.y)
+	await _settle()
+	var zoom: float = _map.zoom_factor
+	var origin: Vector2 = _map.last_origin
+	var restored := func() -> bool:
+		return is_equal_approx(_map.zoom_factor, zoom) and _map.last_origin.distance_to(origin) < 1.0
+	await _view_press(KEY_M)
+	_assert_map("M opens the map view", _map.map_view_open())
+	var land: Rect2 = _map.map_camera().land_rect()
+	_assert_map("the whole known land stands inside the window (%s)" % str(land),
+		get_viewport().get_visible_rect().grow(1.0).encloses(_map.local_rect_to_canvas(land)))
+	_assert_map("unexplored land is plain brown there", _map.unknown_fill() == HudMapViewVocab.UNKNOWN_COLOR)
+	await _save("map_view_seam")
+	await _send_escape_to_main()
+	_assert_map("Esc, sent to Main, closes it", not _map.map_view_open())
+	_map.open_map_view()
+	await _settle()
+	var wider := func(col: int, row: int) -> bool:
+		return _view_known(col, row) or (col >= VIEW_FOUND.x and col < VIEW_KNOWN_WEST and row >= VIEW_FOUND.y
+			and row <= VIEW_KNOWN_ROWS.y)
+	var span_before: int = _map.map_camera().known.span
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, wider))
+	_map.selected_tile = VIEW_OTHER_TILE
+	await _settle()
+	_assert_map("a snapshot with more land and a selection change leave it open", _map.map_view_open())
+	var camera: MapViewCamera = _map.map_camera()
+	var drawn: Vector2 = camera.land_rect().position + model.known.unit_center(VIEW_BAND_TILE.x, VIEW_BAND_TILE.y) \
+		* _map.last_hex_radius
+	_assert_map("land found while it is up is fitted, and a hex is pressed where it is drawn (span %d then %d, %s drawn %s)"
+			% [span_before, camera.known.span, camera.centre(VIEW_BAND_TILE), drawn],
+		camera.known.span > span_before and camera.centre(VIEW_BAND_TILE).distance_to(drawn) < 1.0)
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, _view_known))
+	await _settle()
+	await _view_press(KEY_N)
+	_assert_map("N still steps the labels there", _map.map_view_open()
+		and ClientSettings.is_map_toggle_on(MapToggles.LIVING_NAMES))
+	for key in [MapToggles.LIVING_NAMES, MapToggles.LIVING_COUNTS]:
+		ClientSettings.set_map_toggle(key, MapToggles.default_for(key))
+	await _view_press(KEY_M)
+	_assert_map("M closes it, zoom and place restored", not _map.map_view_open() and restored.call())
+
+	_map.open_map_view()
+	await _settle()
+	var close := _map._minimap.panel.find_child("CloseMap", true, false) as Button
+	await _click_canvas(close.get_global_rect().get_center())
+	_assert_map("✕ closes it, zoom and place restored", not _map.map_view_open() and restored.call())
+	_map.open_map_view()
+	_map.close_map_view()
+	await _settle()
+	_assert_map("Esc's close restores zoom and place", restored.call())
+	_map.open_map_view()
+	_map.zoom_step(-1)
+	_assert_map("zooming out there does nothing", _map.map_view_open())
+	_map.zoom_step(1)
+	await _settle()
+	_assert_map("+ closes it, zoom and place restored", not _map.map_view_open() and restored.call())
+	_map.open_map_view()
+	await _view_press(KEY_EQUAL)
+	_assert_map("the + key closes it", not _map.map_view_open() and restored.call())
+	_map.open_map_view()
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	wheel.position = _map.local_to_canvas(_map.map_camera().land_rect().get_center())
+	_map._unhandled_input(wheel)
+	await _settle()
+	_assert_map("a wheel zoom in closes it, zoom and place restored", not _map.map_view_open() and restored.call())
+
+	_map.open_map_view()
+	await _settle()
+	var pick := InputEventMouseButton.new()
+	pick.button_index = MOUSE_BUTTON_LEFT
+	pick.pressed = true
+	pick.position = _map.local_to_canvas(_map.map_camera().centre(VIEW_JUMP_TILE))
+	_map._unhandled_input(pick)
+	await _settle()
+	_assert_map("picking a hex closes it there, selected (%s, centre %s)" % [_map.selected_tile, _view_centre_hex()],
+		not _map.map_view_open() and _map.selected_tile == VIEW_JUMP_TILE
+			and is_equal_approx(_map.zoom_factor, zoom) and absi(_view_centre_hex().x - VIEW_JUMP_TILE.x) <= 1)
+	_map.open_map_view()
+	_map.focus_on_tile(VIEW_BAND_TILE.x, VIEW_BAND_TILE.y)
+	_assert_map("a jump from elsewhere closes it", not _map.map_view_open())
+	_map.open_map_view()
+	_map.focus_and_select_tile(VIEW_BAND_TILE.x, VIEW_BAND_TILE.y)
+	_assert_map("…and so does a jump that selects", not _map.map_view_open() and _map.selected_tile == VIEW_BAND_TILE)
+	await _settle()
+	_map.open_map_view()
+	await _view_press(KEY_C)
+	_assert_map("C closes it and fits the view", not _map.map_view_open() and is_equal_approx(_map.zoom_factor, 1.0))
+	_assert_map("…with the known land on the screen (%s)" % _view_centre_hex(),
+		_view_known(_view_centre_hex().x, _view_centre_hex().y))
+
+	# Five steps, equal in paint and key, and nothing painted on land nobody has seen.
+	var choice: OverlayChoice = _map.overlay_choice()
+	for key in VIEW_STEPPED + [OverlayChannels.TEMPERATURE_KEY]:
+		choice.pick(key)
+		await _settle()
+		var legend: Dictionary = _map.current_overlay_legend()
+		var ramp: Array = legend.get("ramp", [])
+		var painted := {}
+		var leaked := 0
+		for row in VIEW_GRID_H:
+			for col in VIEW_GRID_W:
+				var color: Color = _map._tile_color(col, row)
+				if _view_known(col, row):
+					painted[color] = true
+				elif color != _map.unknown_fill():
+					leaked += 1
+		var missing := 0
+		for color: Color in ramp:
+			if not painted.has(color):
+				missing += 1
+		var strays := 0
+		var extras: Array = []
+		for entry: Dictionary in legend.get("keys", []):
+			extras.append(entry["color"])
+		for color: Color in painted:
+			if not ramp.has(color) and not extras.has(color):
+				strays += 1
+		_assert_map("%s — five steps, each on the map and none else (%d steps, %d missing, %d strays)"
+				% [key, ramp.size(), missing, strays],
+			ramp.size() == OverlaySteps.STEPS and missing == 0 and strays == 0)
+		_assert_map("%s — no unexplored hex is painted (%d)" % [key, leaked], leaked == 0)
+		_map.open_map_view()
+		await _settle()
+		await _save("map_view_%s" % key)
+		_map.close_map_view()
+		await _settle()
+		await _save("map_small_%s" % key)
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
+
+	# Three known hexes, and all of them.
+	var three := func(col: int, row: int) -> bool:
+		return row == VIEW_BAND_TILE.y and posmod(col - VIEW_BAND_TILE.x, VIEW_GRID_W) < 3
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, three))
+	await _settle()
+	var radius: float = small.fit()["radius"]
+	_assert_map("three known hexes: three counted, and the small map does not blow them up (radius %.1f)" % radius,
+		model.known.count == 3 and radius <= SmallMapView.MAX_HEX_RADIUS)
+	await _save("map_small_three")
+	_map.open_map_view()
+	await _settle()
+	await _save("map_view_three")
+	_map.close_map_view()
+	_map.set_fow_enabled(false)
+	await _settle()
+	_assert_map("with fog off every hex is shown (%d)" % model.known.count,
+		model.known.count == VIEW_GRID_W * VIEW_GRID_H)
+	await _save("map_small_all")
+
+	await _map_view_review_states()
+	await _map_view_timings()
+	_map.set_fow_enabled(false)
+	ClientSettings.map_toggles = {MapToggles.LIVING_LAND: false}
+	ClientSettings.config_path_override = ""
+	ClientSettings.changed.emit()
+
+## A press of Esc taken by `Main`'s own handler. The node is given the script after it is in the tree,
+## so nothing of a run is started.
+func _send_escape_to_main() -> void:
+	var main := Node2D.new()
+	add_child(main)
+	main.set_script(MAIN_SCRIPT)
+	main.set("map_view", _map)
+	var press := InputEventKey.new()
+	press.keycode = KEY_ESCAPE
+	press.physical_keycode = KEY_ESCAPE
+	press.pressed = true
+	main.call("_unhandled_input", press)
+	main.queue_free()
+	await _settle()
+
+## **WHAT THE REVIEW OF THE MAP VIEW FOUND**, each held by a claim that failed before its fix. New
+## members are reached by name, so this also parses against the code it first failed on.
+func _map_view_review_states() -> void:
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+	_map.set_fow_enabled(true)
+	var all := func(_col: int, _row: int) -> bool: return true
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, all))
+	await _settle()
+	var model: MapModel = _map._minimap.model()
+	var choice: OverlayChoice = _map.overlay_choice()
+	var camera: MapViewCamera = _map.map_camera()
+
+	# A press and a hover beside the land, on a screen much wider than it.
+	await _set_canvas(VIEW_WIDE_CANVAS)
+	_map.selected_tile = Vector2i(-1, -1)
+	_map.open_map_view()
+	await _settle()
+	var land: Rect2 = camera.land_rect()
+	var beside: Vector2 = _map.local_to_canvas(Vector2(land.end.x + VIEW_BESIDE, land.get_center().y))
+	var motion := InputEventMouseMotion.new()
+	motion.position = beside
+	motion.global_position = beside
+	_map._unhandled_input(motion)
+	var hovered: Vector2i = _map.hovered_tile()
+	await _press_map(beside)
+	_assert_map("beside the land a hover names no hex and a press does nothing (hover %s, open %s, selected %s)"
+			% [hovered, _map.map_view_open(), _map.selected_tile],
+		hovered == Vector2i(-1, -1) and _map.map_view_open() and _map.selected_tile == Vector2i(-1, -1))
+	_map.close_map_view()
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+
+	# A resize while the view is up.
+	_map.set_zoom_factor(3.0)
+	_map.focus_on_tile(VIEW_BAND_TILE.x, VIEW_BAND_TILE.y)
+	await _settle()
+	var middle := _view_centre_hex()
+	_map.open_map_view()
+	await _settle()
+	await _set_canvas(VIEW_NARROW_CANVAS)
+	_map.close_map_view()
+	await _settle()
+	await _settle()
+	await _settle()
+	_assert_map("a resize while it is up keeps the player's place under it (%s then %s)" % [middle, _view_centre_hex()],
+		(_view_centre_hex() - middle).length() <= 1.0 and is_equal_approx(_map.zoom_factor, 3.0))
+	await _set_canvas(DEFAULT_CANVAS_SIZE)
+
+	# A snapshot that changed nothing rebuilds nothing.
+	var same := _snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, _view_known)
+	for key: String in ["", "pasture"]:
+		choice.pick(key)
+		_display_snapshot(same)
+		await _settle()
+		var mesh: ArrayMesh = model.mesh()
+		var count := [0]
+		var changed := func() -> void: count[0] += 1
+		choice.changed.connect(changed)
+		_display_snapshot(same)
+		await _settle()
+		choice.changed.disconnect(changed)
+		_assert_map("the same snapshot again keeps the mesh and says the choice once ('%s', %d)" % [key, count[0]],
+			model.mesh() == mesh and count[0] == 1)
+	var mesh_before: ArrayMesh = model.mesh()
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, all))
+	await _settle()
+	_assert_map("…and new land makes a new one", model.mesh() != mesh_before)
+
+	# Steps over readings that do not spread: equal, two, fewer than five, an outlier, and small ones.
+	for case: Array in [["equal", func(_i: int) -> float: return 7.0, 1],
+			["two", func(i: int) -> float: return 2.0 + float(i % 2), 2],
+			["three", func(i: int) -> float: return 2.0 + float(i % 3), 3],
+			["outlier", func(i: int) -> float: return 400.0 if i == VIEW_OUTLIER else 1.0 + float(i % 10), 5],
+			["mostly one", func(i: int) -> float: return float(i) if i % 9 == 0 else 3.0, 5],
+			["small", func(i: int) -> float: return 0.1 + 0.002 * float(i % 40), 5],
+			["close", func(i: int) -> float: return 0.61 + 0.001 * float(i % 40), 5],
+			["all zero", func(_i: int) -> float: return 0.0, 1]]:
+		choice.pick(OverlayChannels.NO_OVERLAY_KEY)
+		_display_snapshot(_snapshot_readings("moisture", case[1]))
+		choice.pick("moisture")
+		await _settle()
+		var legend: Dictionary = _map.current_overlay_legend()
+		var ramp: Array = legend.get("ramp", [])
+		var painted := {}
+		for row in VIEW_GRID_H:
+			for col in VIEW_GRID_W:
+				painted[_map._tile_color(col, row)] = true
+		_assert_map("%s readings — %d colours, and the key's are the map's (key %d, map %d)"
+				% [case[0], case[2], ramp.size(), painted.size()],
+			ramp.size() == case[2] and painted.size() == case[2]
+				and ramp.all(func(color: Color) -> bool: return painted.has(color)))
+		var figures: Array = legend.get("figures", [])
+		_assert_map("%s readings — %s figures (%s)" % [case[0], "one" if case[2] == 1 else "three", figures],
+			figures.size() == (1 if case[2] == 1 else 3))
+		if case[0] == "equal":
+			_assert_map("equal readings wear the middle colour",
+				ramp == [(OverlaySteps.DEFINITIONS["moisture"]["colors"] as Array)[2]])
+		if case[0] == "close":
+			_assert_map("readings close under 1 print apart (%s)" % [figures],
+				figures.size() == 3 and figures[0] != figures[1] and figures[1] != figures[2])
+		if case[0] == "small":
+			_assert_map("a reading under 1 prints with its decimals (%s)" % [figures],
+				not figures.is_empty() and String(figures[0]).begins_with("0.1"))
+
+	# A channel with nothing to read is built once, and stays empty.
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
+	_display_snapshot(_snapshot_readings("forage", func(_i: int) -> float: return 0.0))
+	var built_before: Variant = _map.overlay_steps().get("builds")
+	choice.pick("forage")
+	await _settle()
+	var steps: Variant = _map.overlay_steps()
+	_assert_map("a channel with nothing to read is remembered as built (key '%s', built %s)"
+			% [steps.key, null if built_before == null else int(steps.get("builds")) - int(built_before)],
+		steps.key == "forage" and built_before != null and int(steps.get("builds")) - int(built_before) <= VIEW_EMPTY_BUILDS)
+
+	# The key: three figures, each colour saying its range, and pages that turn.
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, all))
+	choice.pick("pasture")
+	_map.open_map_view()
+	await _settle()
+	var key: Node = _map._minimap.panel.find_child("ChosenKey", true, false)
+	_assert_map("the view's key prints its figures", key.find_child("Figures", true, false) != null)
+	_assert_map("…and a colour of it says its range (%s)" % [_ramp_tips(key)], _ramp_tips(key) == OverlaySteps.STEPS)
+	var small: SmallMapView = _map._minimap.small
+	_assert_map("…as one of the small map's does", _ramp_tips(small) == OverlaySteps.STEPS)
+	await _save("map_view_key")
+	_map.close_map_view()
+	var rows: Array = []
+	for index in VIEW_KEY_ROWS:
+		rows.append({"color": Color.WHITE, "label": "Row %d" % index, "value_text": ""})
+	var paged := OverlayKey.new()
+	add_child(paged)
+	paged.show_legend({"key": "paged", "rows": rows})
+	var arrows: Array[Node] = paged.find_children("*", "Button", true, false).filter(
+		func(node: Node) -> bool: return (node as Button).text == LookStyle.NEXT_GLYPH)
+	_assert_map("a long key can be turned past its first page",
+		not arrows.is_empty() and (arrows[0] as Button).visible)
+	if not arrows.is_empty():
+		(arrows[0] as Button).pressed.emit()
+		await _settle()
+		var words := paged.find_children("*", "Label", true, false).map(func(node: Node) -> String:
+			return (node as Label).text)
+		_assert_map("…to the rows after the first (%s)" % [words], words.has("Row %d" % (VIEW_KEY_ROWS - 1)))
+	paged.queue_free()
+
+	# Deadly ground on the small map, and the sea in the elevation.
+	choice.pick(OverlayChannels.TEMPERATURE_KEY)
+	await _settle()
+	var deadly := Vector2i(VIEW_KNOWN_WEST, VIEW_BAND_TILE.y)
+	var tone: Variant = _map.call("_small_color", deadly.x, deadly.y) if _map.has_method("_small_color") else null
+	_assert_map("deadly ground is one dark tone on the small map (%s), and its key says so" % [tone],
+		tone != null and tone == (MAP_VIEW as Script).get_script_constant_map().get("DEADLY_TONE")
+			and small.find_child("DeadlyKey", true, false) != null
+			and small.find_child("DeadlyKey", true, false).get_child_count() > 0)
+	await _save("map_small_deadly")
+	choice.pick("elevation")
+	await _settle()
+	var sea: Color = _map._tile_color(VIEW_SEA_COLUMN, VIEW_BAND_TILE.y)
+	_assert_map("the sea keeps the water colour in the elevation (%s)" % [sea], sea == MAP_VIEW.PASTURE_WATER_COLOR)
+	choice.pick(OverlayChannels.NO_OVERLAY_KEY)
+
+	# Names never lie over names or marks, and danger is drawn last.
+	var crowd := _snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, _view_known)
+	var wards: Array = []
+	for index in VIEW_CROWD:
+		var ward := _band([], 2, 0)
+		ward["entity"] = BAND_ENTITY + index
+		ward["id"] = "Longname Ward %d" % index
+		ward["current_x"] = VIEW_BAND_TILE.x + 1 - index % 4
+		ward["current_y"] = VIEW_BAND_TILE.y + index / 4
+		wards.append(ward)
+	crowd["populations"] = wards
+	_display_snapshot(crowd)
+	await _settle()
+	_map.open_map_view()
+	await _settle()
+	model.rebuild_marks([BAND_ENTITY + 1, BAND_ENTITY + 5])
+	_assert_map("a ward in danger is drawn over the rest", int(model.marks.back()["kind"]) == MapModel.Mark.DANGER)
+	_map.queue_redraw()
+	await _settle()
+	var marks: Node = _map._map_marks
+	var boxes: Array = (marks.call("names") as Array).map(func(row: Dictionary) -> Rect2: return row["box"]) \
+		if marks.has_method("names") else []
+	var overlaps := 0
+	for i in boxes.size():
+		for j in i:
+			if (boxes[i] as Rect2).intersects(boxes[j]):
+				overlaps += 1
+		for mark: Dictionary in model.marks:
+			if (boxes[i] as Rect2).has_point(camera.centre(mark["hex"])):
+				overlaps += 1
+	var crowded: Array = marks.call("crowded") if marks.has_method("crowded") else []
+	_assert_map("names lie over no name and no mark (%d named, %d crowded out, %d overlaps)"
+			% [boxes.size(), crowded.size(), overlaps],
+		overlaps == 0 and boxes.size() > 0 and boxes.size() + crowded.size() == VIEW_CROWD)
+	await _save("map_view_crowd")
+	_map.close_map_view()
+	_display_snapshot(_snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, _view_known))
+	await _settle()
+
+## The grid fixture with one channel's readings given hex by hex.
+func _snapshot_readings(channel: String, reading: Callable) -> Dictionary:
+	var snapshot := _snapshot_map_view(VIEW_GRID_W, VIEW_GRID_H, func(_c: int, _r: int) -> bool: return true)
+	var values := PackedFloat32Array()
+	values.resize(VIEW_GRID_W * VIEW_GRID_H)
+	for i in values.size():
+		values[i] = reading.call(i)
+	snapshot["overlays"]["channels"][channel] = {"label": channel, "description": "", "normalized": values, "raw": values}
+	return snapshot
+
+## How many of a key's colour blocks say a range on hover.
+func _ramp_tips(root: Node) -> int:
+	var out := 0
+	for node: Node in root.find_children("*", "ColorRect", true, false):
+		if not node.is_queued_for_deletion() and (node as ColorRect).tooltip_text.contains(" to "):
+			out += 1
+	return out
+
+func _press_map(at: Vector2) -> void:
+	for pressed: bool in [true, false]:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = pressed
+		press.position = at
+		_map._unhandled_input(press)
+	await _settle()
+
+## How long the view takes to stand on a Huge world, all of it known, and a frame of it. Lowest of
+## several with the spread; the limit is asked of the lowest, a slow frame on a shared machine being
+## no fault.
+func _map_view_timings() -> void:
+	var all := func(_col: int, _row: int) -> bool: return true
+	_display_snapshot(_snapshot_map_view(VIEW_HUGE.x, VIEW_HUGE.y, all))
+	await _settle()
+	for case: Array in [["terrain art", ""], ["overlay", "pasture"]]:
+		_map.overlay_choice().pick(case[1])
+		await _settle()
+		var opens: Array[float] = []
+		var frames: Array[float] = []
+		for repeat in VIEW_TIMING_REPEATS:
+			var started := Time.get_ticks_usec()
+			_map.open_map_view()
+			await RenderingServer.frame_post_draw
+			opens.append((Time.get_ticks_usec() - started) / 1000.0)
+			await _settle()
+			if repeat == 0:
+				await _save("map_view_huge_%s" % String(case[0]).replace(" ", "_"))
+				for _sample in VIEW_FRAME_SAMPLES:
+					var at := Time.get_ticks_usec()
+					_map.queue_redraw()
+					await RenderingServer.frame_post_draw
+					frames.append((Time.get_ticks_usec() - at) / 1000.0)
+			_map.close_map_view()
+			await _settle()
+		opens.sort()
+		frames.sort()
+		print("map_preview: TIMING %s — opening %.1f ms lowest (to %.1f); a frame %.1f ms lowest (to %.1f)"
+			% [case[0], opens[0], opens.back(), frames[0], frames.back()])
+		_assert_map("the map view opens on a Huge world in under %.0f ms (%s: %.1f)"
+			% [VIEW_OPEN_LIMIT_MSEC, case[0], opens[0]], opens[0] < VIEW_OPEN_LIMIT_MSEC)
+	_map.overlay_choice().pick(OverlayChannels.NO_OVERLAY_KEY)

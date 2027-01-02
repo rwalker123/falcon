@@ -1,10 +1,6 @@
 extends CanvasLayer
 class_name HudLayer
 
-## Map-zoom rail (bottom-left nav cluster). `map_zoom_step` carries +1 (in) / -1 (out);
-## `map_zoom_fit` fits the map to the view. Main wires both to the single MapView zoom path.
-signal map_zoom_step(direction: int)
-signal map_zoom_fit
 ## The hexes the Work page wants ringed on the map.
 signal work_places_lit(tiles: Array)
 ## The Production overlay asks to be closed (strip ✕, Esc): `Main` clears the map's overlay channel.
@@ -311,11 +307,6 @@ var _popover_layer: Control = null
 @onready var right_dock_region: MarginContainer = $LayoutRoot/RootColumn/ContentRow/RightDock
 @onready var corner: VBoxContainer = $Corner
 @onready var nav_backing: PanelContainer = $Corner/NavBacking
-@onready var zoom_rail: VBoxContainer = $Corner/NavBacking/NavCluster/ZoomRail
-@onready var zoom_in_button2: Button = $Corner/NavBacking/NavCluster/ZoomRail/ZoomInButton
-@onready var zoom_out_button2: Button = $Corner/NavBacking/NavCluster/ZoomRail/ZoomOutButton
-@onready var zoom_fit_button: Button = $Corner/NavBacking/NavCluster/ZoomRail/ZoomFitButton
-@onready var zoom_level_label: Label = $Corner/NavBacking/NavCluster/ZoomRail/ZoomLevelLabel
 @onready var victory_panel: PanelContainer = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel
 @onready var victory_status_label: RichTextLabel = $LayoutRoot/RootColumn/ContentRow/RightDock/RightScroll/RightStack/VictoryPanel/Margin/VictoryLabel
 @onready var left_dock_scroll: ScrollContainer = $LayoutRoot/RootColumn/ContentRow/LeftDock/LeftScroll
@@ -339,7 +330,7 @@ var _popover_layer: Control = null
 var hex_card: HexCard
 
 # The right dock's TERRAIN LEGEND CARD is gone, with `L`, `LegendController` and its Name/Count sort
-# header: the map's legend is the minimap picker's own popover now, keyed to whichever channel is
+# header: the map's key is the small map's and the map view's, for whichever channel is
 # painted (`.claude/rules/client/overlay-channels.md`). The left-dock COMMAND FEED is gone too: the
 # event dock (`ui/EventDockPanel.gd`, its own CanvasLayer) replaced it, and the client-side notes
 # that used to land in it are relayed out as `system_note_requested` instead.
@@ -460,6 +451,8 @@ var _supply: SupplyController = null
 var _leaders: LeaderController = null
 ## THE STAGE (`docs/plan_panel_stage.md`): the one place opened screens and the game's questions are shown. Built
 ## before every controller that hands it a surface.
+## The map view set the stage aside, and gives it back.
+var _stage_parked_for_map := false
 var _stage: StageController = null
 # The drawer's COMPOSE half (HUD decomposition Phase 2c-2b): the job
 # facts and presses, and the compose-only forecast/gate/picker layer. HudLayer keeps the drawer
@@ -712,6 +705,11 @@ func _ready() -> void:
     _stage.set_room_cut(_layout.stage_cut)
     _stage.changed.connect(_sync_stage_showing)
     _stage.suspended_changed.connect(_sync_stage_showing)
+    # The map view and the stage give way to each other.
+    _layout.map_view_changed.connect(_on_map_view_changed)
+    _stage.called_up.connect(func() -> void:
+        if _layout.map_view_open():
+            _layout.map_view_close_wanted.emit())
     # THE HUD'S ONE DRAW ORDER, back to front: map, stage, the docked chrome (`LayoutRoot`: docks, bars, the orb),
     # then the popover layer. The stage sits BEHIND the chrome, so a docked panel wins any overlap and picking
     # follows the draw order; transient popovers live in `popover_layer()`, above everything.
@@ -1187,7 +1185,8 @@ func _ready() -> void:
     _drawer.set_camp_story(_camp_story)
     _drawercompose.set_supply(_supply)
     _supply.page_reader = _drawercompose.tile_standing_facts
-    _connect_zoom_rail()
+    _clear_corner_backing()
+    _hold_small_map_box()
     _setup_tooltip()
     _refresh_victory_status()
     _connect_selection_buttons()
@@ -1492,34 +1491,23 @@ func update_contact_lessons(lessons_variant: Variant) -> void:
 func update_discoveries(discovered_variant: Variant) -> void:
     _topbar.update_discoveries(discovered_variant)
 
-## Render the live map-zoom readout (e.g. "1.6×"). Driven by MapView.zoom_changed
-## via Main, so it reflects the rail buttons, the wheel, and the Q/E keys alike.
-func set_zoom_readout(zoom_factor: float) -> void:
-    if zoom_level_label != null:
-        zoom_level_label.text = "%.1f×" % zoom_factor
+## The corner stands on the layout's glass, so its backing keeps the padding and draws nothing.
+func _clear_corner_backing() -> void:
+    if nav_backing == null:
+        return
+    var clear := StyleBoxEmpty.new()
+    var backing := HudStyle.nav_backing_stylebox()
+    for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+        clear.set_content_margin(side, backing.get_margin(side))
+    nav_backing.add_theme_stylebox_override("panel", clear)
 
-## Wire the bottom-left zoom rail: ＋/－ step the map zoom, ⊡ fits to view. Every
-## button is styled through HudStyle (no raw default-theme buttons); the readout
-## label reads as tabular cyan mono.
-func _connect_zoom_rail() -> void:
-    if nav_backing != null:
-        # The corner stands on the layout's glass, so the backing keeps its padding and draws nothing.
-        var clear := StyleBoxEmpty.new()
-        var backing := HudStyle.nav_backing_stylebox()
-        for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-            clear.set_content_margin(side, backing.get_margin(side))
-        nav_backing.add_theme_stylebox_override("panel", clear)
-    HudStyle.apply_button(zoom_in_button2, "ghost")
-    HudStyle.apply_button(zoom_out_button2, "ghost")
-    HudStyle.apply_button(zoom_fit_button, "ghost")
-    if zoom_level_label != null:
-        zoom_level_label.add_theme_color_override("font_color", HudStyle.SIGNAL)
-    if zoom_in_button2 != null and not zoom_in_button2.is_connected("pressed", Callable(self, "_on_zoom_in_pressed")):
-        zoom_in_button2.pressed.connect(_on_zoom_in_pressed)
-    if zoom_out_button2 != null and not zoom_out_button2.is_connected("pressed", Callable(self, "_on_zoom_out_pressed")):
-        zoom_out_button2.pressed.connect(_on_zoom_out_pressed)
-    if zoom_fit_button != null and not zoom_fit_button.is_connected("pressed", Callable(self, "_on_zoom_fit_pressed")):
-        zoom_fit_button.pressed.connect(_on_zoom_fit_pressed)
+## The small map's box stands from the start, so nothing moves when the map first fills it.
+func _hold_small_map_box() -> void:
+    var margins := Vector2(
+        minimap_container.get_theme_constant("margin_left") + minimap_container.get_theme_constant("margin_right"),
+        minimap_container.get_theme_constant("margin_top") + minimap_container.get_theme_constant("margin_bottom"))
+    minimap_container.custom_minimum_size = margins \
+        + Vector2(SmallMapView.WIDTH, SmallMapView.MAP_TOP + SmallMapView.MAP_SIZE.y)
 
 # ---- The Telling: turn-orb / attention / fork delegators -------------------
 # The cluster lives in `_turnorb` (TurnOrbController, HUD decomposition Phase 1b). These five methods
@@ -1554,15 +1542,6 @@ func note_unanswered_fork() -> void:
 ## buttons left to wire here. Kept as a hook for future static selection controls.
 func _connect_selection_buttons() -> void:
     pass
-
-func _on_zoom_out_pressed() -> void:
-    emit_signal("map_zoom_step", -1)
-
-func _on_zoom_in_pressed() -> void:
-    emit_signal("map_zoom_step", 1)
-
-func _on_zoom_fit_pressed() -> void:
-    emit_signal("map_zoom_fit")
 
 # ---- Early-Game Labor allocation (slice 3b) --------------------------------
 # Source-centric worker allocation for the single player band. The allocation panel
@@ -1836,9 +1815,6 @@ func update_stock_warning(warning: Variant) -> void:
 func note_overlay_channel(key: String) -> void:
     _production.note_channel(key)
 
-## The player picked `key` in the overlay picker (`Main.wire_overlay_pick`).
-func note_overlay_channel_picked(key: String) -> void:
-    _production.on_channel_picked(key)
 
 ## Is the Production overlay on (its tab held, in front or not)?
 func is_production_open() -> bool:
@@ -2555,6 +2531,17 @@ func screen_layout_rect(key: String) -> Rect2:
 ## The events' drawn depth, and whether they stand on glass. `Main` relays it from the event dock.
 func set_events_extent(height: float, glass: bool) -> void:
     _layout.set_events(height, glass)
+
+## The map view parks the stage screen showing and gives it back, unless a map pick has it aside.
+func _on_map_view_changed(open: bool) -> void:
+    if open:
+        _stage_parked_for_map = _stage.showing_id() != "" and not _stage.is_suspended()
+        if _stage_parked_for_map:
+            _stage.set_suspended(true)
+    elif _stage_parked_for_map:
+        _stage_parked_for_map = false
+        if not _targeting.is_targeting_active():
+            _stage.set_suspended(false)
 
 func _sync_stage_showing() -> void:
     _layout.set_stage_showing(_stage.showing_id() != "" and not _stage.is_suspended())
@@ -3385,6 +3372,18 @@ func selection_state() -> HudSelectionState:
 ## ghost names itself by the Peoples tab's own rule. `Main` pushes it once at wiring.
 func band_labor_state() -> HudBandLaborState:
     return _band_labor
+
+## Returns the minimap container for embedding the minimap panel.
+## Returns null if container not found.
+## The player's bands at a real danger line (`WorkTrouble`), by entity: the small map's diamonds.
+func endangered_wards() -> Array:
+    var wards: Array = []
+    for band in _worklist.bands_read(_band_labor.player_bands()):
+        for rule: int in WorkTrouble.DANGER_RULES:
+            if WorkTrouble.holds(rule, band):
+                wards.append(band.entity)
+                break
+    return wards
 
 ## Returns the minimap container for embedding the minimap panel.
 ## Returns null if container not found.

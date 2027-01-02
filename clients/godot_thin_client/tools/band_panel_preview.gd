@@ -439,17 +439,6 @@ const DOCKROW_CANVAS := Vector2i(1920, 1080)
 ## a different rule.
 const DOCKROW_COLUMN_REACHES_HEIGHT := 540
 
-## The map the dock-row states seed their minimap from — the DEFAULT size, resolved through the same
-## registry the New Game pane and the inspector's Map tab use. The rail width the reflow declares is a
-## function of the minimap's grid ASPECT (`MinimapPanel.resize_to_aspect`: `embedded_height × aspect`,
-## clamped into the config's `[min_width, max_width]`), so it has to come from here and never from a
-## literal — otherwise the frames render a nav cluster the game never has.
-const DOCKROW_MAP := MapSizes.DEFAULT_KEY
-## Flat fill for that stand-in minimap raster. `MinimapController._rebuild_image` paints one pixel per
-## HEX from live terrain + fog, which needs a whole MapView snapshot; this harness only needs the
-## thumbnail's SIZE to be honest, so it substitutes a flat 1px-per-hex image at the real grid
-## dimensions. The aspect — the only thing that drives the rail width — is therefore the real one.
-const DOCKROW_MINIMAP_FILL := Color(0.16, 0.24, 0.20, 1.0)
 # The window every state but the ultrawide one renders at.
 const PREVIEW_SIZE := Vector2i(1500, 900)
 # How many frames to keep re-asserting the window before giving up and warning. Also the bound on

@@ -12,6 +12,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 SCENARIO="core_sim/scenarios/settlement_city_playtest.json"
 OUT="clients/godot_thin_client/ui_preview_out/look_shots"
+# Another scene that runs on a loaded world takes the same server (`overlay_thumbs.sh`).
+SCENE="${LOOK_SHOTS_SCENE:-res://tools/look_shots.tscn}"
 PORT_BASE="${LOOK_SHOTS_PORT_BASE:-46000}"
 # Printed by run_stack.sh once the scenario is loaded.
 READY_LINE="--server-only: no client is seated"
@@ -64,7 +66,7 @@ env FALCON_ATTACH_WORLD=1 STREAM_ENABLED=true \
   STREAM_HOST=127.0.0.1 STREAM_PORT=$((PORT_BASE + 2)) \
   COMMAND_HOST=127.0.0.1 COMMAND_PORT=$((PORT_BASE + 1)) COMMAND_PROTO_PORT=$((PORT_BASE + 1)) \
   LOG_HOST=127.0.0.1 LOG_PORT=$((PORT_BASE + 3)) \
-  scripts/preview.sh res://tools/look_shots.tscn -- --out="$OUT" ${ARGS[@]+"${ARGS[@]}"} \
+  scripts/preview.sh "$SCENE" -- --out="$OUT" ${ARGS[@]+"${ARGS[@]}"} \
   > "$LOGS/client.log" 2>&1 || status=$?
 
 grep -E "^look_shots|SCRIPT ERROR|ERROR:" "$LOGS/client.log" || true

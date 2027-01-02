@@ -30,7 +30,7 @@ const PARTY_CARGO_FOOD := 13.6
 ## More goods than the row draws one by one.
 const PARTY_LOAD := [["hide", 11.0], ["fibre", 19.0], ["bone", 4.0], ["stone", 3.0], ["wood", 2.0], ["tea", 1.5],
 	["grape", 1.4], ["leather", 1.3], ["timber", 1.2], ["cordage", 1.1]]
-const EXPECTED_CHECKPOINTS := 322
+const EXPECTED_CHECKPOINTS := 318
 ## More presses than the fixture's kinds can ever make pages.
 const PAGE_PRESSES := 6
 
@@ -1184,11 +1184,6 @@ func _words_take_the_mouse() -> void:
 		var reached: Array = await _any_reaches_map(Vector2(card.get_center().x, card.position.y + share))
 		h._assert_hud("the detail card takes all three (%s)" % [reached], reached.is_empty())
 	h._hud.close_detail_card()
-	# No map in this walk, so the small map's own box is empty: the zoom button beside it stands for the pair.
-	var zoom := h._hud.nav_backing.find_child("ZoomInButton", true, false) as Control
-	if zoom != null and zoom.is_visible_in_tree():
-		var on_zoom: Array = await _any_reaches_map(zoom.get_global_rect().get_center())
-		h._assert_hud("the zoom rail takes all three (%s)" % [on_zoom], on_zoom.is_empty())
 	var orb: Control = h._hud.turn_orb
 	var on_orb: Array = await _any_reaches_map(orb.get_global_rect().get_center())
 	h._assert_hud("the orb takes all three (%s)" % [on_orb], on_orb.is_empty())
@@ -1527,7 +1522,7 @@ func _event_words() -> void:
 	dock.queue_free()
 	await h._settle()
 
-## The small screen's small map is behind the word `Map` while the panel is open.
+## The small screen's small map is behind the word `Map` while the panel is open, and the word opens the map view.
 func _map_word() -> void:
 	h._canvas_size = SMALL_CANVAS
 	await h._settle()
@@ -1539,21 +1534,14 @@ func _map_word() -> void:
 	h._assert_hud("small with the panel open: the map is put away behind `%s`" % link.text,
 		link.visible and not nav.is_visible_in_tree()
 		and link.get_global_rect().end.y <= h._hud.turn_orb.get_global_rect().position.y + PIXEL)
+	var asked := [0]
+	var count := func() -> void: asked[0] += 1
+	layout.map_wanted.connect(count)
 	link.pressed.emit()
 	await h._settle()
-	await h._settle()
-	h._assert_hud("pressing it shows the small map (%s above %s)" % [link.get_global_rect(), nav.get_global_rect()],
-		nav.is_visible_in_tree() and link.visible
-		and not link.get_global_rect().grow(-PIXEL).intersects(nav.get_global_rect().grow(-PIXEL)))
-	await h._save("land_panel_small_map")
-	link.pressed.emit()
-	await h._settle()
-	h._assert_hud("pressing it again puts it away", not nav.is_visible_in_tree())
-	link.pressed.emit()
-	await h._settle()
-	await _show(BaseFx.food_tile_fixture())
-	await h._settle()
-	h._assert_hud("another pick puts it away", not nav.is_visible_in_tree() and link.visible)
+	layout.map_wanted.disconnect(count)
+	h._assert_hud("pressing it asks for the map view and leaves the small map put away",
+		asked[0] == 1 and not nav.is_visible_in_tree())
 	h._canvas_size = FULL_CANVAS
 	await h._settle()
 	await h._settle()
@@ -1875,6 +1863,9 @@ func _assert_apart(what: String, dock: EventDockPanel, band_panel: BandCityPanel
 		for j in range(i + 1, names.size()):
 			var a: Rect2 = rects[names[i]]
 			var b: Rect2 = rects[names[j]]
+			# The panel's painting runs under the corner; the small map is held clear of its words.
+			if String(names[i]) == "panel" and String(names[j]) == "small map":
+				a = layout.rect(ScreenLayout.PANEL_TEXT)
 			if a.has_area() and b.has_area() and a.grow(-PIXEL).intersects(b.grow(-PIXEL)):
 				crossed.append("%s on %s" % [names[i], names[j]])
 	h._assert_hud("%s: nothing stands on anything else %s" % [what, crossed], crossed.is_empty())

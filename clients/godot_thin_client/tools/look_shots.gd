@@ -87,6 +87,10 @@ const BUILDINGS := "buildings"
 const BUILD := "build"
 ## The work list: each page of a band, the people's and a city's pages, and the map's left edge dragged clear.
 const LIST := "list"
+## The small map and the map view, as they are and under each of `MAP_OVERLAYS`.
+const MAP := "map"
+const MAP_OVERLAYS: Array[String] = ["", "pasture", "temperature", "forage", "moisture", "elevation",
+	"sacred_ground", "terrain_tags"]
 ## Further than any map is wide, so the drag ends at the map's own stop.
 const DRAG_FAR := 100000.0
 const ROAD_JOB := "job_road"
@@ -117,7 +121,7 @@ const KINDS: Array[String] = [
 	ROAD_JOB, ROAD_JOB_BIG, BUILDINGS, BUILD,
 	# Last: it opens the order of battle, which is closed again after its picture.
 	RIVAL_ARMY, "about_army",
-	LIST,
+	LIST, MAP,
 ]
 ## The danger set: states a new game does not hold. Each picture is the live map with canned facts fed to
 ## the panel over the selection named here.
@@ -241,12 +245,18 @@ func _run() -> void:
 		_resize(pixels)
 		await _settle()
 		for kind in KINDS:
-			if kind != NOTHING and kind != LIST and _wanted(kind) and found.has(kind):
+			if kind != NOTHING and kind != LIST and kind != MAP and _wanted(kind) and found.has(kind):
 				await _shoot(kind, found[kind], pixels)
 		if _wanted(LIST) and found.has("own_band"):
 			await _shoot_list(found["own_band"], pixels)
 	if _wanted(LIST) and found.has("own_band"):
 		await _time_list(found["own_band"])
+	if _wanted(MAP):
+		for pixels in _sizes:
+			_resize(pixels)
+			await _settle()
+			await _shoot_map(pixels, found.get("own_band", NONE))
+		found[MAP] = NONE
 	var missing: Array[String] = []
 	for kind in KINDS:
 		if not found.has(kind):
@@ -643,6 +653,26 @@ func _time_list(tile: Vector2i) -> void:
 
 
 ## The Telling's parchment and any stage screen waiting on the player would cover the subject.
+func _shoot_map(pixels: Vector2i, home: Vector2i) -> void:
+	var map := _map as MapView
+	_clear_the_screen()
+	if home != NONE:
+		_select(home, "unit", "own_band")
+	for key in MAP_OVERLAYS:
+		var named := key if key != "" else "land"
+		map.overlay_choice().pick(key)
+		await get_tree().create_timer(PANE_FADE_WAIT).timeout
+		await _settle()
+		_save(_out.path_join("%dx%d_map_small_%s.png" % [pixels.x, pixels.y, named]), NONE)
+		map.open_map_view()
+		await get_tree().create_timer(PANE_FADE_WAIT).timeout
+		await _settle()
+		_save(_out.path_join("%dx%d_map_view_%s.png" % [pixels.x, pixels.y, named]), NONE)
+		map.close_map_view()
+		await _settle()
+	map.overlay_choice().pick("")
+
+
 func _clear_the_screen() -> void:
 	var hud: HudLayer = _main.get("hud")
 	hud.stage().reset()

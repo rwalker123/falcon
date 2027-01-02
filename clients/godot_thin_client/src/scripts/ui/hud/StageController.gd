@@ -24,6 +24,8 @@ const TAB_NAME_PREFIX := "StageTab_"
 signal changed
 ## The stage stepped aside for a map pick, or came back. A surface that paints on the map follows it.
 signal suspended_changed
+## A surface was asked for by name: opened, or brought forward.
+signal called_up
 ## The badge was pressed: `Hud` opens the orb's attention list.
 signal waiting_requested
 
@@ -216,6 +218,7 @@ func set_title(id: String, title: String) -> void:
 ## A work screen the player opened. Appended and shown; one already held is brought forward.
 func show_work(id: String, node: Control, title: String, closer: Callable) -> void:
 	_adopt_entry(id, node, HudStageVocab.KIND_WORK, title, closer, Callable())
+	called_up.emit()
 
 ## The game asks. The stage empty: the question takes it. Otherwise it WAITS (an orb row and the strip's badge) and
 ## `present` is not called until it takes the stage. Asked again while held, queued or parked it only refreshes the
@@ -265,6 +268,7 @@ func bring_forward(id: String) -> void:
 	var at := _index_of(id)
 	if at >= 0:
 		_show_index(at)
+		called_up.emit()
 		return
 	take(id)
 
@@ -276,6 +280,7 @@ func take(id: String) -> void:
 	if entry.is_empty():
 		return
 	_enter(entry)
+	called_up.emit()
 
 ## Remove `id` from the stage, the queue and the parked list WITHOUT calling its closer: the question is gone (the army
 ## left, the fork was answered elsewhere).
