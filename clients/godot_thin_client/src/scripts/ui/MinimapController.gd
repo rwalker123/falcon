@@ -84,6 +84,7 @@ func _setup() -> void:
 	panel.overlay_picked.connect(func(key: String) -> void: choice.pick(key))
 	_view.map_view_toggled.connect(_on_view_toggled)
 	_view.zoom_changed.connect(small.set_zoom)
+	_view.tree_exiting.connect(_release, CONNECT_ONE_SHOT)
 	_view.map_camera().area = _view_area
 	ClientSettings.changed.connect(_on_settings_changed)
 	small.set_zoom(_view.zoom_factor)
@@ -236,6 +237,21 @@ func _on_view_toggled(open: bool) -> void:
 func _on_settings_changed() -> void:
 	if _view.map_view_open():
 		panel.rebuild.call_deferred()
+
+
+## The map goes: what stands in the HUD goes with it, and nothing of the HUD reaches it any more.
+func _release() -> void:
+	var hud := _view._hud_layer
+	if is_instance_valid(hud) and hud.has_method("screen_layout"):
+		var layout: ScreenLayoutController = hud.screen_layout()
+		if layout != null and layout.layout_changed.is_connected(_place_panel):
+			layout.layout_changed.disconnect(_place_panel)
+			layout.map_overlay_cleared.disconnect(_clear_overlay)
+	if ClientSettings.changed.is_connected(_on_settings_changed):
+		ClientSettings.changed.disconnect(_on_settings_changed)
+	for surface: Control in [small, panel]:
+		if is_instance_valid(surface):
+			surface.queue_free()
 
 
 func _place_panel() -> void:
